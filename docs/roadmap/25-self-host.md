@@ -1,6 +1,6 @@
 # 25: Self-host the local factory: a Windows service, an installable app, and a republish skill
 
-**Status:** built (2026-11-25) on `feature/25-self-host`; the live proof (install, the app, reboot, republish, a notification) is next. **Branch:** `feature/25-self-host`. **Depends on:** 17, 24.
+**Status:** live-proven (2026-11-30) on `feature/25-self-host`; see [Live proof](#live-proof). **Branch:** `feature/25-self-host`. **Depends on:** 17, 24.
 
 ## Why
 
@@ -112,8 +112,31 @@ notifies and badges when a job needs Kurt; `factory` on PATH is that copy; and a
 branch it is working on with one skill, refused (and told why) while the factory is busy, with no admin prompt and no
 process killed.
 
+## Live proof
+
+On Kurt's machine, 2026-11-30, with J-045 (`--bye`) on `kamabery/ai-factory-hello`:
+
+- `host install` (elevated) on 41317. After a reboot the service's process started at 08:27:19, before sign-in at
+  08:27:27.
+- The app installed from Edge; Notify allowed. A one-line dashboard change (New idea's repo list A to Z) went out with
+  the republish skill and showed in the app after a reload.
+- J-045 reached Ready for review: one notification and a badge of 1. Dragged to Done (PR #6 merged, e5f8a53): the
+  badge cleared, nothing new notified.
+
+It found four bugs, each fixed test-first:
+
+1. The app folder swap lost the app when Windows (likely Defender) denied the rename of `app.new`: `AppFolder` retries
+   10 x 1 s, puts `app.old` back, and recovers a swap cut short.
+2. The server ignored `FACTORY_ENV_FILE` (`Program.cs` took `--env-file` or its default), so the service read no
+   `.env`: a stale local board instead of the Azure one, and no repos for New idea. The contract already said it wins.
+3. The canary's sign-in smoke could not find Playwright from the published copy: `host.json` sets `NODE_PATH` to the
+   checkout's `factory/tests/dashboard/node_modules`, at install and on every publish.
+4. The agents' Git Bash resolved `factory` to the `factory/` folder beside `factory.exe` (exit 127; J-045 escalated
+   with its code unverified): publish writes `app\bin\factory` and `factory.cmd`, and that is the agents' command dir.
+
 ## Follow-ups
 
+- See the Blocked and the canary-failed notifications live (Vitest covers them; the live run did not confirm them).
 - Linux (WSL) as a systemd user service; macOS stays out of scope.
 - Notifications while the window is closed (Web Push from the server).
 - Installing the cloud board as an app behind Easy Auth.
