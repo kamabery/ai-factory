@@ -176,7 +176,9 @@ a shell is written instead as:
   commits, run by the interpreter it names (`node scripts/gate.mjs`, `bash scripts/gate.sh`).
 
 **A shell line** is one this rule cannot run: it has `;`, `|`, `&`, `>`, `<`, `$`, `` ` ``, `(`, `)`, `{` or `}`
-outside quotes, or an unterminated quote, or its program is a PowerShell cmdlet (`Verb-Noun`, such as `Test-Path`) or
+outside quotes, or an unterminated quote, or a `\"` or `\'` (an escape it does not have: the quote would close the
+argument early, so J-042's `--contains "say \"hi\""` passed the wrong text; put the other quote around it,
+`--contains 'say "hi"'`, and write a quoted Windows path without a trailing `\`), or its program is a PowerShell cmdlet (`Verb-Noun`, such as `Test-Path`) or
 a shell builtin (`cd`, `exit`, `echo`, `set`, `export`, `if`, `test`, `true`, `false`). `approve` refuses a spec with
 one, naming each and how to rewrite it (see [Job transitions](#job-transitions)). A spec approved before this rule
 (roadmap spec 20) may still hold shell lines; `gate` and `gate-check` run those lines, and only those, with the shell

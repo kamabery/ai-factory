@@ -13,6 +13,7 @@ public static partial class GateLine
     private const string Check = "use factory check file";
     private const string Dir = "use the tool's directory flag or path";
     private const string Split1 = "use one gate line per command, or a script the target commits";
+    private const string Quote = "there are no escapes: put the other quote around text that holds one ('say \"hi\"')";
     private const string ShellChars = ";|&><$`(){}";
 
     private static readonly string[] Builtins = ["cd", "exit", "echo", "set", "export", "if", "test", "true", "false"];
@@ -22,7 +23,7 @@ public static partial class GateLine
     /// <summary>Why the line needs a shell, and how to rewrite it; null when it is a program and its arguments.</summary>
     public static GateLineProblem? Problem(string line)
     {
-        var (args, shellChar, unterminated) = Scan(line);
+        var (args, shellChar, unterminated, escape) = Scan(line);
         if (args.Count > 0)
         {
             var program = args[0];
@@ -31,6 +32,7 @@ public static partial class GateLine
             if (Cmdlet().IsMatch(program)) return new GateLineProblem($"`{program}` is a PowerShell cmdlet", hint);
             if (Builtins.Contains(program, StringComparer.OrdinalIgnoreCase)) return new GateLineProblem($"`{program}` is a shell builtin", hint);
         }
+        if (escape is { } e) return new GateLineProblem($"`\\{e}` is a shell escape", Quote);
         if (shellChar is { } c) return new GateLineProblem($"`{c}` needs a shell", Split1);
         if (unterminated) return new GateLineProblem("an unterminated quote", Split1);
         return args.Count == 0 ? new GateLineProblem("no program", Split1) : null;
@@ -39,15 +41,20 @@ public static partial class GateLine
     /// <summary>The program and its arguments of a line with no <see cref="Problem"/>.</summary>
     public static IReadOnlyList<string> Split(string line) => Scan(line).Args;
 
-    private static (List<string> Args, char? ShellChar, bool Unterminated) Scan(string line)
+    private static (List<string> Args, char? ShellChar, bool Unterminated, char? Escape) Scan(string line)
     {
         var args = new List<string>();
         var current = new StringBuilder();
         var inArg = false;
         char? quote = null;
         char? shellChar = null;
+        char? escape = null;
+        var previous = '\0';
         foreach (var c in line)
         {
+            // A \ before a quote is an escape this has not got: the quote still opens or closes (J-042).
+            if (escape is null && previous == '\\' && c is '"' or '\'') escape = c;
+            previous = c;
             if (quote is { } q)
             {
                 if (c == q) quote = null;
@@ -65,7 +72,7 @@ public static partial class GateLine
             inArg = true;
         }
         if (inArg) args.Add(current.ToString());
-        return (args, shellChar, quote is not null);
+        return (args, shellChar, quote is not null, escape);
     }
 
     [GeneratedRegex("^[A-Z][a-z]+-[A-Z][A-Za-z]*$")] private static partial Regex Cmdlet();

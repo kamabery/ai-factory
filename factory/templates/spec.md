@@ -10,6 +10,7 @@
 ## Gate
 <!-- The commands the gate runs in the job's clone of the target, in order. Each must exit 0.
      Each is one program and its arguments, run with no shell: no ; | && > $ cd or PowerShell.
+     There are no escapes: text holding a quote goes in the other quote (--contains 'say "hi"'), never \".
      Use a tool's directory flag (npm --prefix src/ui run build), and factory check file <path>
      [--heading <re>] [--contains <text>] [--matches <re>] to check a file. -->
 - build: `<command>`
