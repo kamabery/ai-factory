@@ -1354,6 +1354,12 @@ and a space) whose text matches each `--heading`, contains each `--contains` tex
 unknown option, an option with no value, an invalid regex) prints `check refused: <reason>` and exits 2. It reads no
 state and takes no board lock.
 
+**`factory check telemetry <J-NNN>`** (spec 26) re-runs [deploy step 7b](#deploy), the telemetry proof, against the
+job's live preview, by hand or for an agent: it reads the workspace's outputs from HCP (the job's `deploy.workspaceId`),
+writes nothing to the board, and prints the step's lines, then `telemetry: pass`, `telemetry: miss: <why>` or
+`telemetry: skipped: <reason>`. It exits 0 on a pass or a skip and 1 on a miss. A job with no preview (`deploy.status`
+not `up`) is refused.
+
 **`factory idea [<owner/name> | I-NNN]`** is the CLI door to an idea (see [Ideas](#ideas)): an interactive
 `claude --plugin-dir factory/plugin "/factory:idea <arg>"` session in this repo, with the CLI's folder first
 on `PATH`. For a resumed idea it sets `FACTORY_IDEA`, so the spec-writer's hook events go to it. An existing
@@ -1631,6 +1637,29 @@ which owns that app and holds Graph's `Application.ReadWrite.OwnedBy`, so it can
    The smoke runs on every apply, not only when auth changed: J-022's sign-in worked on the round-8
    preview and broke on a later apply, which cleared the app's identifier URI. `$env:FACTORY_SIGNIN_CMD`
    replaces the script in tests.
+7b. Telemetry proof (spec 26), when the workspace outputs `application_insights_app_id` and `trace_page_path` and
+   there is a front end; otherwise `## Telemetry` says `skipped: no <output>` (or `skipped: no front end`) and the
+   step passes. It proves the Azure wiring only (the connection string, the exporter and ingestion; the template's
+   AppHost test proves the spans at build time): the read step runs `signin-smoke.mjs` with `--read <trace_page_path>`,
+   signed in as the QA user when there is one, which loads `<urls.frontend><trace_page_path>` and waits for an `/api/`
+   response of 200. A read step that fails is a miss, with no query. Then the CLI polls the preview's Application
+   Insights every 30 seconds, for up to `$env:FACTORY_TELEMETRY_SECONDS` (default 600; ingestion is usually 1-5 minutes,
+   once over 10 on J-043), with `az rest --method post --resource https://api.applicationinsights.io --url
+   https://api.applicationinsights.io/v1/apps/<application_insights_app_id>/query --body @<file>` and this KQL, where
+   `<start>` is when the read step started, less a minute:
+
+   ```kusto
+   requests
+   | where timestamp > datetime(<start>)
+   | project timestamp, operation_Id, name, resultCode, cloud_RoleName
+   | take 1
+   ```
+
+   A row is a pass: health probes hit `/alive`, which the templates do not trace, so only the read makes a request. No
+   row by the deadline is a miss, and so a failed attempt; an `az` error on a poll is logged and the polling goes on.
+   `deploy-<a>.log` then ends with a `## Telemetry` section: the app id, the read step's lines, each poll's result and
+   the elapsed time. A pass or a skip leaves the same lines in `jobs/<id>/telemetry-<a>.log`. Locally `az` runs as the
+   signed-in user; the cloud board's identity has `Monitoring Reader` on the subscription (`factory/infra/cloud`).
 8. Success: records `status: up`, the head `sha`, `appliedAt`, `destroyAt`, appends a `deploy`
    event, **moves the job to `approve`**, and prints the urls.
 9. Failure: writes `deploy-<a>.log` (the failed GitHub jobs' logs, then the workspace's latest HCP
@@ -1790,7 +1819,7 @@ retries it.
   "repo": "kamabery/factory-canary", "sha": "<scaffold commit>", "urls": { "frontend": "...", "api": "...", "health": "..." },
   "log": "canary-3.log", "startedAt": "...", "finishedAt": "...", "n": 3, "full": false,
   "teardown": { "status": "destroying" | "down" | "failed", "error": null | "<first error line>", "startedAt": "...", "failures": 0 },
-  "version": "0.4.2", "phase": null | "wake" | "scaffold" | "deploy" | "smoke" | "signin",
+  "version": "0.4.2", "phase": null | "wake" | "scaffold" | "deploy" | "smoke" | "signin" | "telemetry",
   "deploy": null | { "done": 1, "total": 3 }, "run": null | "<the deploy workflow run's html_url>",
   "inputs": { "deploy": "<sha256>", "templates": "<sha256>", "varset": "<sha256>", "settings": "<sha256>" },
   "passes": [ { "n": 3, "version": "0.4.2", "inputs": { ... }, "startedAt": "...", "finishedAt": "..." } ] }
@@ -1815,7 +1844,9 @@ by each run and prepended on a pass.
 [`platform status`](#the-platform) is not `awake`; `platform start` runs, and a start that fails fails the canary),
 `scaffold` (the scaffold and its push),
 `deploy` (the workflow run; `deploy` counts its jobs, `done` finished of `total`, from the run's jobs list on each
-poll, and `run` is the run's URL once it is found), `smoke`, then `signin` (only when the scaffold has sign-in).
+poll, and `run` is the run's URL once it is found), `smoke`, then `signin` (only when the scaffold has sign-in),
+then `telemetry` (spec 26: deploy step 7b against j000; for the canary a skip is a failure, since the templates always
+output what the step needs, and the log gets the same `## Telemetry` section).
 The canary saves `canary.json` at its start and at each change of phase or of `deploy.done`, and `phase` is null
 once it finishes. The teardown that follows shows in `teardown`. With shared files (`azure`, or `sql` with
 `FACTORY_BLOB_URL`) each save also uploads `canary.json` at once (the session's `Share`), not only when the command
