@@ -92,6 +92,28 @@ public sealed partial class ServerProcessTests : IDisposable
     }
 
     [Fact]
+    public async Task Without_an_env_file_argument_it_reads_the_env_file_its_environment_names_as_the_host_service_starts_it()
+    {
+        // The host's service (spec 25) passes no --env-file: HostFiles.Apply sets FACTORY_ENV_FILE from host.json.
+        var env = _dir["named.env"];
+        File.WriteAllText(env, "");
+        var psi = new ProcessStartInfo("dotnet") { RedirectStandardOutput = true, RedirectStandardError = true, UseShellExecute = false };
+        foreach (var a in (string[])[ServerDll, "--state-dir", _dir["state"]]) psi.ArgumentList.Add(a);
+        psi.Environment["FACTORY_ENV_FILE"] = env;
+        var p = Process.Start(psi)!;
+        _started.Add(p);
+        var url = await Url(p);
+
+        using var http = new HttpClient();
+        // Add new refuses naming the .env it read, with no GitHub call and no secret store.
+        var response = await http.PostAsync(url + "api/sessions", new StringContent("""{"text":"x","new":true}"""),
+            TestContext.Current.CancellationToken);
+        var reply = await response.Content.ReadAsStringAsync(TestContext.Current.CancellationToken);
+
+        Assert.Contains($"Add new needs GITHUB_OWNER in {System.Text.Json.JsonSerializer.Serialize(Path.GetFullPath(env))[1..^1]}", reply);
+    }
+
+    [Fact]
     public async Task It_stops_when_its_parent_is_gone()
     {
         // A parent that lives until its stdin closes.

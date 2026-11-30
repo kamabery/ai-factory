@@ -54,8 +54,14 @@ public sealed class FactoryPaths(IOptions<FactoryOptions> options, IGitClient gi
     public string? EnvExample => IsToolInstall ? Path.Combine(Trimmed(_o.BaseDirectory), ".env.example")
         : EnvFile is { } env ? Path.Combine(Path.GetDirectoryName(Path.GetFullPath(env))!, ".env.example") : null;
 
-    public string CommandDir => IsToolInstall
-        ? Path.Combine(string.IsNullOrEmpty(_o.DotnetCliHome) ? _o.UserHome : _o.DotnetCliHome, ".dotnet", "tools")
+    // A host's app folder (spec 25) is a tool install with the CLI's launcher beside it: that folder is the command.
+    // A host's app folder (spec 25): publish writes bin/factory, since Git Bash cannot find factory.exe beside factory/.
+    public string CommandDir => File.Exists(Path.Combine(_o.BaseDirectory, "bin", "factory"))
+        ? Path.Combine(Trimmed(_o.BaseDirectory), "bin")
+        : IsToolInstall
+        ? File.Exists(Path.Combine(_o.BaseDirectory, OperatingSystem.IsWindows() ? "factory.exe" : "factory"))
+            ? Trimmed(_o.BaseDirectory)
+            : Path.Combine(string.IsNullOrEmpty(_o.DotnetCliHome) ? _o.UserHome : _o.DotnetCliHome, ".dotnet", "tools")
         : Path.GetDirectoryName(Path.GetFullPath(CliDll))!;
 
     private static StringComparison PathComparison => OperatingSystem.IsWindows() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal;

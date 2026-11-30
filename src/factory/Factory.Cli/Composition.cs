@@ -203,6 +203,15 @@ public static class Composition
         services.AddSingleton<IStandaloneCommand, IdeaCommand>();
         services.AddSingleton<IStandaloneCommand, CheckCommand>();
         services.AddSingleton<IStandaloneCommand, PreviewsEnvCommand>();
+        services.AddSingleton<IServiceControl, WindowsServiceControl>();
+        services.AddSingleton<IUserPath, UserPathRegistry>();
+        services.AddSingleton<IPasswordPrompt, ConsolePasswordPrompt>();
+        services.AddSingleton<IPidProbe, PidProbe>();
+        services.AddSingleton<IHostBusy, HostBusy>();
+        services.AddSingleton<IAppFolder, AppFolder>();
+        services.AddSingleton<IHostPublisher, HostPublisher>();
+        services.AddSingleton<HostService>();
+        services.AddSingleton<IStandaloneCommand, HostCommand>();
         services.AddSingleton<CliApp>();
         return services;
     }

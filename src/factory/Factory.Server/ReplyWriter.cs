@@ -9,7 +9,10 @@ public static class ReplyWriter
     {
         [".html"] = "text/html", [".json"] = "application/json", [".jsonl"] = "text/plain", [".md"] = "text/plain",
         [".log"] = "text/plain", [".txt"] = "text/plain", [".js"] = "text/javascript", [".css"] = "text/css",
+        [".webmanifest"] = "application/manifest+json", [".png"] = "image/png",
     };
+
+    public static string TypeOf(string path) => Types.GetValueOrDefault(Path.GetExtension(path), "application/octet-stream");
 
     public static async Task WriteAsync(HttpContext ctx, Reply reply)
     {
@@ -17,7 +20,7 @@ public static class ReplyWriter
         {
             var bytes = ReadShared(path);
             if (bytes is null) { await WriteAsync(ctx, Reply.NotFound()); return; }
-            var type = Types.GetValueOrDefault(Path.GetExtension(path), "application/octet-stream");
+            var type = TypeOf(path);
             await Send(ctx, 200, bytes, type);
             return;
         }

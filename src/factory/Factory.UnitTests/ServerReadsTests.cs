@@ -165,4 +165,23 @@ public class ServerReadsTests : ServerTestBase
         Assert.Equal(Path.Combine(Home, "dashboard", "assets", "index-abc.js"), files.Assets("index-abc.js").FilePath);
         Assert.Equal(400, files.Assets("../index.html").Status);
     }
+
+    [Theory]
+    [InlineData("manifest.webmanifest")]
+    [InlineData("sw.js")]
+    [InlineData("icon-192.png")]
+    [InlineData("icon-512.png")]
+    public void The_installable_apps_files_come_from_the_dashboard_folder(string name)
+    {
+        // Spec 25: the manifest, the service worker and the icons, and nothing else at the root.
+        Options.DashboardDir = Path.Combine(Home, "dashboard");
+        Assert.Equal(Path.Combine(Home, "dashboard", name), new StaticFiles(Paths, Cache, Opts).App(name).FilePath);
+    }
+
+    [Fact]
+    public void The_app_types_are_a_manifest_and_a_png()
+    {
+        Assert.Equal("application/manifest+json", global::Factory.Server.ReplyWriter.TypeOf("x.webmanifest"));
+        Assert.Equal("image/png", global::Factory.Server.ReplyWriter.TypeOf("x.png"));
+    }
 }

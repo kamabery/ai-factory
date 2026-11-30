@@ -1,6 +1,6 @@
 # 25: Self-host the local factory: a Windows service, an installable app, and a republish skill
 
-**Status:** planned (2026-11-25), grilled with Kurt. **Branch:** `feature/25-self-host`. **Depends on:** 17, 24.
+**Status:** built (2026-11-25) on `feature/25-self-host`; the live proof (install, the app, reboot, republish, a notification) is next. **Branch:** `feature/25-self-host`. **Depends on:** 17, 24.
 
 ## Why
 
@@ -44,6 +44,23 @@ Assumed while writing (not grilled; change them here if wrong):
   The state stays where it is today (the checkout's `.factory-runs`, or `FACTORY_HOME`), so the board keeps its jobs.
 - **Notifications and badge** work while the app window is open (the SPA already polls the board). No push server, and
   no notification while the window is closed.
+
+Settled while building (2026-11-25; the contract's "Host" is the record):
+
+- **The published copy is a tool install.** `publish` runs `dotnet pack` and unpacks the package's `tools/<tfm>/any/`
+  into `app`, plus the release `factory.exe`, so `app` is its own factory root (plugin, templates, dashboard) and a
+  branch switch in the checkout cannot change what the running board uses. That replaces "`FACTORY_SCRIPTS` and the
+  dashboard folder come from `host.json`": `host.json` carries only `FACTORY_HOME`, `FACTORY_ENV_FILE` and
+  `FACTORY_TEMPLATES`, which a CLI or server running from `app` sets when unset. The 8 tests that fail when built
+  outside the repo are not touched: nothing is built outside it.
+- **`install` and `publish` run from the checkout's build** (`dotnet run --project src/factory/Factory.Cli -- host
+  publish`): the installed `factory` cannot replace the folder it runs from. So the allow rule the skill needs is for
+  that command as well as `factory host *`.
+- **`start` waits on `GET /`** (the page), not `/api/board`, which the server does not have.
+- **The service runs `dotnet <app>\Factory.Server.dll --port <n>`** directly (no `factory serve` parent); the server
+  calls `UseWindowsService`, a no-op outside the service control manager.
+- **A canary failure notifies only from `running`**: `canary.json` can be read after the board's baseline, and a
+  failure that was already there is no news.
 
 ## Scope
 

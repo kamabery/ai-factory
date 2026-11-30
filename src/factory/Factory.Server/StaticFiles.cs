@@ -9,6 +9,11 @@ public sealed class StaticFiles(IFactoryPaths paths, IStateCache cache, IOptions
 {
     public Reply Index() => Reply.File(Path.Combine(options.Value.DashboardDir, "index.html"));
 
+    /// <summary>The installable app's files at the root (spec 25): the manifest, the service worker and the two icons; nothing else.</summary>
+    public Reply App(string name) => AppFiles.Contains(name) ? Reply.File(Path.Combine(options.Value.DashboardDir, name)) : Reply.NotFound();
+
+    public static readonly string[] AppFiles = ["manifest.webmanifest", "sw.js", "icon-192.png", "icon-512.png"];
+
     /// <summary><paramref name="rest"/> is the path after <c>/state/</c>. In azure, the board and events are refreshed first.</summary>
     public Reply State(string rest)
     {

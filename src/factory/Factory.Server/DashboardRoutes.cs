@@ -37,6 +37,7 @@ public static class DashboardRoutes
         Get(app, "/index.html", (StaticFiles f) => f.Index());
         Get(app, "/state/{**rest}", (StaticFiles f, string rest) => f.State(rest));
         Get(app, "/assets/{**rest}", (StaticFiles f, string rest) => f.Assets(rest));
+        foreach (var name in StaticFiles.AppFiles) Get(app, "/" + name, (StaticFiles f) => f.App(name));
 
         Get(app, "/api/agents/{agentId:regex(^[A-Za-z0-9_-]+$)}/transcript", (JobsApi j, string agentId) => j.Transcript(agentId));
         Get(app, $"/api/jobs/{Job}/files", (JobsApi j, string id) => j.Files(id));

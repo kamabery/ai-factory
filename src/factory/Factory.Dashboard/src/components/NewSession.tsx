@@ -35,7 +35,7 @@ export function NewSession() {
 
   const listed = Array.isArray(repos.data) ? repos.data : []
   const known = [...new Set([...board.ideas.map((i) => i.target), ...board.jobs.map((j) => j.target)].filter(Boolean) as string[])]
-  const options = [...new Set([...listed, ...known])]
+  const options = [...new Set([...listed, ...known])].sort((a, b) => a.localeCompare(b, undefined, { sensitivity: 'base' }))
   const note = repos.isPending ? 'loading your repos…' : Array.isArray(repos.data) ? '' : (repos.data?.message || 'could not list your repos')
   const t = target === OTHER ? other.trim() : target
   // Base: main, or an unmerged job on the target that has a PR (contract, "Stacked jobs").
