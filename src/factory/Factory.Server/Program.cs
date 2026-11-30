@@ -10,15 +10,22 @@ using Factory.Store.Abstractions;
 // stops with it (ParentWatch). --require-signin (a deployed factory) listens on every interface behind Easy Auth.
 var requireSignin = args.Contains("--require-signin");
 args = [.. args.Where(a => a != "--require-signin")];
+// Run by the factory host's service (spec 25), host.json supplies the checkout's state, .env and templates; the runner
+// and every factory call inherit them.
+Factory.Store.HostFiles.Apply(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), AppContext.BaseDirectory,
+    Environment.GetEnvironmentVariable, Environment.SetEnvironmentVariable);
 var env = Environment.GetEnvironmentVariables().Cast<DictionaryEntry>()
     .ToDictionary(e => (string)e.Key, e => (string?)e.Value, StringComparer.OrdinalIgnoreCase);
 var cli = new ConfigurationBuilder().AddCommandLine(args).Build();
 var scripts = env.GetValueOrDefault("FACTORY_SCRIPTS") is { Length: > 0 } s ? s : Factory.Store.FactoryPaths.FindScripts(AppContext.BaseDirectory)
     ?? throw new InvalidOperationException("cannot find factory/scripts above the .NET server; set FACTORY_SCRIPTS");
-// --env-file, else the .env beside factory/ in a checkout install, or the profile's in a tool install (contract, "Installs").
+// --env-file, else FACTORY_ENV_FILE (the host's service, from host.json), else the .env beside factory/ in a checkout
+// install, or the profile's in a tool install (contract, "Installs").
 var profile = Factory.Store.FactoryPaths.ToolProfile(scripts, AppContext.BaseDirectory, env.GetValueOrDefault("FACTORY_PROFILE"),
     env.GetValueOrDefault(OperatingSystem.IsWindows() ? "USERPROFILE" : "HOME") ?? "");
-var envFile = Path.GetFullPath(cli["env-file"] is { Length: > 0 } e ? e : Path.Combine(profile ?? Path.Combine(scripts, "..", ".."), ".env"));
+var envFile = Path.GetFullPath(cli["env-file"] is { Length: > 0 } e ? e
+    : env.GetValueOrDefault("FACTORY_ENV_FILE") is { Length: > 0 } fe ? fe
+    : Path.Combine(profile ?? Path.Combine(scripts, "..", ".."), ".env"));
 var port = int.TryParse(cli["port"], out var p) ? p : 0;
 var watchdog = int.TryParse(cli["watchdog-seconds"], out var w) ? w : 10;
 var prSync = int.TryParse(cli["pr-sync-seconds"], out var ps) ? ps : 30;
@@ -38,6 +45,8 @@ for (var attempt = 1; ; attempt++)
     var bind = port != 0 ? port : FreePort();
     var builder = WebApplication.CreateBuilder(new WebApplicationOptions { Args = [], ContentRootPath = AppContext.BaseDirectory });
     builder.AddServiceDefaults();
+    // Under the service control manager (the factory host), answer it; anywhere else this does nothing.
+    builder.Host.UseWindowsService(o => o.ServiceName = Factory.Store.HostFiles.ServiceName);
     builder.Logging.SetMinimumLevel(LogLevel.Warning);
     builder.Host.UseDefaultServiceProvider(o => { o.ValidateOnBuild = true; o.ValidateScopes = true; });
     builder.WebHost.ConfigureKestrel(k => { if (requireSignin) k.ListenAnyIP(bind); else k.ListenLocalhost(bind); });

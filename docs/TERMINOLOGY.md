@@ -74,6 +74,10 @@ state: every board write is a human click. It lives in `.factory-runs/sessions/S
 deleted, so `human.jsonl` keeps the human's own words for replaying the idea later. The CLI
 fallback, `/factory:idea`, does the same steps without an `S-` id.
 
+**Host.** The local board run as the `ai-factory` Windows service, from a published copy of the factory in
+`%LOCALAPPDATA%\ai-factory\host\app` that is also the `factory` on `PATH` (spec 25, `docs/SELF-HOST.md`). **Republish**
+is its stop, publish, start; the `republish` skill does it from a Claude session.
+
 **Grill.** The questioning step of a session: the model asks until nothing in the idea is assumed.
 
 **Brief.** The grilled idea written up in the human's words (`factory/templates/brief.md`). The

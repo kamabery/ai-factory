@@ -55,6 +55,8 @@ and `...\build-your-own-ai-software-factory-with-claude-code.md`. How to build t
 ```powershell
 dotnet build src/factory                     # builds the factory CLI: put artifacts/bin/Factory.Cli/debug on PATH as `factory`
 factory serve                                # dashboard on a random localhost port it prints; --port N to fix one
+factory host status | stop | start           # the self-hosted board, a Windows service on 41317 (docs/SELF-HOST.md)
+dotnet run --project src/factory/Factory.Cli -- host publish   # republish this checkout to it (stopped first); the republish skill
 factory idea <owner/name|I-NNN>              # CLI fallback for the dashboard's New idea: grill -> brief -> specs -> you approve
 factory runner                               # drains the Approved queue; the dashboard's watchdog starts it for you
 factory status                               # the board as text; every command is in the contract's "factory commands"

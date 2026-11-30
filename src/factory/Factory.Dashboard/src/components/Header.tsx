@@ -1,4 +1,5 @@
 import { useConfig } from '@/app/data'
+import { AppAlerts } from '@/components/AppAlerts'
 import { CanaryDueChip } from '@/components/CanaryDueChip'
 import { PlatformChip } from '@/components/PlatformChip'
 import { useUi, type View } from '@/app/ui'
@@ -35,6 +36,7 @@ export function Header() {
             : chip?.mode === 'invalid' ? 'font-semibold text-intent-danger' : 'text-content-muted')}>
         {chip?.text}
       </span>
+      <AppAlerts />
       <button id="theme" type="button" title="Toggle theme" onClick={toggleTheme}
         className="rounded-control border border-border-subtle bg-surface-sunken px-3 py-1.5 text-content">◐</button>
     </header>

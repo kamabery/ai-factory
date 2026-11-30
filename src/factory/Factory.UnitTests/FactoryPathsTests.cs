@@ -169,6 +169,46 @@ public class FactoryPathsTests
     }
 
     [Theory, AutoNSubData]
+    public void A_hosts_factory_command_is_its_own_folder_because_the_launcher_sits_there(IGitClient git)
+    {
+        // Spec 25: the host's app folder is a tool install plus the CLI's launcher.
+        var app = Path.Combine(Path.GetTempPath(), $"fx-host-{Guid.NewGuid():N}") + Path.DirectorySeparatorChar;
+        Directory.CreateDirectory(app);
+        try
+        {
+            File.WriteAllText(Path.Combine(app, OperatingSystem.IsWindows() ? "factory.exe" : "factory"), "");
+            var p = new FactoryPaths(Options.Create(new FactoryOptions
+            {
+                BaseDirectory = app, Scripts = Path.Combine(app, "factory", "scripts"), UserHome = Path.Combine(Root, "user"),
+            }), git);
+
+            Assert.True(p.IsToolInstall);
+            Assert.Equal(Path.TrimEndingDirectorySeparator(app), p.CommandDir);
+        }
+        finally { Directory.Delete(app, true); }
+    }
+
+    [Theory, AutoNSubData]
+    public void A_hosts_factory_command_is_its_bin_folder_once_publish_has_put_the_launchers_there(IGitClient git)
+    {
+        // Spec 25: Git Bash cannot find factory.exe beside the factory/ folder, so publish writes bin/factory.
+        var app = Path.Combine(Path.GetTempPath(), $"fx-host-{Guid.NewGuid():N}");
+        Directory.CreateDirectory(Path.Combine(app, "bin"));
+        try
+        {
+            File.WriteAllText(Path.Combine(app, OperatingSystem.IsWindows() ? "factory.exe" : "factory-launcher"), "");
+            File.WriteAllText(Path.Combine(app, "bin", "factory"), "");
+            var p = new FactoryPaths(Options.Create(new FactoryOptions
+            {
+                BaseDirectory = app, Scripts = Path.Combine(app, "factory", "scripts"), UserHome = Path.Combine(Root, "user"),
+            }), git);
+
+            Assert.Equal(Path.Combine(app, "bin"), p.CommandDir);
+        }
+        finally { Directory.Delete(app, true); }
+    }
+
+    [Theory, AutoNSubData]
     public void A_checkout_install_has_no_profile_and_its_env_example_sits_beside_the_env(IGitClient git)
     {
         var p = Paths(git, repo: Path.Combine(Root, "repo"));

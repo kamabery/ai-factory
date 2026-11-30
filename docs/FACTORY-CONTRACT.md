@@ -1260,6 +1260,59 @@ install's canary fingerprint names the package version in place of the deploy co
 **"Use this template"** on `kamabery/ai-factory` makes
 a fork, whose own plugin and agents run from a checkout install.
 
+#### Host: the local factory as a Windows service (spec 25)
+
+A checkout install can **host** the local board: a published copy of the factory, outside the checkout, run by a
+Windows service, so a build in the checkout never touches the files the board runs from. Windows only; anywhere else
+every `host` command is refused (`host refused: the factory host is a Windows service; Linux is a follow-up`).
+
+- **Where.** `%LOCALAPPDATA%\ai-factory\host\`: `app\` is the published copy and `host.json` its settings. `app\` has
+  the tool install's layout (the `ai-factory` package's `tools/<tfm>/any/` files, so its factory root is its own
+  folder) plus the CLI's `factory.exe` launcher, and `app\bin\` holds only `factory` (an sh script) and `factory.cmd`,
+  each running `..\factory.exe`: Git Bash resolves `factory` on a `PATH` entry to the `factory\` folder beside
+  `factory.exe` and stops (exit 127), so the agents' `factory` command is `app\bin` once publish has written it. `host.json` is `{ app, port, checkout, branch, commit, publishedAt,
+  environment }`; `environment` holds `FACTORY_HOME`, `FACTORY_ENV_FILE` and `FACTORY_TEMPLATES` as the checkout
+  resolved them at install, so the hosted board keeps the checkout's state, `.env` and template workspace, and
+  `NODE_PATH`, the checkout's `factory/tests/dashboard/node_modules` (set again by every publish), since the published
+  copy has none and the sign-in smoke finds Playwright through it, as a tool install's does.
+- **Its environment.** A CLI, server or runner whose own folder is `host.json`'s `app` sets each `environment` value
+  that is not already set in its process environment, before anything reads it, so its children inherit them. So the
+  installed `factory` and the agents' `factory` resolve the same state as the service.
+- **The service.** `ai-factory` ("AI Factory"), automatic start (it runs after a reboot, before sign-in), as the
+  installing user's own account, whose password Windows stores, so the claude sign-in, the secret store, git and az
+  keep working. It runs `dotnet <app>\Factory.Server.dll --port <port>` (no `--parent-pid`), and the server answers the
+  service control manager while it runs. The installing user may start and stop it without elevation.
+- **PATH.** The installed copy is the `factory` command: `install` puts `app` first on the user `PATH` and removes
+  user `PATH` folders that hold another `factory.exe`; `uninstall` removes `app`. The agents' `factory` command
+  (`CommandDir`) is the CLI's own folder whenever that folder holds the `factory` launcher, else the global tools folder.
+- **Publishing.** `install` and `publish` run from a checkout install's build (they publish that checkout, on whatever
+  branch and however dirty) and are refused from any other install (`host publish refused: run it from the checkout's
+  build (dotnet run --project src/factory/Factory.Cli -- host publish)`). In order, any red step refusing with its
+  output and leaving `app` as it was: the dashboard's `npm test`, then `npm run build` (in `src/factory/Factory.Dashboard`),
+  then `dotnet pack src/factory/Factory.Cli -c Release` into a temp folder; the package's tool files and the release
+  `factory.exe` are put in `app.new`, which replaces `app` (`app` renamed to `app.old`, `app.new` to `app`, `app.old`
+  deleted). When `app` is in use (a `factory` command from it still running), publish is refused (`host publish
+  refused: <app> is in use: <reason>`) and `app.new` deleted. A virus scanner can hold the fresh `app.new`, so its rename
+  is tried for up to 10 s; if it never goes, `app.old` becomes `app` again and publish is refused (`host publish refused:
+  <app>.new could not become <app>: <reason> (the old app is back)`). An `app.old` with no `app` (a swap cut short) is
+  renamed back to `app` before anything else. Then `host.json` records the branch, the short commit
+  (`+dirty` when `git status --porcelain` is not empty) and `publishedAt`.
+- **Busy.** `stop` and `uninstall` are refused while the factory is busy, naming the first holder (`host busy: <holder>`),
+  in this order: a job in a building stage (`J-045 is building`), the canary (`canary.json` `running`: `the canary is
+  running`), a live `runner.lock` (`the runner is draining the queue`), and a live `turn.lock` under `sessions/`
+  (`S-0007 has a turn running`). Nothing is killed.
+
+- **`factory host install [--port <n>]`**: Elevated, once (`host install refused: run it from an elevated terminal, once`); refused when the service exists. Asks for the user's password (hidden), publishes, writes `host.json` (port default **41317**), grants the user the right to log on as a service, creates the service, grants the user start and stop on it, sets `PATH`, starts it as `start` does, and prints `factory host: running on http://localhost:<port>/`.
+- **`factory host status`**: `factory host: running on http://localhost:<port>/`, `factory host: stopped` (also `starting` and `stopping`), or `factory host: not installed`; then `published <branch> <commit> at <publishedAt> from <checkout>`. Exit 0.
+- **`factory host stop`**: The busy guard, then stops the service and waits (up to 60 s) until it is stopped and `serve.lock` is gone from the state dir. `factory host: stopped`. A no-op when already stopped.
+- **`factory host publish`**: Refused unless the service is stopped (`host publish refused: the factory is running; factory host stop first`); otherwise publishes as above and prints `factory host: published <branch> <commit>`.
+- **`factory host start`**: Starts the service and waits (up to 60 s) until `GET http://localhost:<port>/` answers 200; `factory host: running on http://localhost:<port>/`. A service that stops or never answers is refused with what it last said.
+- **`factory host uninstall`**: Elevated. The busy guard, then stops and deletes the service and removes `app` from the user `PATH`. Leaves `%LOCALAPPDATA%\ai-factory\host` and the state alone.
+
+Every refusal exits 1 with its one line on stderr. The `republish` skill (`.claude/skills/republish/SKILL.md`) runs
+`factory host stop`, then `dotnet run --project src/factory/Factory.Cli -- host publish`, then `factory host start`,
+and reports `factory host status`; on a refusal it reports the line and stops. It never kills a process.
+
 The CLI calls `gh`, `az`, `node` (the sign-in smoke) and the canary's scaffold commands (`dotnet`,
 `aspire-addon`) as programs from `PATH`, with no shell between. **The test overrides** (`FACTORY_GH_CMD`,
 `FACTORY_AZ_CMD`, `FACTORY_SIGNIN_CMD`, `FACTORY_CANARY_SCAFFOLD_CMD`, `FACTORY_BROWSER_CMD`, `FACTORY_IDEA_CLAUDE_CMD`
@@ -1850,6 +1903,16 @@ command is taken from `$env:FACTORY_CLAUDE_CMD` (a program and its leading argum
 **The platform chip (spec 24).** With deploys on, the header shows `platform: awake`, `asleep`, `starting` or
 `stopping` beside the canary's due chip, from `GET /api/platform`: **Start** when asleep, **Sleep** when awake, and
 the moving marker while starting or stopping. The canary's phase list shows `wake` as `waking the platform`.
+
+**The installable app (spec 25).** The page links `manifest.webmanifest` (name `AI Factory`, `display: standalone`,
+`start_url` `/`, 192 and 512 px PNG icons) and registers `/sw.js`, a service worker that caches nothing (`/api` and
+`/state` always go to the server), so Edge or Chrome offers Install. The server serves those four files
+(`/manifest.webmanifest`, `/sw.js`, `/icon-192.png`, `/icon-512.png`) from the dashboard folder. While the page is
+open: the app badge (`navigator.setAppBadge`) counts the jobs waiting on the human (`ready` and `blocked`), cleared at
+0; and, once the human allows it with the header's **Notify** control (shown only while the permission has not been
+asked; the page never asks on load), an OS notification is shown, once per transition and never for what the first
+read of the board already showed, when a job reaches `ready` (`J-045 is ready for review`), a job reaches `blocked`
+(`J-045 is blocked`), or `canary.json` goes from `running` to `failed` (`The canary failed`). Nothing notifies while no page is open.
 
 The header's **Board** and **Evaluations** tabs switch the page. Evaluations lists every
 evaluation with its rating, the human's rating if given, and snapshot facts, and opens one to its

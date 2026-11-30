@@ -279,15 +279,15 @@ describe('session notices', () => {
 })
 
 describe('New idea', () => {
-  it('lists the repos after Add new, offers unmerged jobs as a base, and starts a session', async () => {
+  it('lists the repos after Add new, A to Z without regard to case, offers unmerged jobs as a base, and starts a session', async () => {
     const calls = fakeServer({
-      'GET /api/repos': ['sim/sandbox', 'sim/other'],
+      'GET /api/repos': ['sim/sandbox', 'sim/Zed', 'sim/other'],
       'POST /api/sessions': { ok: true, message: 'S-7' },
       'GET /state/sessions/S-7/session.json': { ...summary, id: 'S-7' },
     }, { jobs: [job('J-1', 'ready', { pr: { number: 1, url: 'u' } }), job('J-2', 'done', { pr: { number: 2, url: 'u' } }), job('J-3', 'backlog')], ideas: [] })
     const { $, $$ } = renderApp()
     fireEvent.click(await find('#new-idea-btn'))
-    await waitFor(() => expect($$('#s-target option').map((o) => o.getAttribute('value'))).toEqual(['+new', 'sim/sandbox', 'sim/other', '+other']))
+    await waitFor(() => expect($$('#s-target option').map((o) => o.getAttribute('value'))).toEqual(['+new', 'sim/other', 'sim/sandbox', 'sim/Zed', '+other']))
     expect($('#s-base-row')).not.toBeVisible()
     fireEvent.change($('#s-target')!, { target: { value: 'sim/sandbox' } })
     expect($('#s-base-row')).toBeVisible()
