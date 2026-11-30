@@ -65,7 +65,7 @@ public sealed partial class CanaryCheck(IFactoryPaths paths, IFileStore files, I
     /// <summary>The deploy path's .NET code (contract, "Canary"): a change to any of it invalidates the last canary.</summary>
     public static readonly IReadOnlyList<string> DeployCode =
     [
-        "src/factory/Factory.Cli/DeployService.cs", "src/factory/Factory.Cli/CanaryService.cs",
+        "src/factory/Factory.Cli/DeployService.cs", "src/factory/Factory.Cli/CanaryService.cs", "src/factory/Factory.Cli/TelemetryProof.cs",
         "src/factory/Factory.Store/HcpClient.cs", "src/factory/Factory.Store/GitHubClient.cs", "src/factory/Factory.Store/ToolRunner.cs",
     ];
 

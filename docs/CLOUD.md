@@ -20,7 +20,9 @@ image is `factory/container/Dockerfile`.
   admin of its own SQL server (Entra-only), Storage Blob Data Owner on the artifacts container, Key Vault Secrets
   Officer on its vault, and Container Apps Jobs Operator on its runner job. With previews on, it also holds a custom
   role on the platform's Postgres server that can only read, start and stop it (`platform.tf`, spec 24), so the runner
-  wakes it before a canary or a deploy and the dashboard's chip puts it to sleep. There are no keys, passwords or
+  wakes it before a canary or a deploy and the dashboard's chip puts it to sleep. With previews on, it also holds
+  Monitoring Reader on the subscription (`telemetry.tf`, spec 26): the telemetry proof queries each preview's
+  Application Insights, and previews are resource groups HCP makes per job. There are no keys, passwords or
   connection secrets.
 - Easy Auth stands in front of the dashboard. Its app registration requires assignment, so only the users you name
   can sign in. Easy Auth signs in to Entra as the managed identity through a federated credential, so the app has

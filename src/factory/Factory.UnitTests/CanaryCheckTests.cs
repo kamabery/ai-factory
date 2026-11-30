@@ -44,7 +44,7 @@ public class CanaryCheckTests
     // The .NET deploy code, as the fingerprint names it: relative to the factory's own checkout.
     private static readonly string[] DeployCode =
     [
-        "src/factory/Factory.Cli/DeployService.cs", "src/factory/Factory.Cli/CanaryService.cs",
+        "src/factory/Factory.Cli/DeployService.cs", "src/factory/Factory.Cli/CanaryService.cs", "src/factory/Factory.Cli/TelemetryProof.cs",
         "src/factory/Factory.Store/HcpClient.cs", "src/factory/Factory.Store/GitHubClient.cs", "src/factory/Factory.Store/ToolRunner.cs",
     ];
 

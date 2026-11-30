@@ -257,7 +257,7 @@ FACTORY_TEMPLATES_REPO=you/template-projects
 
 Before the first deployable job after a change to the deploy machinery, the factory runs a **canary**: it scaffolds
 `kamabery/factory-canary` from the current templates, deploys it to the reserved preview `j000` the way a job's
-preview deploys, smoke-tests it, signs in and tears it down. A broken template or deploy change fails there, in about
+preview deploys, smoke-tests it, signs in, proves its telemetry and tears it down. A broken template or deploy change fails there, in about
 15 minutes and no tokens, instead of in a real job ([TERMINOLOGY.md](TERMINOLOGY.md), "Canary", has its limits).
 
 When it runs:
@@ -275,11 +275,30 @@ On the board:
   `templates changed since pass #32`, `factory 0.4.1 → 0.4.2`, or `no pass on record`, with the typical duration (the
   median of the last passes, or ~15 min). It goes when a canary starts.
 - **The Canary column** holds the jobs waiting for it. While it runs, their cards and the top banner show its phase
-  (scaffold, deploying 1/3 to 3/3, smoke, sign-in, tearing down), the minutes so far of the typical, and a link to the
+  (scaffold, deploying 1/3 to 3/3, smoke, sign-in, proving telemetry, tearing down), the minutes so far of the typical, and a link to the
   deploy's Actions run. A pass moves them to Building in board order.
 - **A red Canary card** means the canary failed: the card and the banner show its error and its log
   (`canary-<n>.log`). Fix the cause, then **Run canary** (`factory canary -Force`; on the Azure board the dashboard
   runs `canary -Retry` as a runner execution). Discard takes a job out of Canary.
+
+## The telemetry proof
+
+After the smoke and the sign-in, every preview proves that its telemetry reaches Azure (deploy step 7b, spec 26). The
+factory loads the scaffold's resource page in a headless browser (`trace_page_path`, signed in as the QA user when there
+is one), then polls the preview's Application Insights every 30 seconds, through `az rest`, for a request since that
+load. Health probes hit `/alive`, which the templates do not trace, so a request there can only have come from the read.
+
+| | |
+| --- | --- |
+| What it proves | the Azure wiring: the connection string, the exporter, ingestion. Not the spans: the template's AppHost test (`tests/template.apphost.tests`) proves a server span, a DB span and an entity log at build time, and the Workbook shows the full browser → API → DB transaction |
+| The wait | `FACTORY_TELEMETRY_SECONDS` (default 600). Ingestion is usually 1-5 minutes, once over 10 (J-043) |
+| A miss | a failed attempt, like a failed smoke: `deploy-<a>.log` ends with `## Telemetry` (the app id, the read step's lines, each poll) |
+| A pass | the same lines in `jobs/<id>/telemetry-<a>.log` |
+| Skipped | a workspace without `application_insights_app_id` or `trace_page_path` (scaffolds from before template-projects #13), or with no front end. The deploy passes and the log says why. The canary never skips: for it, a skip is a failure |
+| Who reads | locally, the `az` user you signed in as; on the cloud board, its identity's Monitoring Reader on the subscription ([CLOUD.md](CLOUD.md)) |
+
+Re-run it against a live preview with `factory check telemetry <J-NNN>`: it prints the same lines, then
+`telemetry: pass`, `telemetry: miss: <why>` or `telemetry: skipped: <reason>`, and exits 1 only on a miss.
 
 ## Check it
 

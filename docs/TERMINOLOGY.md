@@ -142,9 +142,13 @@ header's platform chip starts it and puts it to sleep, and a canary or a deploy 
 case: J-024 deploys to `j024`, resource group `rg-<project>-j024`, HCP workspace
 `<repo>-j024`. Previews are never production.
 
+**Telemetry proof.** Deploy step 7b (spec 26): a preview's trace page is loaded, and a request from that load must
+reach the preview's Application Insights within `FACTORY_TELEMETRY_SECONDS`. It proves the Azure wiring only; the
+template's AppHost test proves the spans. `factory check telemetry <J-NNN>` re-runs it.
+
 **Canary** (`j000`, run `n`). The factory's check that its own deploy machinery works: it scaffolds
 `kamabery/factory-canary` from the current templates, deploys it to the reserved preview `j000` through the same path a
-job's preview takes, smoke-tests it, signs in, and destroys it. A broken template or deploy change so fails one
+job's preview takes, smoke-tests it, signs in, proves its telemetry, and destroys it. A broken template or deploy change so fails one
 throwaway run instead of a real job after its tokens are spent (J-019's three attempts went on three platform bugs).
 Runs are numbered `canary-<n>.log` (canary 17, ...) and are not tickets. Its limits: it is one scaffold (Postgres +
 React + sign-in, so a SQLite-only bug like template-projects PR #10's gets past it), it runs on the shared platform

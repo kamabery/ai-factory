@@ -1768,7 +1768,7 @@ commits itself, and refuses before anything deploys when one is missing (canary 
 apply, and then its destroy, without them).
 
 **Fingerprint.** A SHA-256 over what the deploy path depends on: the .NET deploy code
-(`src/factory/Factory.Cli/DeployService.cs` and `CanaryService.cs`, `src/factory/Factory.Store/HcpClient.cs`,
+(`src/factory/Factory.Cli/DeployService.cs`, `CanaryService.cs` and `TelemetryProof.cs` (spec 26), `src/factory/Factory.Store/HcpClient.cs`,
 `GitHubClient.cs` and `ToolRunner.cs`, each hashed with its line endings as LF, so a checkout on Windows and one on Linux
 agree; before spec 12 these were `deploy.ps1`, `hcp.ps1` and `github.ps1`, so a canary recorded then no
 longer counts and the first deployable job after cutover waits for a fresh pass; a tool install, which has no
