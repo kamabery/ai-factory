@@ -56,6 +56,22 @@ describe('notifications', () => {
     expect(r.messages).toEqual(['J-9 is ready for review'])
   })
 
+  it('a canary run that fails between two reads, never seen running, notifies once', () => {
+    // Live, 2026-11-30: the sign-in smoke failed in seconds (no Playwright), so no read saw the run as running.
+    let r = alertsFor(null, [], { status: 'pass', startedAt: 't1' })
+    r = alertsFor(r.seen, [], { status: 'failed', startedAt: 't2' })
+    expect(r.messages).toEqual(['The canary failed'])
+    r = alertsFor(r.seen, [], { status: 'failed', startedAt: 't2' })
+    expect(r.messages).toEqual([])
+    r = alertsFor(r.seen, [], { status: 'failed', startedAt: 't3' })
+    expect(r.messages).toEqual(['The canary failed'])
+  })
+
+  it('a failed canary first read after the board baseline is stale news: nothing', () => {
+    const r = alertsFor(alertsFor(null, [], null).seen, [], { status: 'failed', startedAt: 't1' })
+    expect(r.messages).toEqual([])
+  })
+
   it('other moves notify nothing', () => {
     const r = alertsFor(alertsFor(null, [job('J-1', 'backlog')], null).seen, [job('J-1', 'approved')], canary('pass'))
     expect(r.messages).toEqual([])
