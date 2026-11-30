@@ -1914,7 +1914,10 @@ open: the app badge (`navigator.setAppBadge`) counts the jobs waiting on the hum
 0; and, once the human allows it with the header's **Notify** control (shown only while the permission has not been
 asked; the page never asks on load), an OS notification is shown, once per transition and never for what the first
 read of the board already showed, when a job reaches `ready` (`J-045 is ready for review`), a job reaches `blocked`
-(`J-045 is blocked`), or `canary.json` goes from `running` to `failed` (`The canary failed`). Nothing notifies while no page is open.
+(`J-045 is blocked`), or `canary.json` shows `failed` for the run last read as `running`, or for a newer run (another
+`startedAt`) than the last one read, since a canary can fail in seconds, between two reads (`The canary failed`). A
+failure with no earlier read of `canary.json` is not notified: it can be read after the board's baseline. Nothing
+notifies while no page is open.
 
 The header's **Board** and **Evaluations** tabs switch the page. Evaluations lists every
 evaluation with its rating, the human's rating if given, and snapshot facts, and opens one to its

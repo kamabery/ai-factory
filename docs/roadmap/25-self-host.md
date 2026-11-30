@@ -137,6 +137,8 @@ It found four bugs, each fixed test-first:
 ## Follow-ups
 
 - See the Blocked and the canary-failed notifications live (Vitest covers them; the live run did not confirm them).
+  Blocked: seen live (J-045, 2026-11-30). Canary: a failure in seconds was never read as `running`, so it did not
+  notify; it now notifies for a newer run too (contract, "The installable app"). Still to see live.
 - Linux (WSL) as a systemd user service; macOS stays out of scope.
 - Notifications while the window is closed (Web Push from the server).
 - Installing the cloud board as an app behind Easy Auth.
