@@ -8,6 +8,7 @@ public class GateLineTests
     private const string Check = "use factory check file";
     private const string Dir = "use the tool's directory flag or path";
     private const string Split = "use one gate line per command, or a script the target commits";
+    private const string Quote = "there are no escapes: put the other quote around text that holds one ('say \"hi\"')";
 
     [Theory]
     [InlineData("dotnet build", new[] { "dotnet", "build" })]
@@ -53,6 +54,9 @@ public class GateLineTests
     [InlineData("(dotnet build)", "`(` needs a shell", Split)]
     [InlineData("tool {a}", "`{` needs a shell", Split)]
     [InlineData("dotnet \"unterminated", "an unterminated quote", Split)]
+    [InlineData("factory check file a.md --contains \"say \\\"hi\\\"\"", "`\\\"` is a shell escape", Quote)]
+    [InlineData(@"factory check file a.md --contains 'it\'s'", @"`\'` is a shell escape", Quote)]
+    [InlineData(@"tool ""C:\a b\"" x", @"`\""` is a shell escape", Quote)]
     public void A_shell_line_says_why_and_how_to_rewrite_it(string line, string reason, string hint)
     {
         Assert.Equal(new GateLineProblem(reason, hint), GateLine.Problem(line));
