@@ -49,7 +49,7 @@ are merged.
 | 23 | [A scaffolded app's front door: style guide local, Home decided](23-scaffold-front-door.md) | 5 | 18 (+ a template-projects PR) | 1 session |
 | 24 | [Put the preview platform to sleep, and wake it before a deploy](24-platform-sleep.md) | 5 | 16, 18, 22 | 1 session |
 | 25 | [Self-host the local factory: a Windows service, an installable app, and a republish skill](25-self-host.md) | 5 | 17, 24 | 2 sessions |
-| 26 | Telemetry proof: `factory check telemetry` on a preview, and the canary runs it (observability spec 2; not written yet) | 5 | 25 (+ template-projects specs/application-insights-workbook.md, merged) | 1–2 sessions |
+| 26 | [Telemetry proof: `factory check telemetry` on a preview, and the canary runs it](26-telemetry-proof.md) (observability spec 2; grilled 2026-11-30) | 5 | 25 (+ template-projects specs/application-insights-workbook.md, merged) | 1–2 sessions |
 | 27 | The SRE agent: live on each preview before the approver, blocking on telemetry (observability spec 3; not written yet) | 5 | 26 | 2 sessions |
 
 Phase 6 (hosted) is out of scope. The `TenantId` seam (03, 13) and per-job containers (18) are
