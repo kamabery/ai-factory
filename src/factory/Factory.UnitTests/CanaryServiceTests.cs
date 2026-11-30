@@ -24,6 +24,7 @@ public class CanaryServiceTests : CommandTestBase
     private readonly FakePause _pause;
     private readonly DeployOptions _o = new();
     private readonly IPlatform _platform = Substitute.For<IPlatform>();
+    private readonly ITelemetryProof _telemetry = Substitute.For<ITelemetryProof>();
     private readonly IDisposable _held = Substitute.For<IDisposable>();
     private readonly FakeSession _session = FakeSession.With();
     private static readonly string Tfvars = Path.Combine(Work, "canary", "IaC", "envs", "ephemeral.tfvars");
@@ -55,9 +56,10 @@ public class CanaryServiceTests : CommandTestBase
         _deploy.DeployRun("me/factory-canary", "j000", "main", Arg.Any<string?>(), Arg.Any<bool>(), Arg.Any<string?>(), Arg.Any<Action<JsonObject>?>()).Returns(new JsonObject { ["id"] = 1, ["conclusion"] = "success" });
         _deploy.Smoke(Arg.Any<JsonObject?>(), Arg.Any<List<string>>()).Returns(c => { c.Arg<List<string>>().Add("https://web/api/health answered 200"); return null; });
         _deploy.SigninSmoke(default!, default, default!, default!).ReturnsForAnyArgs((string?)null);
+        _telemetry.Prove(default!, default, default!, default!).ReturnsForAnyArgs(c => { c.ArgAt<List<string>?>(3)?.Add("pass in 30s"); return TelemetryOutcome.Pass; });
     }
 
-    private CanaryService Sut => new(_deploy, _hcp, _canary, _lock, _github, _git, _tools, Files, Paths, DotEnv, _launcher, _pause, _platform, Clock, Options.Create(_o));
+    private CanaryService Sut => new(_deploy, _hcp, _canary, _lock, _github, _git, _tools, Files, Paths, DotEnv, _launcher, _pause, _platform, _telemetry, Clock, Options.Create(_o));
 
     private JsonObject Canary => JsonNode.Parse(Files.Text(CanaryJson)!)!.AsObject();
 
@@ -73,7 +75,7 @@ public class CanaryServiceTests : CommandTestBase
             ((string?)c["fingerprint"], (string?)c["status"], (string?)c["error"], (string?)c["repo"], (string?)c["sha"], (string?)c["log"], (int)c["n"]!, (bool)c["full"]!));
         Assert.Equal("""{"status":"destroying","error":null,"startedAt":"2026-11-10T12:00:00.000Z","failures":0}""", c["teardown"]!.ToJsonString());
         Assert.Equal("https://web/api/health", (string?)c["urls"]!["health"]);
-        Assert.Equal("## Smoke\nhttps://web/api/health answered 200" + Environment.NewLine, Files.Text(Path.Combine(Home, "canary-1.log")));
+        Assert.Equal("## Smoke\nhttps://web/api/health answered 200\n\n## Telemetry\npass in 30s" + Environment.NewLine, Files.Text(Path.Combine(Home, "canary-1.log")));
         Assert.Equal(("canary", "pass"), ((string?)_session.Events.Single()["kind"], (string?)_session.Events.Single()["detail"]));
         Assert.False(_session.Events.Single().ContainsKey("job"));
         Received.InOrder(() => { _held.Dispose(); _launcher.StartDetached(Arg.Is<IReadOnlyList<string>>(a => a.SequenceEqual(new[] { "canary-destroy" }))); });
@@ -147,6 +149,7 @@ public class CanaryServiceTests : CommandTestBase
             """deploy {"done":3,"total":3} https://gh/run/1""",
             """smoke {"done":3,"total":3} https://gh/run/1""",
             """signin {"done":3,"total":3} https://gh/run/1""",
+            """telemetry {"done":3,"total":3} https://gh/run/1""",
             """- {"done":3,"total":3} https://gh/run/1""",
         ], seen);
     }
@@ -160,7 +163,7 @@ public class CanaryServiceTests : CommandTestBase
 
         Sut.Run(_session, false, false);
 
-        Assert.Equal(["scaffold", "deploy", "smoke", null], phases);
+        Assert.Equal(["scaffold", "deploy", "smoke", "telemetry", null], phases);
     }
 
     // --- wake (spec 24) ----------------------------------------------------------------------------
@@ -183,7 +186,7 @@ public class CanaryServiceTests : CommandTestBase
 
         Sut.Run(_session, false, false);
 
-        Assert.Equal(["wake", "scaffold", "deploy", "smoke", null], phases);
+        Assert.Equal(["wake", "scaffold", "deploy", "smoke", "telemetry", null], phases);
         Assert.Equal(0, runsBeforeStart);
     }
 
@@ -192,7 +195,7 @@ public class CanaryServiceTests : CommandTestBase
     {
         var phases = Phases();
         Sut.Run(_session, false, false);
-        Assert.Equal(["scaffold", "deploy", "smoke", null], phases);
+        Assert.Equal(["scaffold", "deploy", "smoke", "telemetry", null], phases);
         _platform.DidNotReceive().Start();
     }
 
@@ -371,6 +374,56 @@ public class CanaryServiceTests : CommandTestBase
         Assert.Throws<FactoryException>(() => Sut.Run(_session, true, false));
         Assert.EndsWith("## Sign-in smoke\nError: sign-in smoke: AADSTS500011\nerror: AADSTS500011" + Environment.NewLine, Files.Text(Path.Combine(Home, "canary-2.log")));
         _deploy.Received().SigninSmoke(Arg.Any<IReadOnlyDictionary<string, string?>>(), Arg.Any<JsonObject?>(), Path.Combine(Home, "canary-signin"), Arg.Any<List<string>>());
+    }
+
+    [Fact]
+    public void The_canary_proves_telemetry_on_j000_after_its_sign_in_with_its_own_shots_folder()
+    {
+        Sut.Run(_session, false, false);
+
+        Received.InOrder(() =>
+        {
+            _deploy.SigninSmoke(Arg.Any<IReadOnlyDictionary<string, string?>>(), Arg.Any<JsonObject?>(), Arg.Any<string>(), Arg.Any<List<string>>());
+            _telemetry.Prove(Arg.Is<IReadOnlyDictionary<string, string?>>(o => o["react_url"] == "https://web"),
+                Arg.Is<JsonObject?>(u => (string?)u!["frontend"] == "https://web"), Path.Combine(Home, "canary-telemetry"), Arg.Any<List<string>>());
+        });
+    }
+
+    [Fact]
+    public void A_telemetry_miss_fails_the_canary_with_its_section_in_the_log()
+    {
+        _telemetry.Prove(default!, default, default!, default!).ReturnsForAnyArgs(c =>
+        {
+            c.ArgAt<List<string>>(3).Add("miss after 600s");
+            return TelemetryOutcome.Miss("no request reached Application Insights app-1 in 600s");
+        });
+
+        var e = Assert.Throws<FactoryException>(() => Sut.Run(_session, false, false));
+
+        Assert.Equal("telemetry: no request reached Application Insights app-1 in 600s", (string?)Canary["error"]);
+        Assert.Contains("canary failed: telemetry: no request", e.Message, StringComparison.Ordinal);
+        Assert.EndsWith("## Telemetry\nError: telemetry: no request reached Application Insights app-1 in 600s\nmiss after 600s" + Environment.NewLine,
+            Files.Text(Path.Combine(Home, "canary-1.log")));
+    }
+
+    [Fact]
+    public void A_telemetry_skip_fails_the_canary_since_the_templates_always_output_what_it_needs()
+    {
+        _telemetry.Prove(default!, default, default!, default!).ReturnsForAnyArgs(TelemetryOutcome.Skipped("no trace_page_path"));
+
+        Assert.Throws<FactoryException>(() => Sut.Run(_session, false, false));
+
+        Assert.Equal("telemetry: skipped: no trace_page_path", (string?)Canary["error"]);
+    }
+
+    [Fact]
+    public void A_failed_sign_in_never_reaches_the_telemetry_proof()
+    {
+        _deploy.SigninSmoke(default!, default, default!, default!).ReturnsForAnyArgs("sign-in smoke: AADSTS500011");
+
+        Assert.Throws<FactoryException>(() => Sut.Run(_session, false, false));
+
+        _telemetry.DidNotReceiveWithAnyArgs().Prove(default!, default, default!, default!);
     }
 
     [Fact]

@@ -1,7 +1,13 @@
 // Deploy step 7a, the sign-in smoke (see "Deploy" in docs/FACTORY-CONTRACT.md).
 //
-//   node signin-smoke.mjs --url <front end> --user <qa user> --shots <dir> [--seconds 120]
+//   node signin-smoke.mjs --url <front end> --user <qa user> --shots <dir> [--seconds 120] [--read <path>]
+//   node signin-smoke.mjs --url <front end> --shots <dir> --read <path>      (no sign-in)
 //   (the password on stdin, never as an argument)
+//
+// --read <path> is deploy step 7b's read step (spec 26): once signed in, or at once without --user, it loads
+// <url><path> and passes when the page answered 200 and the browser's first /api/ call (other than /api/me) answered
+// 200, or, for a server-rendered front end, when the browser made no /api/ call in 15 s. It prints
+// `step: read <path> <status>`. A 500 from a preview still scaling from zero is reloaded every 15 s until --seconds.
 //
 // Opens the front end headless, clicks Sign in, completes the identity provider's form as the QA
 // user (Entra External ID: email, then password; Keycloak: both on one page), and passes when the
@@ -25,17 +31,20 @@ const url = arg('url')
 const user = arg('user')
 const shots = arg('shots', '.')
 const seconds = Number(arg('seconds', '120'))
-if (!url || !user) { console.log('error: usage: signin-smoke.mjs --url <front end> --user <qa user> --shots <dir> (password on stdin)'); process.exit(2) }
+const read = arg('read')
+if (!url || (!user && !read)) { console.log('error: usage: signin-smoke.mjs --url <front end> [--user <qa user>] --shots <dir> [--read <path>] (password on stdin)'); process.exit(2) }
 
 let password = ''
-for await (const chunk of process.stdin) password += chunk
-password = password.trim()
-if (!password) { console.log('error: no password on stdin'); process.exit(2) }
+if (user) {
+  for await (const chunk of process.stdin) password += chunk
+  password = password.trim()
+  if (!password) { console.log('error: no password on stdin'); process.exit(2) }
+}
 
 const step = (s) => console.log(`step: ${s}`)
 const noQuery = (u) => { try { const x = new URL(u); return `${x.origin}${x.pathname}` } catch { return u } }
 const origin = new URL(url).origin
-const deadline = Date.now() + seconds * 1000
+let deadline = Date.now() + seconds * 1000
 const left = () => Math.max(1, deadline - Date.now())
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms))
 
@@ -49,7 +58,7 @@ async function fail(why) {
   try { text = (await page.locator('body').innerText({ timeout: 2000 })).replace(/\s+/g, ' ').slice(0, 400) } catch {}
   console.log(`url: ${noQuery(page.url())}`)
   console.log(`error: ${why}`)
-  if (text) console.log(`page: ${text.replaceAll(password, '***')}`)
+  if (text) console.log(`page: ${password ? text.replaceAll(password, '***') : text}`)
   try {
     mkdirSync(shots, { recursive: true })
     const shot = join(shots, `signin-${Date.now()}.png`)
@@ -67,6 +76,39 @@ async function providerError() {
   const body = await page.locator('body').innerText({ timeout: 1000 }).catch(() => '')
   const m = body.match(/AADSTS\d+[^\n]*/)
   return m ? m[0] : null
+}
+
+// The read step: the trace page and its first /api/ call, a 500 (a backend still scaling from zero) reloaded.
+async function readPage() {
+  deadline = Date.now() + seconds * 1000
+  const target = new URL(read, origin).toString()
+  let calls = []
+  page.on('response', (r) => {
+    const p = new URL(r.url()).pathname.replace(/\/$/, '')
+    if (new URL(r.url()).origin === origin && p.startsWith('/api/') && p !== '/api/me') calls.push(`${r.request().method()} ${p} ${r.status()}`)
+  })
+  while (true) {
+    calls = []
+    const doc = await page.goto(target, { timeout: left() }).catch(() => null)
+    const status = doc?.status() ?? 0
+    const until = Date.now() + Math.min(15000, left())
+    while (Date.now() < until && !calls.some((c) => c.endsWith(' 200'))) await sleep(250)
+    const ok = calls.find((c) => c.endsWith(' 200'))
+    if (status === 200 && ok) { step(`read ${read} ${status}: ${ok}`); return }
+    // A server-rendered front end calls the API from its server, so the browser sees no /api/ call at all.
+    if (status === 200 && calls.length === 0) { step(`read ${read} ${status}: no /api/ call from the browser`); return }
+    if (Date.now() >= deadline) await fail(`read ${read} answered ${status}${calls.length ? `, then ${calls.join(', ')}` : ''}`)
+  }
+}
+
+if (!user) {
+  try {
+    await readPage()
+    await browser.close()
+    process.exit(0)
+  } catch (e) {
+    await fail(String(e?.message ?? e).split('\n')[0])
+  }
 }
 
 const visible = async (loc) => (await loc.count()) > 0 && (await loc.first().isVisible().catch(() => false))
@@ -133,6 +175,7 @@ try {
     await sleep(500)
   }
   step('/api/me answered 200')
+  if (read) await readPage()
   try {
     mkdirSync(shots, { recursive: true })
     const shot = join(shots, `signed-in-${Date.now()}.png`)

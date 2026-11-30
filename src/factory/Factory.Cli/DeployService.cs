@@ -20,7 +20,7 @@ namespace Factory.Cli;
 /// </summary>
 public sealed partial class DeployService(
     IGitHub github, IGitHubCredential credential, IHcpClient hcp, IToolRunner tools, IHttpProbe probe, IGitClient git, IFileStore files,
-    IFactoryPaths paths, IDotEnv dotEnv, ISecrets secrets, IPause pause, IPlatform platform, TimeProvider clock, IOptions<DeployOptions> options, IOptions<FactoryOptions> factory)
+    IFactoryPaths paths, IDotEnv dotEnv, ISecrets secrets, IPause pause, IPlatform platform, ITelemetryProof telemetry, TimeProvider clock, IOptions<DeployOptions> options, IOptions<FactoryOptions> factory)
     : IDeployService
 {
     private DeployOptions O => options.Value;
@@ -78,7 +78,21 @@ public sealed partial class DeployService(
                 err = SigninSmoke(outs, urls, shots, signin);
                 // A pass leaves evidence too (J-024's first live smoke left none).
                 if (signin.Count > 0) Write(Path.Combine(shots, $"smoke-{attempt}.log"), signin);
-                result = err is null ? result with { Ok = true } : result with { Log = $"## Sign-in smoke\nError: {err}\n{string.Join("\n", signin)}" };
+                if (err is not null)
+                {
+                    result = result with { Log = $"## Sign-in smoke\nError: {err}\n{string.Join("\n", signin)}" };
+                    return;
+                }
+                // Step 7b (spec 26): a request from the read step reaches the preview's Application Insights.
+                var proof = new List<string>();
+                var telemetryOutcome = telemetry.Prove(outs, urls, Path.Combine(jobDir, "telemetry"), proof);
+                if (telemetryOutcome.Status == "miss")
+                {
+                    result = result with { Log = $"## Telemetry\nError: telemetry: {telemetryOutcome.Reason}\n{string.Join("\n", proof)}" };
+                    return;
+                }
+                Write(Path.Combine(jobDir, $"telemetry-{attempt}.log"), proof);
+                result = result with { Ok = true };
             }
             catch (Exception e) when (Failures.Expected(e))
             {

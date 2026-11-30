@@ -22,6 +22,7 @@ public class DeployServiceTests : CommandTestBase
     private readonly FakePause _pause;
     private readonly DeployOptions _o = new();
     private readonly IPlatform _platform = Substitute.For<IPlatform>();
+    private readonly ITelemetryProof _telemetry = Substitute.For<ITelemetryProof>();
     private readonly Dictionary<string, string?> _outs = new()
     {
         ["react_url"] = "https://web", ["api_url"] = "https://api", ["qa_user"] = "qa@x.test", ["qa_password"] = "pw-1",
@@ -45,9 +46,10 @@ public class DeployServiceTests : CommandTestBase
         _hcp.QueueDestroy(Arg.Any<string>()).Returns(new HcpRun("run-9", "applied"));
         _probe.Get(default!, default).ReturnsForAnyArgs(new ProbeResult(200, "Healthy", "Kestrel"));
         _o.SigninRetrySeconds = "30";
+        _telemetry.Prove(default!, default, default!, default!).ReturnsForAnyArgs(c => { c.ArgAt<List<string>?>(3)?.Add("pass in 30s"); return TelemetryOutcome.Pass; });
     }
 
-    private DeployService Sut => new(_gh.GitHub, _credential, _hcp, _tools, _probe, _git, Files, Paths, DotEnv, EnvSecrets.Over(DotEnv), _pause, _platform, Clock,
+    private DeployService Sut => new(_gh.GitHub, _credential, _hcp, _tools, _probe, _git, Files, Paths, DotEnv, EnvSecrets.Over(DotEnv), _pause, _platform, _telemetry, Clock,
         Options.Create(_o), Options.Create(new FactoryOptions { TempPath = Path.Combine(Path.GetTempPath(), "deploy-tmp") }));
 
     private static (FakeSession Session, Job Job) InDeploy(int attempts = 1)
@@ -137,6 +139,64 @@ public class DeployServiceTests : CommandTestBase
 
         Assert.Equal("## Sign-in smoke\nError: sign-in smoke: AADSTS500011: no api\nstep: opened\nurl: https://login?***\nerror: AADSTS500011: no api", r.Log);
         Assert.NotNull(Files.Text(JobFile("J-001", "smoke-1.log")));
+    }
+
+    [Fact]
+    public void Step_7b_proves_telemetry_after_the_sign_in_and_a_pass_leaves_its_lines()
+    {
+        var (s, j) = InDeploy(attempts: 2);
+
+        Assert.True(Sut.Attempt(s, j, false, null).Ok);
+
+        Received.InOrder(() =>
+        {
+            _tools.Signin(Arg.Any<IReadOnlyList<string>>(), Arg.Any<string>());
+            _telemetry.Prove(Arg.Is<IReadOnlyDictionary<string, string?>>(o => o["qa_user"] == "qa@x.test"),
+                Arg.Is<JsonObject?>(u => (string?)u!["frontend"] == "https://web"), JobFile("J-001", "telemetry"), Arg.Any<List<string>>());
+        });
+        Assert.Equal("pass in 30s" + Environment.NewLine, Files.Text(JobFile("J-001", "telemetry-2.log")));
+    }
+
+    [Fact]
+    public void A_telemetry_skip_passes_the_attempt_and_says_why_in_its_log()
+    {
+        var (s, j) = InDeploy();
+        _telemetry.Prove(default!, default, default!, default!).ReturnsForAnyArgs(c =>
+        {
+            c.ArgAt<List<string>>(3).Add("skipped: no trace_page_path");
+            return TelemetryOutcome.Skipped("no trace_page_path");
+        });
+
+        Assert.True(Sut.Attempt(s, j, false, null).Ok);
+        Assert.Equal("skipped: no trace_page_path" + Environment.NewLine, Files.Text(JobFile("J-001", "telemetry-1.log")));
+    }
+
+    [Fact]
+    public void A_telemetry_miss_fails_the_attempt_and_ends_the_log_with_its_section()
+    {
+        var (s, j) = InDeploy();
+        _telemetry.Prove(default!, default, default!, default!).ReturnsForAnyArgs(c =>
+        {
+            c.ArgAt<List<string>>(3).AddRange(["app: app-1", "poll 1: no request yet", "miss after 0s"]);
+            return TelemetryOutcome.Miss("no request reached Application Insights app-1 in 0s");
+        });
+
+        var r = Sut.Attempt(s, j, false, null);
+
+        Assert.False(r.Ok);
+        Assert.Equal("## Telemetry\nError: telemetry: no request reached Application Insights app-1 in 0s\napp: app-1\npoll 1: no request yet\nmiss after 0s", r.Log);
+        Assert.Null(Files.Text(JobFile("J-001", "telemetry-1.log")));
+    }
+
+    [Fact]
+    public void A_failed_sign_in_never_reaches_the_telemetry_proof()
+    {
+        var (s, j) = InDeploy();
+        _tools.Signin(default!, default!).ReturnsForAnyArgs(new ToolResult(1, "error: AADSTS500011: no api"));
+
+        Assert.False(Sut.Attempt(s, j, false, null).Ok);
+
+        _telemetry.DidNotReceiveWithAnyArgs().Prove(default!, default, default!, default!);
     }
 
     [Fact]
