@@ -1,6 +1,6 @@
 # 26: Telemetry proof: `factory check telemetry` on a preview, and the canary runs it
 
-**Status:** grilled and written 2026-11-30, not built. **Branch:** `feature/26-telemetry-proof`. **Depends on:** 25,
+**Status:** built and green locally 2026-11-30 (not live-proven: canary -Full and a job preview wait on Kurt's yes). **Branch:** `feature/26-telemetry-proof`. **Depends on:** 25,
 and template-projects #13 (Workbook and proof outputs), #15 (`/alive` probes, AppHost telemetry test) and #16 (events
 host telemetry), all merged. Observability spec 2 of 3; 27 (the SRE agent) reads what this writes.
 
