@@ -9,13 +9,15 @@ import path from 'node:path';
 // Deploy step 7b's read step (spec 26): signin-smoke.mjs --read, signed out, against a local front end.
 const script = path.resolve(import.meta.dirname, '../../scripts/signin-smoke.mjs');
 
-// /items fetches /api/items (answering `api`), /server makes no /api/ call, as a server-rendered front end.
+// /items fetches /api/auth/config (200, as the SPA does first) and then /api/items (answering `api`); /server makes
+// no /api/ call, as a server-rendered front end.
 function frontEnd(api: number): Promise<Server> {
   const server = createServer((req, res) => {
+    if (req.url === '/api/auth/config') { res.writeHead(200, { 'content-type': 'application/json' }); res.end('{}'); return; }
     if (req.url === '/api/items') { res.writeHead(api, { 'content-type': 'application/json' }); res.end('[]'); return; }
     res.writeHead(200, { 'content-type': 'text/html' });
     res.end(req.url === '/items'
-      ? '<html><body><ul id="list"></ul><script>fetch("/api/items")</script></body></html>'
+      ? '<html><body><ul id="list"></ul><script>fetch("/api/auth/config").then(() => fetch("/api/items"))</script></body></html>'
       : '<html><body><h1>server rendered</h1></body></html>');
   });
   return new Promise((resolve) => server.listen(0, '127.0.0.1', () => resolve(server)));
@@ -50,11 +52,11 @@ test.describe('the read step', () => {
     } finally { server.close(); }
   });
 
-  test('fails with the calls it saw when the API never answers 200', async () => {
+  test('fails with the calls it saw when the resource never answers 200, whatever else did', async () => {
     const server = await frontEnd(500);
     try {
       const r = await read(server, '/items', 3);
-      expect(r.out).toContain('error: read /items answered 200, then GET /api/items 500');
+      expect(r.out).toContain('error: read /items answered 200, then GET /api/auth/config 200, GET /api/items 500');
       expect(r.code).toBe(1);
     } finally { server.close(); }
   });

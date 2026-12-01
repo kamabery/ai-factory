@@ -285,8 +285,9 @@ On the board:
 
 After the smoke and the sign-in, every preview proves that its telemetry reaches Azure (deploy step 7b, spec 26). The
 factory loads the scaffold's resource page in a headless browser (`trace_page_path`, signed in as the QA user when there
-is one), then polls the preview's Application Insights every 30 seconds, through `az rest`, for a request since that
-load. Health probes hit `/alive`, which the templates do not trace, so a request there can only have come from the read.
+is one), then polls the preview's Application Insights every 30 seconds, through `az rest`, for a request for that
+page's resource (`url has "items"` for `/items`) since that load. Only the read asks for it: a probe, even one on a
+traced path in an older scaffold, never passes the proof.
 
 | | |
 | --- | --- |

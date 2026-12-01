@@ -46,7 +46,7 @@ public sealed class TelemetryProof(IToolRunner tools, IFileStore files, IPause p
         var file = Path.Combine(factory.Value.TempPath, $"tmp{Guid.NewGuid():N}.tmp");
         files.EnsureDirectory(factory.Value.TempPath);
         // Through a file (@path): az on Windows is a .cmd, and cmd strips the quotes of inline JSON.
-        files.WriteAtomic(file, new UTF8Encoding(false).GetBytes(new JsonObject { ["query"] = Kql(start) }.ToJsonString()));
+        files.WriteAtomic(file, new UTF8Encoding(false).GetBytes(new JsonObject { ["query"] = Kql(start, Resource(page!)) }.ToJsonString()));
         try
         {
             var began = clock.GetUtcNow();
@@ -73,10 +73,17 @@ public sealed class TelemetryProof(IToolRunner tools, IFileStore files, IPause p
         finally { files.DeleteFile(file); }
     }
 
-    /// <summary>The query: any request since <paramref name="start"/>.</summary>
-    public static string Kql(DateTimeOffset start) =>
+    /// <summary>The trace page's resource, its last path segment (<c>/items</c> → <c>items</c>): what the read asks the API for.</summary>
+    public static string Resource(string page) =>
+        page.Split('?', '#')[0].Split('/', StringSplitOptions.RemoveEmptyEntries).LastOrDefault() ?? "";
+
+    /// <summary>
+    /// The query: a request for <paramref name="resource"/> since <paramref name="start"/>. Not any request: canary 42's
+    /// probes still hit the traced /openapi/v1.json, and "any request" passed on one.
+    /// </summary>
+    public static string Kql(DateTimeOffset start, string resource) =>
         $"requests | where timestamp > datetime({start.UtcDateTime.ToString("yyyy-MM-ddTHH:mm:ssZ", CultureInfo.InvariantCulture)})"
-        + " | project timestamp, operation_Id, name, resultCode, cloud_RoleName | take 1";
+        + $" and url has \"{resource}\" | project timestamp, operation_Id, name, resultCode, cloud_RoleName | take 1";
 
     /// <summary>The read step: null when the page's /api/ call answered 200, else why not.</summary>
     private string? Read(IReadOnlyDictionary<string, string?> outputs, string frontend, string page, string shots, List<string> lines)

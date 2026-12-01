@@ -117,8 +117,17 @@ public class TelemetryProofTests : CommandTestBase
             "rest --method post --resource https://api.applicationinsights.io --url https://api.applicationinsights.io/v1/apps/app-1/query --body @",
             StringComparison.Ordinal)));
         var query = PsJsonReader.Text(JsonNode.Parse(_bodies.Single())!["query"]);
-        Assert.Equal("requests | where timestamp > datetime(2026-11-10T11:59:00Z) | project timestamp, operation_Id, name, resultCode, cloud_RoleName | take 1", query);
+        Assert.Equal("requests | where timestamp > datetime(2026-11-10T11:59:00Z) and url has \"items\" | project timestamp, operation_Id, name, resultCode, cloud_RoleName | take 1", query);
         Assert.Empty(Files.Files(Temp));
+    }
+
+    [Theory]
+    [InlineData("/items", "items")]
+    [InlineData("/Notes/", "Notes")]
+    [InlineData("/app/widgets?view=all", "widgets")]
+    public void The_resource_is_the_trace_pages_last_segment(string page, string resource)
+    {
+        Assert.Equal(resource, TelemetryProof.Resource(page));
     }
 
     [Fact]

@@ -5,8 +5,9 @@
 //   (the password on stdin, never as an argument)
 //
 // --read <path> is deploy step 7b's read step (spec 26): once signed in, or at once without --user, it loads
-// <url><path> and passes when the page answered 200 and the browser's first /api/ call (other than /api/me) answered
-// 200, or, for a server-rendered front end, when the browser made no /api/ call in 15 s. It prints
+// <url><path> and passes when the page answered 200 and the browser's /api/ call for the page's resource (a path
+// containing the last segment of <path>, without case) answered 200; other calls, /api/auth/config say, do not count
+// (canary 42). A server-rendered front end, whose browser made no /api/ call in 15 s, passes on the page's 200. It prints
 // `step: read <path> <status>`. A 500 from a preview still scaling from zero is reloaded every 15 s until --seconds.
 //
 // Opens the front end headless, clicks Sign in, completes the identity provider's form as the QA
@@ -82,6 +83,8 @@ async function providerError() {
 async function readPage() {
   deadline = Date.now() + seconds * 1000
   const target = new URL(read, origin).toString()
+  const resource = (read.split(/[?#]/)[0].split('/').filter(Boolean).pop() ?? '').toLowerCase()
+  const isResource = (c) => c.endsWith(' 200') && c.split(' ')[1].toLowerCase().includes(resource)
   let calls = []
   page.on('response', (r) => {
     const p = new URL(r.url()).pathname.replace(/\/$/, '')
@@ -92,8 +95,8 @@ async function readPage() {
     const doc = await page.goto(target, { timeout: left() }).catch(() => null)
     const status = doc?.status() ?? 0
     const until = Date.now() + Math.min(15000, left())
-    while (Date.now() < until && !calls.some((c) => c.endsWith(' 200'))) await sleep(250)
-    const ok = calls.find((c) => c.endsWith(' 200'))
+    while (Date.now() < until && !calls.some(isResource)) await sleep(250)
+    const ok = calls.find(isResource)
     if (status === 200 && ok) { step(`read ${read} ${status}: ${ok}`); return }
     // A server-rendered front end calls the API from its server, so the browser sees no /api/ call at all.
     if (status === 200 && calls.length === 0) { step(`read ${read} ${status}: no /api/ call from the browser`); return }
