@@ -130,6 +130,11 @@ hand. The cloud board's identity can run it. DEPLOY.md says what it proves and w
 ## Follow-ups
 
 - 27: the SRE agent reads `telemetry-<a>.log` and investigates a miss.
+- **27: logs, not only a request** (Kurt, 2026-12-01). This spec proves a `requests` row arrived; it does not prove the
+  Playwright smoke produced any logs. 27 adds it, blocking like the rest of telemetry: the read's request has `traces`
+  rows under its `operation_Id` (the API's log records, with the structured-logging fields: `entity.type`/`entity.id`,
+  `enduser.id` when signed in), and a request with none is a miss the agent investigates. Whether the deterministic
+  check (`factory check telemetry`) or the agent queries `traces` is 27's grill to decide.
 - **Concurrent applies collide on the shared user flow** (canary 43, 2026-12-01): the canary and J-046 applied at once, and
   linking the canary's app to the External ID user flow failed with `400 AADB2C: IncludeApplication list should have
   disctinct appIds`. Two previews applying together can clash there. Not this spec's; a devops follow-up.
