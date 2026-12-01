@@ -19,6 +19,10 @@ public sealed class CliDeployTests(GitHubStub gh) : IDisposable
     private string Wt => Path.Combine(_dir["work"], "jobs", "J-001");
     private string Name => _repo.Split('/')[1];
 
+    /// <summary>What az's <c>rest</c> answers (the Application Insights query API, spec 26), and the telemetry wait.</summary>
+    private string? _rest;
+    private string? _telemetrySeconds;
+
     private (int Code, string Out, string Err) Run(params string[] args)
     {
         var envFile = _dir["deploy.env"];
@@ -33,6 +37,8 @@ public sealed class CliDeployTests(GitHubStub gh) : IDisposable
             // The password arrives on stdin; the fake proves it by printing it, and the log must show it masked.
             ["FACTORY_SIGNIN_CMD"] = Fakes.Command("signin"),
         };
+        if (_rest is not null) env["FACTORY_AZ_CMD"] = Fakes.Command("tool", "--rest", _rest, "--");
+        if (_telemetrySeconds is not null) env["FACTORY_TELEMETRY_SECONDS"] = _telemetrySeconds;
         var stdout = new StringWriter { NewLine = "\n" };
         var stderr = new StringWriter { NewLine = "\n" };
         var code = CliHost.Run(args, env, _dir.Path, stdout, stderr);
@@ -124,5 +130,54 @@ public sealed class CliDeployTests(GitHubStub gh) : IDisposable
         var log = Run("deploy-log", "J-001").Out;
         Assert.StartsWith("## GitHub\nrun https://github.test/", log);
         Assert.Contains("## HCP\nrun run-", log);
+    }
+
+    // --- the telemetry proof (spec 26) --------------------------------------------------------------------
+
+    private const string Columns = """[{"name":"timestamp"},{"name":"operation_Id"},{"name":"name"},{"name":"resultCode"},{"name":"cloud_RoleName"}]""";
+    private const string Row = $$"""{"tables":[{"name":"PrimaryResult","columns":{{Columns}},"rows":[["2026-11-30T12:00:00Z","op-1","GET Items/Index","200","api"]]}]}""";
+    private const string NoRow = $$"""{"tables":[{"name":"PrimaryResult","columns":{{Columns}},"rows":[]}]}""";
+
+    [Fact]
+    public void A_preview_with_the_proof_outputs_proves_telemetry_and_check_telemetry_re_runs_it()
+    {
+        InDeploy();
+        File.WriteAllText(Path.Combine(gh.GitBase, _repo.Replace('/', Path.DirectorySeparatorChar) + ".telemetry"), "");
+        _rest = Row;
+
+        var (code, _, err) = Run("deploy", "J-001");
+
+        Assert.True(code == 0, err);
+        var proof = File.ReadAllText(Path.Combine(Home, "jobs", "J-001", "telemetry-1.log"));
+        Assert.Contains("app: app-j001", proof);
+        Assert.Contains("poll 1: request op-1 GET Items/Index 200 (api)", proof);
+        Assert.DoesNotContain("pw-j001", proof);
+
+        var check = Run("check", "telemetry", "J-001");
+        Assert.Equal(0, check.Code);
+        Assert.EndsWith("telemetry: pass\n", check.Out);
+
+        (_rest, _telemetrySeconds) = (NoRow, "0");
+        Assert.Equal((1, "telemetry: miss: no request reached Application Insights app-j001 in 0s"),
+            Run("check", "telemetry", "J-001") is var miss ? (miss.Code, miss.Out.TrimEnd('\n').Split('\n')[^1]) : default);
+    }
+
+    [Fact]
+    public void A_preview_without_the_proof_outputs_skips_the_proof_and_still_comes_up()
+    {
+        InDeploy();
+
+        var (code, _, err) = Run("deploy", "J-001");
+
+        Assert.True(code == 0, err);
+        Assert.Equal("skipped: no application_insights_app_id", File.ReadAllText(Path.Combine(Home, "jobs", "J-001", "telemetry-1.log")).TrimEnd());
+    }
+
+    [Fact]
+    public void Check_telemetry_refuses_a_job_with_no_live_preview()
+    {
+        InDeploy();
+
+        Assert.Equal((1, "", "factory: check telemetry refused: J-001 has no live preview\n"), Run("check", "telemetry", "J-001"));
     }
 }

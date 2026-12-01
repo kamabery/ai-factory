@@ -67,6 +67,7 @@ public static class Composition
             o.SigninSeconds = host.Get("FACTORY_SIGNIN_SECONDS");
             o.SigninRetrySeconds = host.Get("FACTORY_SIGNIN_RETRY_SECONDS");
             o.DestroyStaleMinutes = host.Get("FACTORY_DESTROY_STALE_MINUTES");
+            o.TelemetrySeconds = host.Get("FACTORY_TELEMETRY_SECONDS");
         });
         services.Configure<SecretOptions>(o =>
         {
@@ -116,6 +117,7 @@ public static class Composition
         services.AddSingleton<ICanaryLock, CanaryLock>();
         services.AddSingleton<IDeployService, DeployService>();
         services.AddSingleton<ICanaryService, CanaryService>();
+        services.AddSingleton<ITelemetryProof, TelemetryProof>();
         services.AddSingleton<IPlatform, Platform>();
 
         services.AddSingleton<ICommand, StatusCommand>();
@@ -158,6 +160,7 @@ public static class Composition
         services.AddSingleton<ICommand, ResumeCommand>();
         services.AddSingleton<ICommand, DeployCommand>();
         services.AddSingleton<ICommand, DeployLogCommand>();
+        services.AddSingleton<ICommand, CheckTelemetryCommand>();
         services.AddSingleton<ICommand, DeployFixCommand>();
         services.AddSingleton<ICommand, BlockCommand>();
         services.AddSingleton<ICommand, RedeployCommand>();

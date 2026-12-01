@@ -29,7 +29,8 @@ namespace Factory.TestHost;
 /// destroy-nothing and destroy-no-config under &lt;GitBase&gt; change that), plans and applies with a log-read-url under
 /// /hcp-log/, safe-delete (safe-delete-busy holds how many answer 409), and a variable set's variables
 /// (&lt;GitBase&gt;/varset-vars.json, else two fixed ones). A preview's urls are under /preview/&lt;o&gt;/&lt;n&gt;/&lt;env&gt;/: web/api/health
-/// answers 200 Healthy, or 503 while &lt;owner&gt;/&lt;name&gt;.unhealthy exists; api/health answers 401 and web 200.
+/// answers 200 Healthy, or 503 while &lt;owner&gt;/&lt;name&gt;.unhealthy exists; api/health answers 401 and web 200. &lt;owner&gt;/&lt;name&gt;.telemetry adds
+/// the telemetry proof's outputs, application_insights_app_id (<c>app-&lt;env&gt;</c>) and trace_page_path (<c>/items</c>).
 /// </para>
 /// </summary>
 public sealed partial class GitHubStubApp(string gitBase, string login, int port)
@@ -357,6 +358,12 @@ public sealed partial class GitHubStubApp(string gitBase, string login, int port
             };
             // <owner>/<name>.noauth: a target without the auth add-on, so no QA user to sign in as.
             if (File.Exists(Path.Combine(GitBase, o, n + ".noauth"))) { outputs.Remove("qa_user"); outputs.Remove("qa_password"); }
+            // <owner>/<name>.telemetry: a template with the telemetry proof's outputs (spec 26).
+            if (File.Exists(Path.Combine(GitBase, o, n + ".telemetry")))
+            {
+                outputs["application_insights_app_id"] = Output($"app-{env}", false);
+                outputs["trace_page_path"] = Output("/items", false);
+            }
             s["outputs"]![Str(ws["id"])!] = outputs;
         }
         Save(s);

@@ -1,0 +1,238 @@
+using System.Text.Json.Nodes;
+using Factory.Cli;
+using Factory.Cli.Abstractions;
+using Factory.Core;
+using Factory.Store;
+using Factory.Store.Abstractions;
+using Microsoft.Extensions.Options;
+using NSubstitute;
+
+namespace Factory.UnitTests;
+
+/// <summary>Deploy step 7b, the telemetry proof (spec 26): the read step, then App Insights polled for a request.</summary>
+public class TelemetryProofTests : CommandTestBase
+{
+    private const string NoRow = """{"tables":[{"name":"PrimaryResult","columns":[{"name":"timestamp"},{"name":"operation_Id"},{"name":"name"},{"name":"resultCode"},{"name":"cloud_RoleName"}],"rows":[]}]}""";
+    private const string Row = """{"tables":[{"name":"PrimaryResult","columns":[{"name":"timestamp"},{"name":"operation_Id"},{"name":"name"},{"name":"resultCode"},{"name":"cloud_RoleName"}],"rows":[["2026-11-10T12:01:00Z","op-1","GET Items/Index","200","api"]]}]}""";
+    private static readonly string Temp = Path.Combine(Path.GetTempPath(), "telemetry-tmp");
+
+    private readonly IToolRunner _tools = Substitute.For<IToolRunner>();
+    private readonly FakePause _pause;
+    private readonly DeployOptions _o = new();
+    private readonly Dictionary<string, string?> _outs = new()
+    {
+        ["application_insights_app_id"] = "app-1", ["trace_page_path"] = "/items", ["qa_user"] = "qa@x.test", ["qa_password"] = "pw-1",
+    };
+    private readonly JsonObject _urls = new() { ["frontend"] = "https://web" };
+    private readonly List<string> _bodies = [];
+
+    public TelemetryProofTests()
+    {
+        _pause = new FakePause(Clock);
+        _tools.Signin(default!, default!).ReturnsForAnyArgs(new ToolResult(0, "step: signed in: Sign out is showing\nstep: read /items 200"));
+        // The body file is read as az would read it, before the proof deletes it.
+        _tools.Az(default!).ReturnsForAnyArgs(c =>
+        {
+            // Null while a test re-stubs Az (NSubstitute calls the old handler then).
+            if (c.Arg<IReadOnlyList<string>>() is not { } args) return new ToolResult(0, Row);
+            var body = args[args.ToList().IndexOf("--body") + 1];
+            _bodies.Add(Files.Text(body[1..]) ?? "");
+            return new ToolResult(0, Row);
+        });
+    }
+
+    private TelemetryProof Sut => new(_tools, Files, _pause, Clock, Options.Create(_o), Options.Create(new FactoryOptions { TempPath = Temp }));
+
+    private TelemetryOutcome Prove(List<string>? lines = null) => Sut.Prove(_outs, _urls, "shots", lines ?? []);
+
+    [Theory]
+    [InlineData("application_insights_app_id", "no application_insights_app_id")]
+    [InlineData("trace_page_path", "no trace_page_path")]
+    public void A_workspace_without_an_output_is_skipped_and_nothing_runs(string missing, string reason)
+    {
+        _outs.Remove(missing);
+        var lines = new List<string>();
+
+        Assert.Equal(TelemetryOutcome.Skipped(reason), Prove(lines));
+        Assert.Equal([$"skipped: {reason}"], lines);
+        _tools.DidNotReceiveWithAnyArgs().Signin(default!, default!);
+        _tools.DidNotReceiveWithAnyArgs().Az(default!);
+    }
+
+    [Fact]
+    public void A_preview_without_a_front_end_is_skipped()
+    {
+        Assert.Equal(TelemetryOutcome.Skipped("no front end"), Sut.Prove(_outs, new JsonObject { ["frontend"] = null }, "shots", []));
+        Assert.Equal(TelemetryOutcome.Skipped("no front end"), Sut.Prove(_outs, null, "shots", []));
+    }
+
+    [Fact]
+    public void The_read_step_signs_in_as_the_QA_user_and_reads_the_trace_page_the_password_on_stdin_only()
+    {
+        var lines = new List<string>();
+
+        Assert.Equal(TelemetryOutcome.Pass, Prove(lines));
+        _tools.Received(1).Signin(Arg.Is<IReadOnlyList<string>>(a => string.Join(' ', a)
+            == "--url https://web --user qa@x.test --shots shots --seconds 120 --read /items"), "pw-1");
+        Assert.Contains("step: read /items 200", lines);
+        Assert.DoesNotContain(lines, l => l.Contains("pw-1", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void Without_a_QA_user_the_read_step_runs_signed_out()
+    {
+        _outs.Remove("qa_user");
+        _outs.Remove("qa_password");
+
+        Assert.Equal(TelemetryOutcome.Pass, Prove());
+        _tools.Received(1).Signin(Arg.Is<IReadOnlyList<string>>(a => string.Join(' ', a)
+            == "--url https://web --shots shots --seconds 120 --read /items"), "");
+    }
+
+    [Fact]
+    public void A_read_step_that_fails_is_a_miss_and_nothing_is_queried()
+    {
+        _tools.Signin(default!, default!).ReturnsForAnyArgs(new ToolResult(1, "step: signed in\nerror: GET /api/items answered 500"));
+        var lines = new List<string>();
+
+        Assert.Equal(TelemetryOutcome.Miss("read step: GET /api/items answered 500"), Prove(lines));
+        Assert.Contains("error: GET /api/items answered 500", lines);
+        _tools.DidNotReceiveWithAnyArgs().Az(default!);
+    }
+
+    [Fact]
+    public void A_read_step_that_dies_without_an_error_line_gives_its_exit_code()
+    {
+        _tools.Signin(default!, default!).ReturnsForAnyArgs(new ToolResult(2, ""));
+
+        Assert.Equal(TelemetryOutcome.Miss("read step: exited 2"), Prove());
+    }
+
+    [Fact]
+    public void The_query_goes_through_az_rest_to_the_apps_query_api_with_the_KQL_from_a_minute_before_the_read()
+    {
+        Assert.Equal(TelemetryOutcome.Pass, Prove());
+
+        _tools.Received(1).Az(Arg.Is<IReadOnlyList<string>>(a => string.Join(' ', a).StartsWith(
+            "rest --method post --resource https://api.applicationinsights.io --url https://api.applicationinsights.io/v1/apps/app-1/query --body @",
+            StringComparison.Ordinal)));
+        var query = PsJsonReader.Text(JsonNode.Parse(_bodies.Single())!["query"]);
+        Assert.Equal("requests | where timestamp > datetime(2026-11-10T11:59:00Z) and url has \"items\" | project timestamp, operation_Id, name, resultCode, cloud_RoleName | take 1", query);
+        Assert.Empty(Files.Files(Temp));
+    }
+
+    [Theory]
+    [InlineData("/items", "items")]
+    [InlineData("/Notes/", "Notes")]
+    [InlineData("/app/widgets?view=all", "widgets")]
+    public void The_resource_is_the_trace_pages_last_segment(string page, string resource)
+    {
+        Assert.Equal(resource, TelemetryProof.Resource(page));
+    }
+
+    [Fact]
+    public void A_row_on_a_later_poll_passes_after_polling_every_30_seconds()
+    {
+        var answers = new Queue<ToolResult>([new(0, NoRow), new(1, "ERROR: (InsufficientAccessError) not allowed\nmore"), new(0, Row)]);
+        _tools.Az(default!).ReturnsForAnyArgs(_ => answers.Dequeue());
+        var lines = new List<string>();
+
+        Assert.Equal(TelemetryOutcome.Pass, Prove(lines));
+        Assert.Equal([TimeSpan.FromSeconds(30), TimeSpan.FromSeconds(30)], _pause.Sleeps);
+        Assert.Equal(
+            ["app: app-1", "step: signed in: Sign out is showing", "step: read /items 200",
+             "poll 1: no request yet", "poll 2: az failed: ERROR: (InsufficientAccessError) not allowed",
+             "poll 3: request op-1 GET Items/Index 200 (api)", "pass in 60s"],
+            lines);
+    }
+
+    [Fact]
+    public void No_row_by_FACTORY_TELEMETRY_SECONDS_is_a_miss()
+    {
+        _o.TelemetrySeconds = "90";
+        _tools.Az(default!).ReturnsForAnyArgs(new ToolResult(0, NoRow));
+        var lines = new List<string>();
+
+        Assert.Equal(TelemetryOutcome.Miss("no request reached Application Insights app-1 in 90s"), Prove(lines));
+        Assert.Equal(4, lines.Count(l => l.EndsWith("no request yet", StringComparison.Ordinal)));
+        Assert.Contains("miss after 90s", lines);
+        Assert.Empty(Files.Files(Temp));
+    }
+
+    // Canary 44: a miss said nothing about whether the resource got no requests at all or only other ones.
+    private void AnswerPollsWithNoRowAndTheSummaryWith(ToolResult summary) =>
+        _tools.Az(default!).ReturnsForAnyArgs(c =>
+        {
+            if (c.Arg<IReadOnlyList<string>>() is not { } args) return new ToolResult(0, NoRow);
+            var body = Files.Text(args[args.ToList().IndexOf("--body") + 1][1..]) ?? "";
+            _bodies.Add(body);
+            return body.Contains("summarize", StringComparison.Ordinal) ? summary : new ToolResult(0, NoRow);
+        });
+
+    [Fact]
+    public void A_miss_then_logs_every_request_that_did_arrive_since_the_start()
+    {
+        _o.TelemetrySeconds = "0";
+        AnswerPollsWithNoRowAndTheSummaryWith(new ToolResult(0,
+            """{"tables":[{"name":"PrimaryResult","columns":[{"name":"name"},{"name":"cloud_RoleName"},{"name":"n"}],"rows":[["GET /health","api",3],["GET auth/config","api",1]]}]}"""));
+        var lines = new List<string>();
+
+        Assert.Equal("miss", Prove(lines).Status);
+        Assert.Equal(["poll 1: no request yet", "miss after 0s", "arrived: 3 GET /health (api)", "arrived: 1 GET auth/config (api)"], lines[^4..]);
+        Assert.Equal(
+            "requests | where timestamp > datetime(2026-11-10T11:59:00Z) | summarize n = count() by name, cloud_RoleName | order by n desc | take 10",
+            PsJsonReader.Text(JsonNode.Parse(_bodies[^1])!["query"]));
+        Assert.Empty(Files.Files(Temp));
+    }
+
+    [Fact]
+    public void A_miss_with_nothing_arrived_says_so()
+    {
+        _o.TelemetrySeconds = "0";
+        AnswerPollsWithNoRowAndTheSummaryWith(new ToolResult(0,
+            """{"tables":[{"name":"PrimaryResult","columns":[{"name":"name"},{"name":"cloud_RoleName"},{"name":"n"}],"rows":[]}]}"""));
+        var lines = new List<string>();
+
+        Prove(lines);
+        Assert.Equal("arrived: nothing", lines[^1]);
+    }
+
+    [Fact]
+    public void A_summary_that_fails_is_logged_and_the_miss_stands()
+    {
+        _o.TelemetrySeconds = "0";
+        AnswerPollsWithNoRowAndTheSummaryWith(new ToolResult(1, "ERROR: throttled\nmore"));
+        var lines = new List<string>();
+
+        Assert.Equal(TelemetryOutcome.Miss("no request reached Application Insights app-1 in 0s"), Prove(lines));
+        Assert.Equal("arrived: az failed: ERROR: throttled", lines[^1]);
+    }
+
+    [Fact]
+    public void The_wait_defaults_to_600_seconds()
+    {
+        _tools.Az(default!).ReturnsForAnyArgs(new ToolResult(0, NoRow));
+
+        Assert.Equal("miss", Prove().Status);
+        Assert.Equal(TimeSpan.FromSeconds(600), TimeSpan.FromTicks(_pause.Sleeps.Sum(s => s.Ticks)));
+    }
+
+    [Fact]
+    public void An_answer_that_is_not_the_query_APIs_json_is_logged_as_an_az_failure()
+    {
+        _o.TelemetrySeconds = "0";
+        _tools.Az(default!).ReturnsForAnyArgs(new ToolResult(0, "not json"));
+        var lines = new List<string>();
+
+        Assert.Equal("miss", Prove(lines).Status);
+        Assert.Contains("poll 1: az failed: not json", lines);
+    }
+
+    [Fact]
+    public void The_outcome_prints_as_the_commands_last_line()
+    {
+        Assert.Equal("telemetry: pass", TelemetryOutcome.Pass.ToString());
+        Assert.Equal("telemetry: miss: why", TelemetryOutcome.Miss("why").ToString());
+        Assert.Equal("telemetry: skipped: no front end", TelemetryOutcome.Skipped("no front end").ToString());
+    }
+}

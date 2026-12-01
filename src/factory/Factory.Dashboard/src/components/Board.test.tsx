@@ -270,7 +270,7 @@ describe('the canary banner', () => {
   })
 
   it('names each phase', async () => {
-    for (const [phase, text] of [['scaffold', 'scaffolding'], ['smoke', 'smoke check'], ['signin', 'sign-in check'], ['deploy', 'deploying']]) {
+    for (const [phase, text] of [['scaffold', 'scaffolding'], ['smoke', 'smoke check'], ['signin', 'sign-in check'], ['telemetry', 'proving telemetry'], ['deploy', 'deploying']]) {
       fakeServer({ 'GET /state/canary.json': { status: 'running', startedAt: new Date().toISOString(), phase } })
       const r = renderApp()
       await waitFor(() => expect(r.$('#canary')).toHaveTextContent(`Deploy canary · ${text} · 0 of ~15 min`))

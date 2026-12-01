@@ -224,6 +224,23 @@ run "without_previews_the_identity_gets_no_graph_role" {
     condition     = length(azurerm_role_definition.platform) == 0 && length(azurerm_role_assignment.platform) == 0
     error_message = "no platform server, no role on it"
   }
+  assert {
+    condition     = length(azurerm_role_assignment.telemetry) == 0
+    error_message = "no previews, no telemetry to read"
+  }
+}
+
+run "the_identity_may_read_the_previews_telemetry_and_nothing_more" {
+  command = apply
+
+  assert {
+    condition     = azurerm_role_assignment.telemetry[0].scope == "/subscriptions/${var.subscription_id}" && endswith(azurerm_role_assignment.telemetry[0].role_definition_id, "/43d0d8ad-25c7-4714-9337-8ba259a9fe05")
+    error_message = "Monitoring Reader, by id, on the subscription: previews are resource groups HCP makes per job (spec 26)"
+  }
+  assert {
+    condition     = azurerm_role_assignment.telemetry[0].principal_id == azurerm_user_assigned_identity.factory.principal_id
+    error_message = "the factory's identity holds it"
+  }
 }
 
 run "the_identity_may_only_read_start_and_stop_the_platform_server" {

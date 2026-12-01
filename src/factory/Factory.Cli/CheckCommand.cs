@@ -12,6 +12,9 @@ public sealed class CheckCommand(CliEnvironment host, IFileStore files) : IStand
 {
     public string Name => "check";
 
+    /// <summary><c>check telemetry</c> needs the board, so <see cref="CheckTelemetryCommand"/> takes it.</summary>
+    public bool Accepts(IReadOnlyList<string> args) => args.Count == 0 || !string.Equals(args[0], "telemetry", StringComparison.OrdinalIgnoreCase);
+
     public int Run(IReadOnlyList<string> args, TextReader stdin, TextWriter stdout, TextWriter stderr)
     {
         FileCheckRequest request;

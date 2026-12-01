@@ -21,7 +21,7 @@ public class CompositionTests
         foreach (var d in services.Where(d => !d.ServiceType.IsGenericTypeDefinition))
             Assert.NotNull(provider.GetRequiredService(d.ServiceType));
         Assert.Equal(
-            ["add-spec", "allow-ip", "approve", "block", "canary", "canary-destroy", "check-target", "checkout", "clone-target", "deploy", "deploy-fix", "deploy-log",
+            ["add-spec", "allow-ip", "approve", "block", "canary", "canary-destroy", "check", "check-target", "checkout", "clone-target", "deploy", "deploy-fix", "deploy-log",
              "destroy", "discard", "edit-spec", "eval", "event", "feedback", "gate", "gate-check", "idea-abandon", "idea-done", "lesson", "lesson-mark", "list-repos",
              "merge", "new-idea", "next", "platform", "product", "provenance", "prune", "publish", "purge", "qa-login", "read-decision", "read-reviews", "redeploy", "resume", "rework",
              "set-cost", "set-review", "set-stage", "state-import", "state-migrate", "state-pull", "status", "sweep", "sync-prs"],
@@ -36,13 +36,14 @@ public class CompositionTests
             ["FACTORY_GH_CMD"] = "gh-fake", ["FACTORY_AZ_CMD"] = "az-fake", ["FACTORY_SIGNIN_CMD"] = "signin-fake", ["FACTORY_CANARY_SCAFFOLD_CMD"] = "sc-fake",
             ["FACTORY_DEPLOY_POLL_SECONDS"] = "1", ["FACTORY_DEPLOY_TIMEOUT_MINUTES"] = "2", ["FACTORY_SMOKE_SECONDS"] = "3", ["FACTORY_SIGNIN_SECONDS"] = "4",
             ["FACTORY_SIGNIN_RETRY_SECONDS"] = "5", ["FACTORY_DESTROY_STALE_MINUTES"] = "6",
+            ["FACTORY_TELEMETRY_SECONDS"] = "7",
         };
 
         using var provider = Composition.Build(new ServiceCollection().AddFactoryCli(Host(env)));
 
         var o = provider.GetRequiredService<Microsoft.Extensions.Options.IOptions<Factory.Store.DeployOptions>>().Value;
-        Assert.Equal(("gh-fake", "az-fake", "signin-fake", "sc-fake", 1, 2, 3, 4, 5, 6),
-            (o.GhCmd, o.AzCmd, o.SigninCmd, o.CanaryScaffoldCmd, o.Poll, o.Timeout, o.Smoke, o.Signin, o.SigninRetry, o.DestroyStale));
+        Assert.Equal(("gh-fake", "az-fake", "signin-fake", "sc-fake", 1, 2, 3, 4, 5, 6, 7),
+            (o.GhCmd, o.AzCmd, o.SigninCmd, o.CanaryScaffoldCmd, o.Poll, o.Timeout, o.Smoke, o.Signin, o.SigninRetry, o.DestroyStale, o.Telemetry));
     }
 
     [Fact]

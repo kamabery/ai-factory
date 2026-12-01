@@ -24,6 +24,7 @@ public sealed class DeployOptions
     public string? SigninSeconds { get; set; }
     public string? SigninRetrySeconds { get; set; }
     public string? DestroyStaleMinutes { get; set; }
+    public string? TelemetrySeconds { get; set; }
 
     /// <summary>FACTORY_DEPLOY_POLL_SECONDS: between looks at a GitHub or HCP run (default 15).</summary>
     public int Poll => Int(PollSeconds, 15);
@@ -42,6 +43,9 @@ public sealed class DeployOptions
 
     /// <summary>FACTORY_DESTROY_STALE_MINUTES: a destroy started longer ago than this has died (default 90).</summary>
     public int DestroyStale => Int(DestroyStaleMinutes, 90);
+
+    /// <summary>FACTORY_TELEMETRY_SECONDS: how long the telemetry proof polls Application Insights for the read's request (default 600).</summary>
+    public int Telemetry => Int(TelemetrySeconds, 600);
 
     private static int Int(string? v, int fallback) =>
         int.TryParse(v, NumberStyles.Integer, CultureInfo.InvariantCulture, out var n) ? n : fallback;

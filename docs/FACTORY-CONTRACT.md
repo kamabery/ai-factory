@@ -1354,6 +1354,12 @@ and a space) whose text matches each `--heading`, contains each `--contains` tex
 unknown option, an option with no value, an invalid regex) prints `check refused: <reason>` and exits 2. It reads no
 state and takes no board lock.
 
+**`factory check telemetry <J-NNN>`** (spec 26) re-runs [deploy step 7b](#deploy), the telemetry proof, against the
+job's live preview, by hand or for an agent: it reads the workspace's outputs from HCP (the job's `deploy.workspaceId`),
+writes nothing to the board, and prints the step's lines, then `telemetry: pass`, `telemetry: miss: <why>` or
+`telemetry: skipped: <reason>`. It exits 0 on a pass or a skip and 1 on a miss. A job with no preview (`deploy.status`
+not `up`) is refused.
+
 **`factory idea [<owner/name> | I-NNN]`** is the CLI door to an idea (see [Ideas](#ideas)): an interactive
 `claude --plugin-dir factory/plugin "/factory:idea <arg>"` session in this repo, with the CLI's folder first
 on `PATH`. For a resumed idea it sets `FACTORY_IDEA`, so the spec-writer's hook events go to it. An existing
@@ -1381,6 +1387,7 @@ target's `/factory:idea` grills to a product (the New repo idea) and stops at th
 | `resume <id>` (`ready` or `blocked` with flag `usage-limit`: back to Approved, to continue its claude session in the stage it stopped in) | the server (**Resume**), a human |
 | `canary [-Force] [-Full] [-Retry] [-Due]` (see [Canary](#canary)) | the runner (before a deployable job), the server (**Run canary**; `-Due` for the due chip), a human |
 | `destroy <id>` (any stage; a no-op without a preview) · `qa-login <id>` (prints the preview's QA user and password) | the server (**Tear down**, **QA login**), and `merge`/`discard` |
+| `check telemetry <id>` (re-runs [deploy step 7b](#deploy) against the job's live preview, writing nothing to the board; see `factory check telemetry` above) | a human, the SRE agent (spec 27) |
 | `platform status\|start\|sleep` (see [The platform](#the-platform)) | the server (the platform chip), `deploy` and `canary` (start), a human |
 | `sweep` · `canary-destroy` (see [Deploy](#deploy) and [Canary](#canary)) | the server at startup and the runner when it drains; `canary` and `sweep` start `canary-destroy` |
 | `event <json \| -Job -Idea -Kind -Agent>`, or `event` alone: a `SubagentStart` / `SubagentStop` hook payload on stdin, which appends `agent-start` or `agent-stop` for `FACTORY_JOB` (else `FACTORY_IDEA`; neither set, nothing), the plugin's `factory:` prefix stripped and an empty `agent_type` (Claude Code's internal agents) skipped; `agent-start` adds `agentId` and `transcript` (`<transcript_path without .jsonl>/subagents/agent-<agent_id>.jsonl`). The hook form prints nothing and always exits 0, so a hook never breaks a session | the plugin's hooks |
@@ -1590,7 +1597,10 @@ which owns that app and holds Graph's `Application.ReadWrite.OwnedBy`, so it can
    workspaces `<repo>-dev` and `<repo>-staging` (idle - "ready to deploy once Done"), and ensures
    `<repo>-j<NNN>` with `auto-destroy-at` 24 hours ahead.
 5. Dispatches `.github/workflows/deploy.yml` on `factory/<id>` with `environment = j<NNN>`, finds
-   that run, and polls it until it completes or the timeout passes. A run on that branch for the
+   that run (the first newer than every run the branch listed before the dispatch), and polls it until it completes or
+   the timeout passes. A list before the dispatch that does not answer 200 fails the attempt, and nothing is
+   dispatched: read as no runs, it made an old finished run "that run" (canary 45, which then looked for outputs of a
+   workspace that had never applied). A run on that branch for the
    same head sha that has not completed is polled instead, and nothing is dispatched.
    When the preview was `up` before this attempt and the branch's `deploy.yml` declares a `since`
    input, the dispatch also passes `since = <deploy.sha>`, the head that preview was applied at.
@@ -1631,6 +1641,37 @@ which owns that app and holds Graph's `Application.ReadWrite.OwnedBy`, so it can
    The smoke runs on every apply, not only when auth changed: J-022's sign-in worked on the round-8
    preview and broke on a later apply, which cleared the app's identifier URI. `$env:FACTORY_SIGNIN_CMD`
    replaces the script in tests.
+7b. Telemetry proof (spec 26), when the workspace outputs `application_insights_app_id` and `trace_page_path` and
+   there is a front end; otherwise `## Telemetry` says `skipped: no <output>` (or `skipped: no front end`) and the
+   step passes. It proves the Azure wiring only (the connection string, the exporter and ingestion; the template's
+   AppHost test proves the spans at build time): the read step runs `signin-smoke.mjs` with `--read <trace_page_path>`,
+   signed in as the QA user when there is one, which loads `<urls.frontend><trace_page_path>` and waits for the
+   browser's `/api/` call for the page's resource (a path containing `<resource>`, the last segment of
+   `trace_page_path`, without case) to answer 200; other `/api/` calls (`/api/auth/config`, `/api/me`) do not count. A
+   server-rendered front end, whose browser asks for no `/api/` call at all, passes on the page's own 200. A call asked
+   for but not yet answered is waited for, up to the sign-in seconds, never taken for none: an API scaling from zero can
+   take longer than 15 seconds to answer (J-046). A read step that fails is a miss, with no query. Then the CLI polls the preview's Application
+   Insights every 30 seconds, for up to `$env:FACTORY_TELEMETRY_SECONDS` (default 600; ingestion is usually 1-5 minutes,
+   once over 10 on J-043), with `az rest --method post --resource https://api.applicationinsights.io --url
+   https://api.applicationinsights.io/v1/apps/<application_insights_app_id>/query --body @<file>` and this KQL, where
+   `<start>` is when the read step started, less a minute, and `<resource>` is as above:
+
+   ```kusto
+   requests
+   | where timestamp > datetime(<start>) and url has "<resource>"
+   | project timestamp, operation_Id, name, resultCode, cloud_RoleName
+   | take 1
+   ```
+
+   A row is a pass: only the read asks for the resource (canary 42 passed on a probe of the traced
+   `/openapi/v1.json` while the query took any request, so it names the resource). No row by the deadline is a miss, and so a failed attempt; an `az` error on a poll is logged and the polling goes on.
+   On a miss the CLI runs one more query, every request since `<start>`,
+   `requests | where timestamp > datetime(<start>) | summarize n = count() by name, cloud_RoleName | order by n desc | take 10`,
+   and logs a line `arrived: <n> <name> (<role>)` for each row, `arrived: nothing` for none, or `arrived: az failed: <line>`.
+   It tells a resource that got nothing from one that got only other requests (canary 44).
+   `deploy-<a>.log` then ends with a `## Telemetry` section: the app id, the read step's lines, each poll's result and
+   the elapsed time. A pass or a skip leaves the same lines in `jobs/<id>/telemetry-<a>.log`. Locally `az` runs as the
+   signed-in user; the cloud board's identity has `Monitoring Reader` on the subscription (`factory/infra/cloud`).
 8. Success: records `status: up`, the head `sha`, `appliedAt`, `destroyAt`, appends a `deploy`
    event, **moves the job to `approve`**, and prints the urls.
 9. Failure: writes `deploy-<a>.log` (the failed GitHub jobs' logs, then the workspace's latest HCP
@@ -1739,7 +1780,7 @@ commits itself, and refuses before anything deploys when one is missing (canary 
 apply, and then its destroy, without them).
 
 **Fingerprint.** A SHA-256 over what the deploy path depends on: the .NET deploy code
-(`src/factory/Factory.Cli/DeployService.cs` and `CanaryService.cs`, `src/factory/Factory.Store/HcpClient.cs`,
+(`src/factory/Factory.Cli/DeployService.cs`, `CanaryService.cs` and `TelemetryProof.cs` (spec 26), `src/factory/Factory.Store/HcpClient.cs`,
 `GitHubClient.cs` and `ToolRunner.cs`, each hashed with its line endings as LF, so a checkout on Windows and one on Linux
 agree; before spec 12 these were `deploy.ps1`, `hcp.ps1` and `github.ps1`, so a canary recorded then no
 longer counts and the first deployable job after cutover waits for a fresh pass; a tool install, which has no
@@ -1790,7 +1831,7 @@ retries it.
   "repo": "kamabery/factory-canary", "sha": "<scaffold commit>", "urls": { "frontend": "...", "api": "...", "health": "..." },
   "log": "canary-3.log", "startedAt": "...", "finishedAt": "...", "n": 3, "full": false,
   "teardown": { "status": "destroying" | "down" | "failed", "error": null | "<first error line>", "startedAt": "...", "failures": 0 },
-  "version": "0.4.2", "phase": null | "wake" | "scaffold" | "deploy" | "smoke" | "signin",
+  "version": "0.4.2", "phase": null | "wake" | "scaffold" | "deploy" | "smoke" | "signin" | "telemetry",
   "deploy": null | { "done": 1, "total": 3 }, "run": null | "<the deploy workflow run's html_url>",
   "inputs": { "deploy": "<sha256>", "templates": "<sha256>", "varset": "<sha256>", "settings": "<sha256>" },
   "passes": [ { "n": 3, "version": "0.4.2", "inputs": { ... }, "startedAt": "...", "finishedAt": "..." } ] }
@@ -1815,7 +1856,9 @@ by each run and prepended on a pass.
 [`platform status`](#the-platform) is not `awake`; `platform start` runs, and a start that fails fails the canary),
 `scaffold` (the scaffold and its push),
 `deploy` (the workflow run; `deploy` counts its jobs, `done` finished of `total`, from the run's jobs list on each
-poll, and `run` is the run's URL once it is found), `smoke`, then `signin` (only when the scaffold has sign-in).
+poll, and `run` is the run's URL once it is found), `smoke`, then `signin` (only when the scaffold has sign-in),
+then `telemetry` (spec 26: deploy step 7b against j000; for the canary a skip is a failure, since the templates always
+output what the step needs, and the log gets the same `## Telemetry` section).
 The canary saves `canary.json` at its start and at each change of phase or of `deploy.done`, and `phase` is null
 once it finishes. The teardown that follows shows in `teardown`. With shared files (`azure`, or `sql` with
 `FACTORY_BLOB_URL`) each save also uploads `canary.json` at once (the session's `Share`), not only when the command

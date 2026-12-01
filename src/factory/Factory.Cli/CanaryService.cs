@@ -19,7 +19,7 @@ namespace Factory.Cli;
 /// </summary>
 public sealed partial class CanaryService(
     IDeployService deploy, IHcpClient hcp, ICanary canary, ICanaryLock canaryLock, IGitHub github, IGitClient git, IToolRunner tools,
-    IFileStore files, IFactoryPaths paths, IDotEnv dotEnv, IFactoryLauncher launcher, IPause pause, IPlatform platform, TimeProvider clock,
+    IFileStore files, IFactoryPaths paths, IDotEnv dotEnv, IFactoryLauncher launcher, IPause pause, IPlatform platform, ITelemetryProof telemetry, TimeProvider clock,
     IOptions<DeployOptions> options) : ICanaryService
 {
     private DeployOptions O => options.Value;
@@ -257,6 +257,13 @@ public sealed partial class CanaryService(
                 var signin = new List<string>();
                 err = deploy.SigninSmoke(outs, urls, Path.Combine(paths.Home, "canary-signin"), signin);
                 if (signin.Count > 0) log.Add($"## Sign-in smoke\n{(err is null ? "" : $"Error: {err}\n")}{string.Join("\n", signin)}");
+                if (err is not null) return err;
+                // Step 7b (spec 26). The templates always output what it needs, so for the canary a skip is a failure too.
+                phase("telemetry");
+                var proof = new List<string>();
+                var outcome = telemetry.Prove(outs, urls, Path.Combine(paths.Home, "canary-telemetry"), proof);
+                err = outcome == TelemetryOutcome.Pass ? null : $"telemetry: {(outcome.Status == "skipped" ? $"skipped: {outcome.Reason}" : outcome.Reason)}";
+                log.Add($"## Telemetry\n{(err is null ? "" : $"Error: {err}\n")}{string.Join("\n", proof)}");
                 return err;
             }
             catch (Exception e) when (Failures.Expected(e))
