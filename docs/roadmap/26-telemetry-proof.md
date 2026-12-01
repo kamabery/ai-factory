@@ -104,3 +104,6 @@ hand. The cloud board's identity can run it. DEPLOY.md says what it proves and w
 ## Follow-ups
 
 - 27: the SRE agent reads `telemetry-<a>.log` and investigates a miss.
+- **Concurrent applies collide on the shared user flow** (canary 43, 2026-12-01): the canary and J-046 applied at once, and
+  linking the canary's app to the External ID user flow failed with `400 AADB2C: IncludeApplication list should have
+  disctinct appIds`. Two previews applying together can clash there. Not this spec's; a devops follow-up.
