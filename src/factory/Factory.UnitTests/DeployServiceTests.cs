@@ -270,6 +270,20 @@ public class DeployServiceTests : CommandTestBase
     }
 
     [Fact]
+    public void A_runs_list_that_fails_before_the_dispatch_fails_the_run_and_dispatches_nothing()
+    {
+        // Canary 45: the list answered no runs, so an old successful run was taken for the one just dispatched.
+        _gh.AddRun(5, "old", "completed", "success");
+        _gh.Override = (method, path) => method == "GET" && path.Contains("/actions/runs?", StringComparison.Ordinal)
+            ? new GitHubResponse(502, new JsonObject { ["message"] = "Bad Gateway" }, null) : null;
+
+        var e = Assert.Throws<FactoryException>(() => Sut.DeployRun("o/todo", "j000", "main"));
+
+        Assert.StartsWith("cannot list deploy.yml runs: ", e.Message, StringComparison.Ordinal);
+        Assert.Empty(_gh.To("/dispatches"));
+    }
+
+    [Fact]
     public void DeployRun_waits_on_a_run_of_the_head_that_is_still_going_and_dispatches_none()
     {
         // J-019: each retry of a deploy whose process died dispatched another run and spent an attempt.

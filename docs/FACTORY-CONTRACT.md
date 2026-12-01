@@ -1597,7 +1597,10 @@ which owns that app and holds Graph's `Application.ReadWrite.OwnedBy`, so it can
    workspaces `<repo>-dev` and `<repo>-staging` (idle - "ready to deploy once Done"), and ensures
    `<repo>-j<NNN>` with `auto-destroy-at` 24 hours ahead.
 5. Dispatches `.github/workflows/deploy.yml` on `factory/<id>` with `environment = j<NNN>`, finds
-   that run, and polls it until it completes or the timeout passes. A run on that branch for the
+   that run (the first newer than every run the branch listed before the dispatch), and polls it until it completes or
+   the timeout passes. A list before the dispatch that does not answer 200 fails the attempt, and nothing is
+   dispatched: read as no runs, it made an old finished run "that run" (canary 45, which then looked for outputs of a
+   workspace that had never applied). A run on that branch for the
    same head sha that has not completed is polled instead, and nothing is dispatched.
    When the preview was `up` before this attempt and the branch's `deploy.yml` declares a `since`
    input, the dispatch also passes `since = <deploy.sha>`, the head that preview was applied at.

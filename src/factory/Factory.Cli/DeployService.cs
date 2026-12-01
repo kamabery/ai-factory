@@ -196,7 +196,10 @@ public sealed partial class DeployService(
         Action<JsonObject>? progress = null)
     {
         var runsPath = $"/repos/{target}/actions/runs?branch={Uri.EscapeDataString(branch)}&event=workflow_dispatch";
-        var runs = Runs(runsPath);
+        // Not Runs: read as none, a failed list made an old finished run the one dispatched next (canary 45).
+        var listed = github.Send(HttpMethod.Get, runsPath);
+        if (listed.Status != 200) throw new FactoryException($"cannot list deploy.yml runs: {GitHubErrors.Text(listed)}");
+        var runs = (listed.Body?["workflow_runs"] as JsonArray ?? []).OfType<JsonObject>().ToList();
         // A run of this head that is still going (its deploy's process died, J-019) is waited on instead of dispatching
         // another; resumed, the newest one counts even if it has finished, after the process waiting on it died (J-023).
         var run = string.IsNullOrEmpty(sha) ? null : runs
