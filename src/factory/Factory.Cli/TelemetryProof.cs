@@ -68,10 +68,31 @@ public sealed class TelemetryProof(IToolRunner tools, IFileStore files, IPause p
                 pause.Sleep(Every);
             }
             lines.Add($"miss after {Seconds(began)}s");
+            Arrived(appId!, start, file, lines);
             return TelemetryOutcome.Miss($"no request reached Application Insights {appId} in {O.Telemetry}s");
         }
         finally { files.DeleteFile(file); }
     }
+
+    /// <summary>
+    /// On a miss, every request since <paramref name="start"/>, by name and role (canary 44): it tells a resource that
+    /// got nothing from one that got only other requests.
+    /// </summary>
+    private void Arrived(string appId, DateTimeOffset start, string file, List<string> lines)
+    {
+        files.WriteAtomic(file, new UTF8Encoding(false).GetBytes(new JsonObject { ["query"] = Summary(start) }.ToJsonString()));
+        var r = tools.Az(["rest", "--method", "post", "--resource", Api, "--url", $"{Api}/v1/apps/{appId}/query", "--body", $"@{file}"]);
+        var rows = r.Code == 0 ? Rows(r.Out) : null;
+        if (rows is null) lines.Add($"arrived: az failed: {r.Lines.FirstOrDefault() ?? $"exited {r.Code}"}");
+        else if (rows.Count == 0) lines.Add("arrived: nothing");
+        else lines.AddRange(rows.Select(c => $"arrived: {c("n")} {c("name")} ({c("cloud_RoleName")})"));
+    }
+
+    /// <summary>The miss's summary query: every request since <paramref name="start"/>, the ten commonest.</summary>
+    public static string Summary(DateTimeOffset start) =>
+        $"requests | where timestamp > datetime({Stamp(start)}) | summarize n = count() by name, cloud_RoleName | order by n desc | take 10";
+
+    private static string Stamp(DateTimeOffset t) => t.UtcDateTime.ToString("yyyy-MM-ddTHH:mm:ssZ", CultureInfo.InvariantCulture);
 
     /// <summary>The trace page's resource, its last path segment (<c>/items</c> → <c>items</c>): what the read asks the API for.</summary>
     public static string Resource(string page) =>
@@ -82,7 +103,7 @@ public sealed class TelemetryProof(IToolRunner tools, IFileStore files, IPause p
     /// probes still hit the traced /openapi/v1.json, and "any request" passed on one.
     /// </summary>
     public static string Kql(DateTimeOffset start, string resource) =>
-        $"requests | where timestamp > datetime({start.UtcDateTime.ToString("yyyy-MM-ddTHH:mm:ssZ", CultureInfo.InvariantCulture)})"
+        $"requests | where timestamp > datetime({Stamp(start)})"
         + $" and url has \"{resource}\" | project timestamp, operation_Id, name, resultCode, cloud_RoleName | take 1";
 
     /// <summary>The read step: null when the page's /api/ call answered 200, else why not.</summary>
@@ -101,6 +122,19 @@ public sealed class TelemetryProof(IToolRunner tools, IFileStore files, IPause p
         if (r.Code == 0) return null;
         var why = said.LastOrDefault(l => l.StartsWith("error: ", StringComparison.OrdinalIgnoreCase));
         return why is null ? $"exited {r.Code}" : why["error: ".Length..];
+    }
+
+    /// <summary>The query API's rows, each as a column lookup by name; null for an answer that is not its JSON.</summary>
+    private static List<Func<string, string>>? Rows(string json)
+    {
+        try
+        {
+            if (JsonNode.Parse(json)?["tables"]?[0] is not JsonObject table || table["rows"] is not JsonArray rows) return null;
+            var cols = (table["columns"] as JsonArray ?? []).Select(c => PsJsonReader.Text(c?["name"])).ToList();
+            return [.. rows.OfType<JsonArray>().Select(row => (Func<string, string>)(name =>
+                cols.IndexOf(name) is var i and >= 0 && i < row.Count ? PsJsonReader.Text(row[i]) : ""))];
+        }
+        catch (JsonException) { return null; }
     }
 
     /// <summary>The query API's first row as <c>&lt;operation_Id&gt; &lt;name&gt; &lt;resultCode&gt; (&lt;role&gt;)</c>; "" for none, null for an answer that is not its JSON.</summary>

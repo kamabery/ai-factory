@@ -155,8 +155,57 @@ public class TelemetryProofTests : CommandTestBase
 
         Assert.Equal(TelemetryOutcome.Miss("no request reached Application Insights app-1 in 90s"), Prove(lines));
         Assert.Equal(4, lines.Count(l => l.EndsWith("no request yet", StringComparison.Ordinal)));
-        Assert.Equal("miss after 90s", lines[^1]);
+        Assert.Contains("miss after 90s", lines);
         Assert.Empty(Files.Files(Temp));
+    }
+
+    // Canary 44: a miss said nothing about whether the resource got no requests at all or only other ones.
+    private void AnswerPollsWithNoRowAndTheSummaryWith(ToolResult summary) =>
+        _tools.Az(default!).ReturnsForAnyArgs(c =>
+        {
+            if (c.Arg<IReadOnlyList<string>>() is not { } args) return new ToolResult(0, NoRow);
+            var body = Files.Text(args[args.ToList().IndexOf("--body") + 1][1..]) ?? "";
+            _bodies.Add(body);
+            return body.Contains("summarize", StringComparison.Ordinal) ? summary : new ToolResult(0, NoRow);
+        });
+
+    [Fact]
+    public void A_miss_then_logs_every_request_that_did_arrive_since_the_start()
+    {
+        _o.TelemetrySeconds = "0";
+        AnswerPollsWithNoRowAndTheSummaryWith(new ToolResult(0,
+            """{"tables":[{"name":"PrimaryResult","columns":[{"name":"name"},{"name":"cloud_RoleName"},{"name":"n"}],"rows":[["GET /health","api",3],["GET auth/config","api",1]]}]}"""));
+        var lines = new List<string>();
+
+        Assert.Equal("miss", Prove(lines).Status);
+        Assert.Equal(["poll 1: no request yet", "miss after 0s", "arrived: 3 GET /health (api)", "arrived: 1 GET auth/config (api)"], lines[^4..]);
+        Assert.Equal(
+            "requests | where timestamp > datetime(2026-11-10T11:59:00Z) | summarize n = count() by name, cloud_RoleName | order by n desc | take 10",
+            PsJsonReader.Text(JsonNode.Parse(_bodies[^1])!["query"]));
+        Assert.Empty(Files.Files(Temp));
+    }
+
+    [Fact]
+    public void A_miss_with_nothing_arrived_says_so()
+    {
+        _o.TelemetrySeconds = "0";
+        AnswerPollsWithNoRowAndTheSummaryWith(new ToolResult(0,
+            """{"tables":[{"name":"PrimaryResult","columns":[{"name":"name"},{"name":"cloud_RoleName"},{"name":"n"}],"rows":[]}]}"""));
+        var lines = new List<string>();
+
+        Prove(lines);
+        Assert.Equal("arrived: nothing", lines[^1]);
+    }
+
+    [Fact]
+    public void A_summary_that_fails_is_logged_and_the_miss_stands()
+    {
+        _o.TelemetrySeconds = "0";
+        AnswerPollsWithNoRowAndTheSummaryWith(new ToolResult(1, "ERROR: throttled\nmore"));
+        var lines = new List<string>();
+
+        Assert.Equal(TelemetryOutcome.Miss("no request reached Application Insights app-1 in 0s"), Prove(lines));
+        Assert.Equal("arrived: az failed: ERROR: throttled", lines[^1]);
     }
 
     [Fact]

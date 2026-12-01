@@ -45,6 +45,13 @@ reached Application Insights, and the proof missed after 600 seconds. A hand-sen
 seconds, so the wiring was fine. The read step now counts the calls the browser asks for, not the answers, and waits
 for an unanswered one up to the sign-in seconds.
 
+### Changed from the grill (live, canary 44, 2026-12-01)
+
+Canary 44 signed in, read `GET /api/Items 200`, and no request for `items` reached its Application Insights in 600
+seconds. The log could not say whether the resource got nothing or only other requests, and the stack was destroyed. A
+local scaffold of the same pack, exporting to a live Application Insights, landed anonymous and signed-in requests. So
+a miss now runs one more query, every request since the start by name and role, and logs it as `arrived:` lines.
+
 ## Scope
 
 Contract first (`docs/FACTORY-CONTRACT.md`, "Deploy", "Canary", "factory commands"):

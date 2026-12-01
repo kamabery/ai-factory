@@ -1662,6 +1662,10 @@ which owns that app and holds Graph's `Application.ReadWrite.OwnedBy`, so it can
 
    A row is a pass: only the read asks for the resource (canary 42 passed on a probe of the traced
    `/openapi/v1.json` while the query took any request, so it names the resource). No row by the deadline is a miss, and so a failed attempt; an `az` error on a poll is logged and the polling goes on.
+   On a miss the CLI runs one more query, every request since `<start>`,
+   `requests | where timestamp > datetime(<start>) | summarize n = count() by name, cloud_RoleName | order by n desc | take 10`,
+   and logs a line `arrived: <n> <name> (<role>)` for each row, `arrived: nothing` for none, or `arrived: az failed: <line>`.
+   It tells a resource that got nothing from one that got only other requests (canary 44).
    `deploy-<a>.log` then ends with a `## Telemetry` section: the app id, the read step's lines, each poll's result and
    the elapsed time. A pass or a skip leaves the same lines in `jobs/<id>/telemetry-<a>.log`. Locally `az` runs as the
    signed-in user; the cloud board's identity has `Monitoring Reader` on the subscription (`factory/infra/cloud`).
