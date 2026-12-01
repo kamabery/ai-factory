@@ -1,6 +1,6 @@
 # 26: Telemetry proof: `factory check telemetry` on a preview, and the canary runs it
 
-**Status:** built and green locally 2026-11-30 (not live-proven: canary -Full and a job preview wait on Kurt's yes). **Branch:** `feature/26-telemetry-proof`. **Depends on:** 25,
+**Status:** live-proven 2026-12-01 on the local board: J-046's deploy (`check telemetry J-046`: `GET Notes 200`) and canary 48 (`GET Items 200`, pass in 3 s). The cloud release and `@cloud` wait on Kurt's yes. **Branch:** `feature/26-telemetry-proof`. **Depends on:** 25,
 and template-projects #13 (Workbook and proof outputs), #15 (`/alive` probes, AppHost telemetry test) and #16 (events
 host telemetry), all merged. Observability spec 2 of 3; 27 (the SRE agent) reads what this writes.
 
@@ -51,6 +51,17 @@ Canary 44 signed in, read `GET /api/Items 200`, and no request for `items` reach
 seconds. The log could not say whether the resource got nothing or only other requests, and the stack was destroyed. A
 local scaffold of the same pack, exporting to a live Application Insights, landed anonymous and signed-in requests. So
 a miss now runs one more query, every request since the start by name and role, and logs it as `arrived:` lines.
+
+Canary 46 then missed with `arrived: nothing`: not one request, of any name, reached the resource. Its Log Analytics
+workspace had a `createdDate` weeks old. Destroying a preview soft-deletes the workspace for 14 days, and the next
+same-name create recovers it; Application Insights on a recovered workspace recorded nothing. The template now deletes
+a `j<NNN>` preview's workspace for good on destroy (template-projects #17). Canary 48, on a purged workspace, passed
+on its first poll.
+
+### Changed from the grill (live, canary 45, 2026-12-01)
+
+The runs list taken before the dispatch came back empty, so the factory took an old successful run for the new one. A
+runs list that does not answer 200 now fails the attempt (contract, "Deploy" step 5).
 
 ## Scope
 
@@ -122,3 +133,5 @@ hand. The cloud board's identity can run it. DEPLOY.md says what it proves and w
 - **Concurrent applies collide on the shared user flow** (canary 43, 2026-12-01): the canary and J-046 applied at once, and
   linking the canary's app to the External ID user flow failed with `400 AADB2C: IncludeApplication list should have
   disctinct appIds`. Two previews applying together can clash there. Not this spec's; a devops follow-up.
+- **Provider downloads flake in `terraform init`** (J-046 attempt 1, canary 47): `microsoft/msgraph v0.6.0: github.com:
+  bad response code: 618`. A retry passed both times. A devops follow-up: retry `init` on a provider install failure.
