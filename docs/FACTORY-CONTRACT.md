@@ -1642,22 +1642,25 @@ which owns that app and holds Graph's `Application.ReadWrite.OwnedBy`, so it can
    there is a front end; otherwise `## Telemetry` says `skipped: no <output>` (or `skipped: no front end`) and the
    step passes. It proves the Azure wiring only (the connection string, the exporter and ingestion; the template's
    AppHost test proves the spans at build time): the read step runs `signin-smoke.mjs` with `--read <trace_page_path>`,
-   signed in as the QA user when there is one, which loads `<urls.frontend><trace_page_path>` and waits for an `/api/`
-   response of 200. A read step that fails is a miss, with no query. Then the CLI polls the preview's Application
+   signed in as the QA user when there is one, which loads `<urls.frontend><trace_page_path>` and waits for the
+   browser's `/api/` call for the page's resource (a path containing `<resource>`, the last segment of
+   `trace_page_path`, without case) to answer 200; other `/api/` calls (`/api/auth/config`, `/api/me`) do not count. A
+   server-rendered front end, whose browser makes no `/api/` call at all, passes on the page's own 200. A read step
+   that fails is a miss, with no query. Then the CLI polls the preview's Application
    Insights every 30 seconds, for up to `$env:FACTORY_TELEMETRY_SECONDS` (default 600; ingestion is usually 1-5 minutes,
    once over 10 on J-043), with `az rest --method post --resource https://api.applicationinsights.io --url
    https://api.applicationinsights.io/v1/apps/<application_insights_app_id>/query --body @<file>` and this KQL, where
-   `<start>` is when the read step started, less a minute:
+   `<start>` is when the read step started, less a minute, and `<resource>` is as above:
 
    ```kusto
    requests
-   | where timestamp > datetime(<start>)
+   | where timestamp > datetime(<start>) and url has "<resource>"
    | project timestamp, operation_Id, name, resultCode, cloud_RoleName
    | take 1
    ```
 
-   A row is a pass: health probes hit `/alive`, which the templates do not trace, so only the read makes a request. No
-   row by the deadline is a miss, and so a failed attempt; an `az` error on a poll is logged and the polling goes on.
+   A row is a pass: only the read asks for the resource (canary 42 passed on a probe of the traced
+   `/openapi/v1.json` while the query took any request, so it names the resource). No row by the deadline is a miss, and so a failed attempt; an `az` error on a poll is logged and the polling goes on.
    `deploy-<a>.log` then ends with a `## Telemetry` section: the app id, the read step's lines, each poll's result and
    the elapsed time. A pass or a skip leaves the same lines in `jobs/<id>/telemetry-<a>.log`. Locally `az` runs as the
    signed-in user; the cloud board's identity has `Monitoring Reader` on the subscription (`factory/infra/cloud`).

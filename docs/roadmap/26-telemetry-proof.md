@@ -29,6 +29,14 @@ Grilled 2026-11-30.
 | The query | **`az rest --resource https://api.applicationinsights.io`** against `/v1/apps/<application_insights_app_id>/query`, as J-043 ran it. No az extension, no new package. | `Azure.Monitor.Query` in process |
 | Who may read | Locally the CLI runs as the signed-in `az` user. **The cloud board's identity gets `Monitoring Reader` at subscription scope** (previews are resource groups HCP makes per job), test-first. **Correction to the grill:** the grill said "via `factory/infra/previews`", but the cloud identity (`azurerm_user_assigned_identity.factory`) is in `factory/infra/cloud`, where spec 24 put its platform role too, so the grant goes there. Kurt confirmed (2026-12-01). | A role per preview resource group |
 
+### Changed from the grill (live, canary 42, 2026-12-01)
+
+Canary 42 passed for the wrong reasons. Its scaffold came from a template pack installed before template-projects #15,
+so its probes still hit the traced `/openapi/v1.json`, and "any request" matched a probe. Its read step also passed on
+`GET /api/auth/config`, not the items list. So the query now asks for the read's own resource, `url has "<resource>"`
+(the last segment of `trace_page_path`), and the read step waits for that resource's `/api/` call. A probe can no
+longer pass the proof, even on a scaffold older than the `/alive` probes.
+
 ## Scope
 
 Contract first (`docs/FACTORY-CONTRACT.md`, "Deploy", "Canary", "factory commands"):
@@ -42,7 +50,7 @@ Contract first (`docs/FACTORY-CONTRACT.md`, "Deploy", "Canary", "factory command
 
   ```kusto
   requests
-  | where timestamp > datetime(<start>)
+  | where timestamp > datetime(<start>) and url has "<resource>"
   | project timestamp, operation_Id, name, resultCode, cloud_RoleName
   | take 1
   ```
