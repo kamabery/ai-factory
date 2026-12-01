@@ -1645,8 +1645,9 @@ which owns that app and holds Graph's `Application.ReadWrite.OwnedBy`, so it can
    signed in as the QA user when there is one, which loads `<urls.frontend><trace_page_path>` and waits for the
    browser's `/api/` call for the page's resource (a path containing `<resource>`, the last segment of
    `trace_page_path`, without case) to answer 200; other `/api/` calls (`/api/auth/config`, `/api/me`) do not count. A
-   server-rendered front end, whose browser makes no `/api/` call at all, passes on the page's own 200. A read step
-   that fails is a miss, with no query. Then the CLI polls the preview's Application
+   server-rendered front end, whose browser asks for no `/api/` call at all, passes on the page's own 200. A call asked
+   for but not yet answered is waited for, up to the sign-in seconds, never taken for none: an API scaling from zero can
+   take longer than 15 seconds to answer (J-046). A read step that fails is a miss, with no query. Then the CLI polls the preview's Application
    Insights every 30 seconds, for up to `$env:FACTORY_TELEMETRY_SECONDS` (default 600; ingestion is usually 1-5 minutes,
    once over 10 on J-043), with `az rest --method post --resource https://api.applicationinsights.io --url
    https://api.applicationinsights.io/v1/apps/<application_insights_app_id>/query --body @<file>` and this KQL, where

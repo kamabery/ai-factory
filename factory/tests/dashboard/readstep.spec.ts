@@ -9,16 +9,19 @@ import path from 'node:path';
 // Deploy step 7b's read step (spec 26): signin-smoke.mjs --read, signed out, against a local front end.
 const script = path.resolve(import.meta.dirname, '../../scripts/signin-smoke.mjs');
 
-// /items fetches /api/auth/config (200, as the SPA does first) and then /api/items (answering `api`); /server makes
-// no /api/ call, as a server-rendered front end.
-function frontEnd(api: number): Promise<Server> {
+// /items fetches /api/auth/config (200, as the SPA does first) and then /api/items (answering `api`, after `delay` ms);
+// /cold/items fetches only /api/items, as an SPA whose API is still scaling from zero; /server makes no /api/ call, as a
+// server-rendered front end.
+function frontEnd(api: number, delay = 0): Promise<Server> {
   const server = createServer((req, res) => {
     if (req.url === '/api/auth/config') { res.writeHead(200, { 'content-type': 'application/json' }); res.end('{}'); return; }
-    if (req.url === '/api/items') { res.writeHead(api, { 'content-type': 'application/json' }); res.end('[]'); return; }
+    if (req.url === '/api/items') { setTimeout(() => { res.writeHead(api, { 'content-type': 'application/json' }); res.end('[]'); }, delay); return; }
     res.writeHead(200, { 'content-type': 'text/html' });
     res.end(req.url === '/items'
       ? '<html><body><ul id="list"></ul><script>fetch("/api/auth/config").then(() => fetch("/api/items"))</script></body></html>'
-      : '<html><body><h1>server rendered</h1></body></html>');
+      : req.url === '/cold/items'
+        ? '<html><body><ul id="list"></ul><script>fetch("/api/items")</script></body></html>'
+        : '<html><body><h1>server rendered</h1></body></html>');
   });
   return new Promise((resolve) => server.listen(0, '127.0.0.1', () => resolve(server)));
 }
@@ -39,6 +42,17 @@ test.describe('the read step', () => {
     try {
       const r = await read(server, '/items', 20);
       expect(r.out).toContain('step: read /items 200: GET /api/items 200');
+      expect(r.code).toBe(0);
+    } finally { server.close(); }
+  });
+
+  // J-046: the API was scaled to zero, its call took longer than 15 s, and the read passed as server-rendered.
+  test('waits for a slow /api/ call rather than taking the page for server-rendered', async () => {
+    test.setTimeout(60_000);
+    const server = await frontEnd(200, 17_000);
+    try {
+      const r = await read(server, '/cold/items', 40);
+      expect(r.out).toContain('step: read /cold/items 200: GET /api/items 200');
       expect(r.code).toBe(0);
     } finally { server.close(); }
   });

@@ -37,6 +37,14 @@ so its probes still hit the traced `/openapi/v1.json`, and "any request" matched
 (the last segment of `trace_page_path`), and the read step waits for that resource's `/api/` call. A probe can no
 longer pass the proof, even on a scaffold older than the `/alive` probes.
 
+### Changed from the grill (live, J-046, 2026-12-01)
+
+`factory check telemetry J-046` ran against a preview whose API had scaled to zero. The browser asked for its `/api/`
+calls, but none answered within 15 seconds, so the read step took the page for server-rendered and passed. Nothing
+reached Application Insights, and the proof missed after 600 seconds. A hand-sent `/api/notes` landed in about 10
+seconds, so the wiring was fine. The read step now counts the calls the browser asks for, not the answers, and waits
+for an unanswered one up to the sign-in seconds.
+
 ## Scope
 
 Contract first (`docs/FACTORY-CONTRACT.md`, "Deploy", "Canary", "factory commands"):
