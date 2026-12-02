@@ -92,7 +92,7 @@ public sealed partial class DeployService(
                     return;
                 }
                 Write(Path.Combine(jobDir, $"telemetry-{attempt}.log"), proof);
-                result = result with { Ok = true };
+                result = result with { Ok = true, Telemetry = telemetryOutcome };
             }
             catch (Exception e) when (Failures.Expected(e))
             {

@@ -167,6 +167,26 @@ public class ProbeDependencyCommandTests : CommandTestBase
     }
 
     [Fact]
+    public void A_failed_restore_in_sre_blocks_the_job_environment_and_elsewhere_moves_nothing()
+    {
+        _answers[$"containerapp secret set -n api-app -g rg-1 --secrets {Restore}"] = new(1, "ERROR: forbidden");
+        var s = Up();
+
+        Sut.Run(Args("probe", "dependency", "J-001"), s);
+
+        var j = s.Job("J-001");
+        Assert.Equal(("blocked", "environment"), ((string?)j["stage"], (string?)j["flag"]!["reason"]));
+        Assert.Equal("probe dependency could not restore appdb-connection: ERROR: forbidden; run factory probe dependency J-001 -Restore",
+            (string?)j["flag"]!["detail"]);
+
+        var approve = FakeSession.With(Jobs.New("J-001", "approve", target: "o/todo")
+            .With("deploy", new JsonObject { ["workspaceId"] = "ws-1", ["status"] = "up" }));
+        _readResults.Clear();
+        Assert.Equal(2, Sut.Run(Args("probe", "dependency", "J-001"), approve).ExitCode);
+        Assert.Equal("approve", (string?)approve.Job("J-001")["stage"]);
+    }
+
+    [Fact]
     public void A_restore_whose_read_does_not_pass_again_exits_2()
     {
         _readResults.Clear();

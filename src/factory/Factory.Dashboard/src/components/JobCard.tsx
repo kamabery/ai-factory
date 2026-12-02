@@ -129,6 +129,7 @@ export function JobCard({ j, now, onDragStart, onDragEnd }: {
           : j.stage === 'approved' && <span className="sub" data-wait>{waitReason(j, board.jobs, canary, config.deploys)}</span>}
         {j.flag && <span className="flag" data-flag title={j.flag.detail}>{j.flag.reason}</span>}
         {reviews && ROLES.map((r) => <span key={r} className={cn('chip', j.reviews![r])} data-review={r} title={r}>{r}:{j.reviews![r]}</span>)}
+        {j.sre && <span className={cn('chip', j.sre)} data-sre title="sre">sre:{j.sre}</span>}
         {j.costUsd != null && <span data-cost>${Number(j.costUsd).toFixed(2)}</span>}
       </div>
       <PreviewBar j={j} now={now} />

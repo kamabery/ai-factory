@@ -125,6 +125,16 @@ public class SetStageCommandTests : CommandTestBase
         Assert.Equal("""{"security":"pass","code":"running","ux":"pending","ui":"pass"}""", j["reviews"]!.ToJsonString());
     }
 
+    [Fact]
+    public void A_job_resumed_in_sre_goes_back_to_sre()
+    {
+        var s = FakeSession.With(Approved("J-001").With("round", 1).With("resume", "sre").With("resumeSession", "sess"));
+
+        Sut.Run(Args("set-stage", "J-001", "sre"), s);
+
+        Assert.Equal("sre", (string?)s.Job("J-001")["stage"]);
+    }
+
     // --- build -> review ---------------------------------------------------------------------
 
     [Fact]

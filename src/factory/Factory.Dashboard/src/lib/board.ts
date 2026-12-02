@@ -7,19 +7,19 @@ export const COLUMNS: Column[] = [
   { key: 'ideas', label: 'Ideas' },
   { key: 'approved', label: 'Approved', stages: ['approved'] },
   { key: 'canary', label: 'Canary', stages: ['canary'] },
-  { key: 'building', label: 'Building', stages: ['build', 'review', 'deploy', 'approve', 'gate', 'blocked'] },
+  { key: 'building', label: 'Building', stages: ['build', 'review', 'deploy', 'sre', 'approve', 'gate', 'blocked'] },
   { key: 'ready', label: 'Ready for review', stages: ['ready'] },
   { key: 'done', label: 'Done', stages: ['done'] },
 ]
 /** Where a card may be dropped, by its stage: the columns that light up while it is dragged. */
 export const DROP_TARGETS: Record<string, string[]> = { ready: ['approved', 'done'] }
 export const ROLES = ['security', 'code', 'ux', 'ui']
-export const NODES: (string | string[])[] = ['spec-writer', 'builder', ['security-reviewer', 'code-reviewer', 'ux-reviewer', 'ui-reviewer'], 'devops', 'approver', 'gate']
+export const NODES: (string | string[])[] = ['spec-writer', 'builder', ['security-reviewer', 'code-reviewer', 'ux-reviewer', 'ui-reviewer'], 'devops', 'sre', 'approver', 'gate']
 /** Stages that are building. Blocked waits in Building but is not building. */
-export const BUILDING = ['build', 'review', 'deploy', 'approve', 'gate']
+export const BUILDING = ['build', 'review', 'deploy', 'sre', 'approve', 'gate']
 
-/** A job blocked from deploy can retry it; one blocked from build or review never had a passing round. */
-export const blockedFromDeploy = (j: Job) => j.stage === 'blocked' && (j.history ?? []).at(-1)?.from === 'deploy'
+/** A job blocked from deploy or sre (spec 27) can retry the deploy; one blocked from build or review never had a passing round. */
+export const blockedFromDeploy = (j: Job) => j.stage === 'blocked' && ['deploy', 'sre'].includes((j.history ?? []).at(-1)?.from ?? '')
 export const usageLimited = (j: Job) => j.flag?.reason === 'usage-limit'
 
 export const leaf = (p: string | undefined) => String(p ?? '').split(/[\\/]/).filter(Boolean).pop() ?? ''

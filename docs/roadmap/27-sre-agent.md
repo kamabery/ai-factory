@@ -111,7 +111,11 @@ replays the read's call with `/0` for that.
   - `blocked → approved` with `redeploy` also covers a job blocked from `sre`: a redeploy re-runs the deploy and then
     `sre`.
 - **Board:** `sre` is a Building sub-stage. The card shows `sre` and a chip with its verdict.
-- **Events:** the verdict is a `review`-style event with `reviewer: "sre"`.
+- **Built:** the verdict is read by `read-sre <id>` (as `read-decision` reads the approver's) and kept in the job's `sre`
+  field for the chip; its event is the `stage` move. Docs-only is judged on the job's whole diff
+  (`factory/base...HEAD`, as the scope check reads it), not the round's. A failed probe restore in `sre` blocks the job
+  from the probe itself. The simulator's preview has no telemetry outputs, so its deploy job takes the skip path to
+  `approve`; Vitest covers the card in `sre`.
 
 ### 5. The `sre` agent
 

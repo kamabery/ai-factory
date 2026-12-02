@@ -47,7 +47,7 @@ Done and discarded cards stay until a human clears them ([Purge](#purge), the Do
 | Ideas | `idea` records with status `waiting`, `drafting` or `failed`, and open dashboard [idea sessions](#idea-sessions-dashboard); jobs in `backlog`, listed on their idea's card (see below) | the idea session, or **Abandon**, on the card or in the idea's opened card; a `backlog` spec: human (**Approve**, or **Discard**) |
 | Approved | `approved` | runner |
 | Canary | `canary` | runner (to Building after a canary pass); human (discard) |
-| Building | `build`, `review`, `deploy`, `approve`, `gate`, `blocked` | orchestrator / script; a `blocked` card: human (retry deploy, rework, or discard) |
+| Building | `build`, `review`, `deploy`, `sre`, `approve`, `gate`, `blocked` | orchestrator / script; a `blocked` card: human (retry deploy, rework, or discard) |
 | Ready for review | `ready` | human (drag to Done, rework, or discard) |
 | Done | `done` | nobody (terminal) |
 | (hidden) | `discarded` | nobody (terminal) |
@@ -654,7 +654,7 @@ the sessions that are not `closed` and have no turn running:
 | backlog | discarded | human | |
 | approved | build | runner; no job is in `build`, `review`, `approve` or `gate`, and this is the oldest `approvedAt` | |
 | approved | canary | runner: `factory canary`, when it starts a run, moves every deployable approved job here (see [Canary](#canary), "The gate") | |
-| canary | build / review / deploy / approve | runner, as from `approved`: the job is next in the queue, which it is only after a canary pass for the current fingerprint | |
+| canary | build / review / deploy / sre / approve | runner, as from `approved`: the job is next in the queue, which it is only after a canary pass for the current fingerprint | |
 | canary | discarded | human `discard <id>`, as from `backlog` | |
 | build | review | `round-<n>/build.md` exists and the [build checks](#build-checks) pass | |
 | build | ready / blocked | `set-stage review` found a file outside the spec's Scope: In (`ready` if not deployable, else `blocked`) | `out-of-scope` |
@@ -665,24 +665,29 @@ the sessions that are not `closed` and have no turn running:
 | review | deploy | all 4 verdicts are `PASS`, and the job is deployable (see [Deploy](#deploy)) | |
 | review | approve | all 4 verdicts are `PASS`, and deploys are off or the job is a bootstrap (its `deploy.yml` reaches `main`, where GitHub looks for workflows, only when it merges); a `note` event says which | |
 | deploy | approve | `factory deploy` on a bootstrap job (one that reached `deploy` before this rule): skips the preview, attempts aside, with a `note` | |
-| deploy | approve | `factory deploy` saw the preview applied for the branch head and its smoke check pass, and only then; it makes the move | |
+| deploy | approve | `factory deploy` saw the preview applied for the branch head and its smoke check pass, and only then; it makes the move. Only when the job does not [qualify for `sre`](#the-sre-stage), with a `note` saying why | |
+| deploy | sre | `factory deploy` passed as above, and the job qualifies for [the SRE stage](#the-sre-stage) (spec 27) | |
+| sre | approve | `read-sre`: `round-<n>/sre.md`'s first line is `Verdict: PASS` | |
+| sre | build | `read-sre`: `Verdict: CHANGES` at round < 2; round += 1, reviews reset to `pending`, `sre` cleared | |
+| sre | blocked | `read-sre`: `Verdict: CHANGES` at round ≥ 2 | `max-rounds` |
+| sre | blocked | `probe dependency` could not restore the API's connection secret (the preview is broken) | `environment` |
 | deploy | build | `factory deploy-fix <id> -File <diagnosis>`: the last attempt failed, the devops agent judged the change at fault, and `deployFixes` < 2. Writes `jobs/<id>/deploy-fix-<n>.md` for the new round n, round += 1, `deployFixes` += 1, reviews reset to `pending`, `deploy.attempts` back to 0 | |
 | deploy | blocked | `deploy-fix` when `deployFixes` is already 2 | `deploy-fix-rounds` |
 | deploy | blocked | the fifth failed `deploy` of the round; the preview is left up for diagnosis | `deploy-failed` |
 | deploy | blocked | `factory block <id> -Detail <line>`: the last attempt failed and the devops agent judged the environment or the factory at fault (a credential, a quota, a factory bug), not the change | `environment` |
 | deploy | blocked | GitHub refused a call because the GitHub App lacks a permission; the attempt is not counted, and the detail names the permission | `github-permission` |
-| blocked | approved | human `redeploy <id>`, when the job was blocked from `deploy` (the human fixed the cause). Sets `resume: "deploy"` and `approvedAt`, and `deploy.attempts` back to 0; round and `deployFixes` are unchanged | |
+| blocked | approved | human `redeploy <id>`, when the job was blocked from `deploy` or `sre` (the human fixed the cause; a redeploy runs `sre` again after the deploy). Sets `resume: "deploy"` and `approvedAt`, and `deploy.attempts` back to 0; round and `deployFixes` are unchanged | |
 | blocked | approved | human `rework <id> <note>`, as from `ready` | |
 | blocked | discarded | human `discard <id>`, as from `ready` | |
 | ready | approved | human `redeploy <id>`, for a job that reached `ready` from `deploy` before `blocked` existed (flag `github-permission`, `deploy-failed` or `escalated`). Sets `resume: "deploy"` and `approvedAt`, and `deploy.attempts` back to 0 | |
 | approved | deploy | runner; the job has `resume: "deploy"` and is next in the queue (as for `build`). Clears `resume`; `/factory run` then starts at its deploy step | |
-| approved | build / review / deploy / approve | runner; the job was queued by `resume`, its `resume` names this stage, and it is next in the queue. Clears `resume` and `resumeSession`, keeps `roundStart` and the reviews; the runner then continues the stopped claude session (see [Runner](#runner)) | |
+| approved | build / review / deploy / sre / approve | runner; the job was queued by `resume`, its `resume` names this stage, and it is next in the queue. Clears `resume` and `resumeSession`, keeps `roundStart` and the reviews; the runner then continues the stopped claude session (see [Runner](#runner)) | |
 | approve | gate | `decision.md` first line is `Decision: APPROVE` | |
 | approve | ready | `Decision: ESCALATE` | `escalated` |
 | gate | ready | every gate command exited 0 (no flag), or any one did not. Run by the orchestrator, or by the runner when claude ended with the job in `gate` | `gate-failed` |
-| build / review / deploy | blocked | the job is deployable, and the orchestrator gives up or the runner's `claude` process ends with the job still here | `escalated` |
+| build / review / deploy / sre | blocked | the job is deployable, and the orchestrator gives up or the runner's `claude` process ends with the job still here | `escalated` |
 | build / review / deploy / approve / gate | ready | the job is not deployable (or is in `approve` or `gate`, so its preview is up), and the orchestrator gives up or the runner's `claude` process ends with the job still here; or `gate` could not run its commands (no work directory, no gate commands), with that error as the detail | `escalated` |
-| build / review / deploy / approve | blocked / ready | the runner's `claude` stopped on a usage limit (see [Runner](#runner)): `set-stage <id> ready -By runner -Reason usage-limit -Detail <result text> -Session <session id>`. `blocked` or `ready` as for `escalated`. The flag also holds `stage` (where it stopped) and `session` | `usage-limit` |
+| build / review / deploy / sre / approve | blocked / ready | the runner's `claude` stopped on a usage limit (see [Runner](#runner)): `set-stage <id> ready -By runner -Reason usage-limit -Detail <result text> -Session <session id>`. `blocked` or `ready` as for `escalated`. The flag also holds `stage` (where it stopped) and `session` | `usage-limit` |
 | ready / blocked | approved | human `resume <id>`, when the flag is `usage-limit`. Sets `resume` to the flag's `stage`, `resumeSession` to its `session`, and `approvedAt`; round, reviews, `deploy.attempts` and `deployFixes` are unchanged | |
 | ready | done | human `merge`, or `sync-prs` after the human merged the PR on GitHub; see [Gate and merge](#gate-and-merge). Merges the PR (or records the GitHub merge) and deletes the work directory. A bootstrap job's merge moves its idea `waiting` → `drafting` and prints `released <ideaId>` | |
 | ready | ready | human `merge` refused: nothing to merge, uncommitted changes in the work directory, PR not mergeable / red gate | `merge-blocked` / `gate-failed` |
@@ -722,6 +727,21 @@ A factory fault (a race in a script, a bad credential) is fixed in a human sessi
 retried with **Retry deploy**, never sent to the builder as a rework note. The builder can change
 only the target, so a note like J-022's round-3 "Fix raced condition" makes it "fix" the target
 (`IaC/adopt.tf`, three rounds and $6 to undo). The rework dialog says so above the note.
+
+### The SRE stage
+
+`sre` (spec 27) sits between `deploy` and `approve`. A job **qualifies** when deploy step 7b passed (`## Telemetry`
+not `skipped`) and its changes (`git diff --name-only factory/base...HEAD`) are not all `*.md` or under `docs/`. A job
+that does not qualify goes from `deploy` to `approve`, with a `note`: `sre skipped: telemetry skipped (<reason>)` or
+`sre skipped: docs only`. Bootstraps never deploy, so never reach it.
+
+In `sre`, `/factory run` runs the `sre` agent against the live preview. It reads the pages the spec adds or changes
+with `check telemetry <id> -Read <path>`, judges their requests and logs (`CHANGES` when a page of the job's own leaves
+no request, no log on its miss read, or a log without `entity.type`, or `enduser.id` when signed in), runs `probe
+dependency <id>` and reads the configuration for resilience (advisory only), and writes `round-<n>/sre.md`. Then
+`read-sre <id>` moves the job: `PASS` to `approve`; `CHANGES` back to `build` while round < 2, as a review's would,
+else to `blocked` with `max-rounds`. A missing or malformed verdict line exits 2 and moves nothing. The job's `sre`
+field holds the verdict (`PASS` or `CHANGES`) for the card's chip, and is cleared when a new round starts.
 
 ### Build checks
 
@@ -902,10 +922,14 @@ session. A human marks one `applied` once the fix has merged. `purge` never touc
       build.md
       review-security.md  review-code.md  review-ux.md  review-ui.md
       deploy.md                the devops agent's report: what it deployed, fixes after review, template gaps
+      sre.md                   the SRE agent's verdict (spec 27): Verdict: PASS|CHANGES, ## Telemetry, ## Resiliency (advisory)
     decision.md
     gate.log
     gate-check.log  gate-check.json  gate-check.lock   gate-check's last output, its cache by (sha, name), and its lock
     deploy-<a>.log             attempt a's GitHub job log and HCP run log, written when it failed
+    telemetry-<a>.log          deploy step 7b's lines, when it passed or skipped
+    resilience-<n>.log         probe dependency's lines for round n (spec 27)
+    probe-secret.json          the Key Vault reference probe dependency is to put back; deleted once it has
     run-<n>.jsonl              the claude -p stream-json output of each runner pass, written live
   evals/                       kept by purge (see Evaluations)
     <id>.md  <id>.json         the evaluation, and the board facts snapshotted when it was written
@@ -1415,7 +1439,7 @@ target's `/factory:idea` grills to a product (the New repo idea) and stops at th
 | `gate-check <id> [<name>]` (runs the spec's gate commands, or the one named, in the job's work directory exactly as `gate` does, and records nothing on the board; prints the output and exits with the first non-zero code; see [Gate and merge](#gate-and-merge)) · `provenance <id>` (prints this round's template-sourced paths) | the builder, the reviewers, the approver, `/factory run` |
 | `sync-prs` (moves each `ready` job whose PR was merged on GitHub to `done`; prints their ids) | the server (PR sync) |
 | `next` (prints the next runnable approved id, or nothing; nothing at all while any job is flagged `usage-limit`, since the limit holds for every job until the human resumes; a deployable job is runnable only after a canary pass for the current fingerprint, and `next -NeedsCanary` prints `canary` when that is all that holds it back) · `checkout <id>` (creates the GitHub repo if needed, then clones or reuses `<work>\jobs\<id>` on `factory/<id>`, fetches, and points `factory/base` at the base branch; prints the work directory. It builds on a `factory/<id>` already on GitHub only when the job has a PR, that is, when this board published it; otherwise the branch is another board's job of the same id, and checkout fails with `<owner/name> already has factory/<id>, which this board never published (another board's job?); delete or rename that branch, then approve the job again`, before anything is built or pushed) · `publish <id>` (`ready` or `blocked`: pushes `factory/<id>` and opens the job's PR if it has none; prints the PR url) · `set-cost <id> <usd> <ms>` | the runner |
-| `set-stage <id> <to> [-By] [-Reason] [-Detail] [-Session]` · `set-review <id> <role> <state>` · `read-reviews <id>` · `read-decision <id>` · `gate <id>` | `/factory run` |
+| `set-stage <id> <to> [-By] [-Reason] [-Detail] [-Session]` · `set-review <id> <role> <state>` · `read-reviews <id>` · `read-sre <id>` (spec 27; see [The SRE stage](#the-sre-stage)) · `read-decision <id>` · `gate <id>` | `/factory run` |
 | `deploy <id>` (deploy only) · `deploy-log <id>` (prints the last failed attempt's log) · `deploy-fix <id> -File <diagnosis>` · `block <id> -Detail <line>` (both deploy only, after a failed attempt) | `/factory run`, the devops agent (`deploy-log` also the approver) |
 | `redeploy <id>` (`blocked` from `deploy`, or `ready` from `deploy` before `blocked` existed: back to Approved with `resume: deploy` and a fresh attempt budget once the cause is fixed; the runner resumes it at deploy) | the server (**Retry deploy**), a human |
 | `resume <id>` (`ready` or `blocked` with flag `usage-limit`: back to Approved, to continue its claude session in the stage it stopped in) | the server (**Resume**), a human |
@@ -1457,7 +1481,8 @@ Overrides, for tests: `$env:FACTORY_GATE_CMDS` (JSON `[{ "name", "cmd" }]`; wins
 | ux-reviewer | sonnet | same | round-n/review-ux.md |
 | ui-reviewer | sonnet | same + the target's docs/DESIGN.md, if any | round-n/review-ui.md |
 | devops | sonnet | spec.md, the diff, build.md, `deploy-<a>.log`; loads the template workspace's `aspire-starter:deploy-app` skill | `IaC/` and `.github/workflows/` on the job branch, round-n/deploy.md, round-n/deploy-fix.md (the diagnosis it hands `deploy-fix`) |
-| approver | opus | spec.md, every build.md, review and deploy.md in the job; smoke-tests the preview | decision.md |
+| sre | sonnet | spec.md, the round's build.md, the diff, `deploy-<a>.log` and `telemetry-<a>.log`; reads the job's own pages live with `check telemetry -Read`, queries with `query telemetry`, runs `probe dependency`; Bash limited to those and read-only `az containerapp show` / `logs show` | round-n/sre.md |
+| approver | opus | spec.md, every build.md, review, deploy.md and sre.md in the job; smoke-tests the preview | decision.md |
 
 Every agent works in the job's work directory and follows the target's `CLAUDE.md`, if it has one.
 The devops agent runs twice per round: after the builder (author: `aspire-addon infra adopt` /
@@ -1732,7 +1757,8 @@ which owns that app and holds Graph's `Application.ReadWrite.OwnedBy`, so it can
    the elapsed time. A pass or a skip leaves the same lines in `jobs/<id>/telemetry-<a>.log`. Locally `az` runs as the
    signed-in user; the cloud board's identity has `Monitoring Reader` on the subscription (`factory/infra/cloud`).
 8. Success: records `status: up`, the head `sha`, `appliedAt`, `destroyAt`, appends a `deploy`
-   event, **moves the job to `approve`**, and prints the urls.
+   event, **moves the job to `sre`** when it qualifies for [the SRE stage](#the-sre-stage), else **to `approve`** with
+   a `note` (`sre skipped: <why>`), and prints the urls.
 9. Failure: writes `deploy-<a>.log` (the failed GitHub jobs' logs, then the workspace's latest HCP
    run's plan and apply logs, then the smoke results if it got that far), records `status: failed`,
    appends a `deploy` event, and exits 1 - or, when that was attempt 5, moves the job to `blocked`

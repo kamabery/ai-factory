@@ -22,7 +22,8 @@ public static class DeployRules
         Transitions.RequireStage(job, [Stages.Ready, Stages.Blocked], "redeploy");
         var last = job.Node["history"] is System.Text.Json.Nodes.JsonArray h && h.Count > 0 ? h[^1] : null;
         var from = PsJsonReader.Str(last?["from"]);
-        var fromDeploy = PsJsonReader.Is(from, Stages.Deploy);
+        // Spec 27: a job blocked from sre had a passing deploy; a redeploy runs sre again after it.
+        var fromDeploy = PsJsonReader.In(from, Stages.Deploy, Stages.Sre);
         var reason = job.Flag?.Reason;
         var legacy = fromDeploy && PsJsonReader.In(reason, "deploy-failed", "escalated", "github-permission");
         if (PsJsonReader.Is(job.Stage, Stages.Blocked) && !fromDeploy)

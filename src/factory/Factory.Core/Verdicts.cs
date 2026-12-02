@@ -86,6 +86,27 @@ public static partial class Verdicts
         }
     }
 
+    /// <summary>
+    /// <c>read-sre</c> (spec 27; contract, "The SRE stage"): the SRE agent's sre.md. PASS moves the job to approve;
+    /// CHANGES to a new build round while round &lt; 2, else to blocked with <c>max-rounds</c>. The verdict is kept in
+    /// the job's <c>sre</c> field for the card, cleared when a new round starts. No verdict line exits 2.
+    /// </summary>
+    public static IReadOnlyList<JsonObject> ReadSre(Job job, string? sreText, DateTimeOffset now)
+    {
+        Transitions.RequireStage(job, [Stages.Sre], "read-sre");
+        var verdict = Review(SpecText.FirstLine(sreText)) ?? throw new FactoryException("no verdict line in sre.md", 2);
+        job.Node["sre"] = verdict;
+        if (verdict == "PASS") return [Transitions.Move(job, Stages.Approve, "orchestrator", null, null, null, now)];
+        if (job.Round < 2)
+        {
+            job.Node["round"] = job.Round + 1;
+            job.Node["sre"] = null;
+            Transitions.ResetReviews(job);
+            return [Transitions.Move(job, Stages.Build, "orchestrator", null, null, null, now)];
+        }
+        return [Transitions.Move(job, Stages.Blocked, "orchestrator", "max-rounds", $"CHANGES from sre at round {job.Round}", null, now)];
+    }
+
     static JsonObject Note(Job job, string detail, DateTimeOffset now) =>
         Events.Create(now, ("job", job.Id), ("kind", "note"), ("detail", detail));
 

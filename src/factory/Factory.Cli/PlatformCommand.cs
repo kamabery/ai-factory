@@ -42,7 +42,7 @@ public sealed class PlatformCommand(IPlatform platform, IFileStore files, IFacto
             if (c["teardown"] is JsonObject t && PsJsonReader.Is(PsJsonReader.Str(t["status"]), "destroying")) return "the canary is tearing down";
         }
         var jobs = board.Jobs().ToList();
-        if (jobs.FirstOrDefault(j => PsJsonReader.In(j.Stage, Stages.Canary, Stages.Deploy)) is { } held)
+        if (jobs.FirstOrDefault(j => PsJsonReader.In(j.Stage, Stages.Canary, Stages.Deploy, Stages.Sre)) is { } held)
             return $"{held.Id} is in {held.Stage}";
         var now = clock.GetUtcNow();
         foreach (var j in jobs)

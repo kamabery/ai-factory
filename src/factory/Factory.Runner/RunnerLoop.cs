@@ -17,8 +17,8 @@ public sealed partial class RunnerLoop(
     IRunnerLock runnerLock, IFactoryCommands factory, IClaudeRunner claude, ILlmProvider provider, IRunnerLog log, IFactoryPaths paths,
     Core.Abstractions.IFileStore files, IRunnerStarter starter, Microsoft.Extensions.Options.IOptions<RunnerOptions> options)
 {
-    private static readonly string[] Building = [Stages.Build, Stages.Review, Stages.Deploy, Stages.Approve, Stages.Gate];
-    private static readonly string[] Resumable = [Stages.Build, Stages.Review, Stages.Deploy, Stages.Approve];
+    private static readonly string[] Building = [Stages.Build, Stages.Review, Stages.Deploy, Stages.Sre, Stages.Approve, Stages.Gate];
+    private static readonly string[] Resumable = [Stages.Build, Stages.Review, Stages.Deploy, Stages.Sre, Stages.Approve];
 
     public string Run()
     {

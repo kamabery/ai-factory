@@ -57,6 +57,14 @@ public sealed class ProbeDependencyCommand(IHcpClient hcp, IToolRunner tools, IF
         });
         files.EnsureDirectory(dir);
         files.WriteAtomic(Path.Combine(dir, $"resilience-{j.Round}.log"), new UTF8Encoding(false).GetBytes(string.Join('\n', lines) + "\n"));
+        // A preview left without its database is broken: in sre, the job waits for a human (contract, "The SRE stage").
+        j = session.Board.Job(j.Id);
+        if (code == 2 && PsJsonReader.Is(j.Stage, Stages.Sre))
+        {
+            var why = lines[^1]["probe: restore failed: ".Length..];
+            BoardMoves.Move(session, j, Stages.Blocked, "orchestrator", clock, "environment",
+                $"probe dependency could not restore {SecretName}: {why}; run factory probe dependency {j.Id} -Restore");
+        }
         return new CommandResult(code, lines, []);
     }
 

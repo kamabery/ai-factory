@@ -17,7 +17,7 @@ public static class Transitions
         new([Stages.Backlog], [Stages.Discarded], null, "discard"),
         new([Stages.Approved], [Stages.Build], null, "set-stage"),
         new([Stages.Approved], [Stages.Canary], null, "canary"),
-        new([Stages.Canary], [Stages.Build, Stages.Review, Stages.Deploy, Stages.Approve], null, "set-stage (after a canary pass)"),
+        new([Stages.Canary], [Stages.Build, Stages.Review, Stages.Deploy, Stages.Sre, Stages.Approve], null, "set-stage (after a canary pass)"),
         new([Stages.Canary], [Stages.Discarded], null, "discard"),
         new([Stages.Build], [Stages.Review], null, "set-stage"),
         new([Stages.Build], ReadyOrBlocked, "out-of-scope", "set-stage"),
@@ -27,6 +27,11 @@ public static class Transitions
         new([Stages.Review], [Stages.Deploy], null, "read-reviews"),
         new([Stages.Review], [Stages.Approve], null, "read-reviews"),
         new([Stages.Deploy], [Stages.Approve], null, "deploy"),
+        new([Stages.Deploy], [Stages.Sre], null, "deploy"),
+        new([Stages.Sre], [Stages.Approve], null, "read-sre"),
+        new([Stages.Sre], [Stages.Build], null, "read-sre"),
+        new([Stages.Sre], [Stages.Blocked], "max-rounds", "read-sre"),
+        new([Stages.Sre], [Stages.Blocked], "environment", "probe dependency"),
         new([Stages.Deploy], [Stages.Build], null, "deploy-fix"),
         new([Stages.Deploy], ReadyOrBlocked, "deploy-fix-rounds", "deploy-fix"),
         new([Stages.Deploy], ReadyOrBlocked, "deploy-failed", "deploy"),
@@ -35,14 +40,14 @@ public static class Transitions
         new([Stages.Blocked, Stages.Ready], [Stages.Approved], null, "redeploy | rework | resume"),
         new([Stages.Blocked], [Stages.Discarded], null, "discard"),
         new([Stages.Approved], [Stages.Deploy], null, "set-stage (redeploy)"),
-        new([Stages.Approved], [Stages.Build, Stages.Review, Stages.Deploy, Stages.Approve], null, "set-stage (resume)"),
+        new([Stages.Approved], [Stages.Build, Stages.Review, Stages.Deploy, Stages.Sre, Stages.Approve], null, "set-stage (resume)"),
         new([Stages.Approve], [Stages.Gate], null, "read-decision"),
         new([Stages.Approve], [Stages.Ready], "escalated", "read-decision"),
         new([Stages.Gate], [Stages.Ready], null, "gate"),
         new([Stages.Gate], [Stages.Ready], "gate-failed", "gate"),
-        new([Stages.Build, Stages.Review, Stages.Deploy], [Stages.Blocked], "escalated", "set-stage"),
+        new([Stages.Build, Stages.Review, Stages.Deploy, Stages.Sre], [Stages.Blocked], "escalated", "set-stage"),
         new([Stages.Build, Stages.Review, Stages.Deploy, Stages.Approve, Stages.Gate], [Stages.Ready], "escalated", "set-stage | gate"),
-        new([Stages.Build, Stages.Review, Stages.Deploy, Stages.Approve], ReadyOrBlocked, "usage-limit", "set-stage"),
+        new([Stages.Build, Stages.Review, Stages.Deploy, Stages.Sre, Stages.Approve], ReadyOrBlocked, "usage-limit", "set-stage"),
         new([Stages.Ready], [Stages.Done], null, "merge | sync-prs"),
         new([Stages.Ready], [Stages.Ready], "merge-blocked", "merge"),
         new([Stages.Ready], [Stages.Ready], "gate-failed", "merge"),
@@ -94,7 +99,7 @@ public static class Transitions
     /// a passing preview parks in blocked; one in approve or gate has its preview up, so it goes to ready.
     /// </summary>
     public static string EscalationStage(Job job, bool deploysOn) =>
-        IsDeployable(job, deploysOn) && PsJsonReader.In(job.Stage, Stages.Build, Stages.Review, Stages.Deploy) ? Stages.Blocked : Stages.Ready;
+        IsDeployable(job, deploysOn) && PsJsonReader.In(job.Stage, Stages.Build, Stages.Review, Stages.Deploy, Stages.Sre) ? Stages.Blocked : Stages.Ready;
 
     /// <summary>Deploys are on (<c>HCP_ORG</c>) and the job is not a bootstrap.</summary>
     public static bool IsDeployable(Job job, bool deploysOn) => deploysOn && !job.IsBootstrap;

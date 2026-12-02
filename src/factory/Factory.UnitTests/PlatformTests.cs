@@ -149,6 +149,8 @@ public class PlatformTests : CommandTestBase
     {
         { "canary", "J-007 is in canary" },
         { "deploy", "J-007 is in deploy" },
+        // Spec 27: the SRE agent reads the live preview, whose database is on the platform.
+        { "sre", "J-007 is in sre" },
     };
 
     [Theory]

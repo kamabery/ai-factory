@@ -2,6 +2,7 @@ using System.Text.Json.Nodes;
 using Factory.Cli;
 using Factory.Cli.Abstractions;
 using Factory.Core;
+using Factory.Core.Abstractions;
 using Factory.Store;
 using Factory.Store.Abstractions;
 using Microsoft.Extensions.Options;
@@ -17,6 +18,7 @@ public class DeployCommandsTests : CommandTestBase
     private readonly IFactoryLauncher _launcher = Substitute.For<IFactoryLauncher>();
     private readonly DeployOptions _o = new();
     private readonly IPlatform _platform = Substitute.For<IPlatform>();
+    private readonly IGitClient _git = Substitute.For<IGitClient>();
 
     private static readonly JsonObject Urls = new() { ["frontend"] = "https://web", ["api"] = "https://api", ["health"] = "https://web/api/health" };
 
@@ -25,9 +27,17 @@ public class DeployCommandsTests : CommandTestBase
         DotEnv.Get("HCP_ORG").Returns("org");
         _platform.Configured.Returns(true);
         _platform.Status().Returns("awake");
+        Diff("src/Api/NotesController.cs", "README.md");
     }
 
-    private DeployCommand Deploy => new(_deploy, _platform, Paths, Files, DotEnv, Clock);
+    /// <summary>The job's changes, as <c>git diff --name-only factory/base...HEAD</c> lists them.</summary>
+    private void Diff(params string[] paths)
+    {
+        _git.Run(Arg.Any<string>(), Arg.Is<string[]>(a => a.Contains("rev-parse"))).Returns(new GitResult(0, ""));
+        _git.Run(Arg.Any<string>(), Arg.Is<string[]>(a => a.Contains("diff"))).Returns(new GitResult(0, string.Join("\n", paths)));
+    }
+
+    private DeployCommand Deploy => new(_deploy, _platform, Paths, Files, DotEnv, _git, Clock);
 
     private static FakeSession InDeploy(JsonObject? deploy = null) =>
         FakeSession.With(Jobs.New("J-001", "deploy", target: "o/todo").With("deploy", deploy));
@@ -39,7 +49,7 @@ public class DeployCommandsTests : CommandTestBase
     // --- deploy -----------------------------------------------------------------------------------
 
     [Fact]
-    public void A_passing_attempt_records_the_preview_up_and_moves_the_job_to_approve()
+    public void A_passing_attempt_records_the_preview_up_and_moves_the_job_to_sre()
     {
         var s = InDeploy();
         Attempt(new DeployAttempt(true, "sha-1", "https://gh/runs/1", Urls.DeepClone().AsObject(), "2026-11-11T12:00:00Z", "ws-1", ""));
@@ -48,12 +58,52 @@ public class DeployCommandsTests : CommandTestBase
 
         Assert.Equal(["frontend: https://web", "api: https://api"], r.Out);
         var j = s.Job("J-001");
-        Assert.Equal("approve", (string?)j["stage"]);
+        Assert.Equal("sre", (string?)j["stage"]);
         Assert.Equal("""{"env":"j001","workspace":"todo-j001","workspaceId":"ws-1","status":"up","attempts":1,"sha":"sha-1","run":"https://gh/runs/1","urls":{"frontend":"https://web","api":"https://api","health":"https://web/api/health"},"appliedAt":"2026-11-10T12:00:00.000Z","destroyAt":"2026-11-11T12:00:00Z"}""",
             j["deploy"]!.ToJsonString());
         Assert.Equal(["deploy", "stage"], s.Kinds);
         Assert.Equal("up https://web", (string?)s.Events[0]["detail"]);
         _deploy.Received(1).Attempt(s, Arg.Is<Job>(x => x.Id == "J-001"), false, null);
+    }
+
+    // Spec 27: the SRE stage needs telemetry to judge and code to judge it on.
+    [Fact]
+    public void A_pass_whose_telemetry_proof_skipped_goes_to_approve_with_a_note()
+    {
+        var s = InDeploy();
+        Attempt(new DeployAttempt(true, "sha-1", "r", Urls.DeepClone().AsObject(), "t", "ws-1", "", TelemetryOutcome.Skipped("no trace_page_path")));
+
+        Deploy.Run(Args("deploy", "J-001"), s);
+
+        Assert.Equal("approve", (string?)s.Job("J-001")["stage"]);
+        Assert.Equal(["deploy", "stage", "note"], s.Kinds);
+        Assert.Equal("sre skipped: telemetry skipped (no trace_page_path)", (string?)s.Events[^1]["detail"]);
+    }
+
+    [Fact]
+    public void A_pass_whose_changes_are_docs_only_goes_to_approve_with_a_note()
+    {
+        Diff("README.md", "docs/DESIGN.md", "CHANGELOG.MD");
+        var s = InDeploy();
+        Attempt(new DeployAttempt(true, "sha-1", "r", Urls.DeepClone().AsObject(), "t", "ws-1", "", TelemetryOutcome.Pass));
+
+        Deploy.Run(Args("deploy", "J-001"), s);
+
+        Assert.Equal("approve", (string?)s.Job("J-001")["stage"]);
+        Assert.Equal("sre skipped: docs only", (string?)s.Events[^1]["detail"]);
+        _git.Received().Run(Path.Combine(Work, "jobs", "J-001"), "-c", "core.quotePath=false", "diff", "--name-only", "factory/base...HEAD");
+    }
+
+    [Fact]
+    public void A_diff_that_cannot_be_read_does_not_skip_the_sre_stage()
+    {
+        _git.Run(Arg.Any<string>(), Arg.Is<string[]>(a => a.Contains("diff"))).Returns(new GitResult(128, "fatal: bad revision"));
+        var s = InDeploy();
+        Attempt(new DeployAttempt(true, "sha-1", "r", Urls.DeepClone().AsObject(), "t", "ws-1", "", TelemetryOutcome.Pass));
+
+        Deploy.Run(Args("deploy", "J-001"), s);
+
+        Assert.Equal("sre", (string?)s.Job("J-001")["stage"]);
     }
 
     [Fact]
@@ -379,6 +429,19 @@ public class DeployCommandsTests : CommandTestBase
         var j = s.Job("J-001");
         Assert.Equal(("approved", "deploy", 0, 2, 1, Now, null), ((string?)j["stage"], (string?)j["resume"], (int)j["deploy"]!["attempts"]!, (int)j["round"]!, (int)j["deployFixes"]!, (string?)j["approvedAt"], j["flag"]));
         Assert.Equal("human", (string?)s.Events.Single()["by"]);
+    }
+
+    [Fact]
+    public void Redeploy_takes_a_job_blocked_from_sre_back_to_deploy()
+    {
+        var job = Jobs.New("J-001", "blocked").With("flag", new JsonObject { ["reason"] = "environment", ["detail"] = "restore failed" })
+            .With("deploy", new JsonObject { ["status"] = "up", ["attempts"] = 1 })
+            .With("history", new JsonArray(new JsonObject { ["from"] = "sre", ["to"] = "blocked" }));
+        var s = FakeSession.With(job);
+
+        new RedeployCommand(Clock).Run(Args("redeploy", "J-001"), s);
+
+        Assert.Equal(("approved", "deploy"), ((string?)s.Job("J-001")["stage"], (string?)s.Job("J-001")["resume"]));
     }
 
     [Fact]

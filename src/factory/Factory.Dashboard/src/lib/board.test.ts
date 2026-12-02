@@ -13,6 +13,8 @@ describe('blocked and usage-limited cards', () => {
     expect(blockedFromDeploy(job('J-1', 'blocked', 0, { history: [{ from: 'deploy', to: 'blocked', by: 'orchestrator' }] }))).toBe(true)
     expect(blockedFromDeploy(job('J-2', 'blocked', 0, { history: [{ from: 'review', to: 'blocked', by: 'orchestrator' }] }))).toBe(false)
     expect(blockedFromDeploy(job('J-3', 'ready', 0, { history: [{ from: 'deploy', to: 'ready', by: 'orchestrator' }] }))).toBe(false)
+    // Spec 27: a job blocked from sre had a passing deploy; Retry deploy runs sre again after it.
+    expect(blockedFromDeploy(job('J-4', 'blocked', 0, { history: [{ from: 'sre', to: 'blocked', by: 'orchestrator' }] }))).toBe(true)
   })
 
   it('a usage-limit flag is what Resume keys on', () => {

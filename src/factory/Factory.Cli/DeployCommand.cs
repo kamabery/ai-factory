@@ -12,7 +12,8 @@ namespace Factory.Cli;
 /// writes deploy-&lt;a&gt;.log, exits 1 and leaves the job in deploy, or on the fifth attempt blocks it deploy-failed. A
 /// missing GitHub App permission gives the attempt back and blocks it github-permission. A bootstrap never deploys.
 /// </summary>
-public sealed class DeployCommand(IDeployService deploy, IPlatform platform, IFactoryPaths paths, IFileStore files, IDotEnv dotEnv, TimeProvider clock) : ICommand
+public sealed class DeployCommand(IDeployService deploy, IPlatform platform, IFactoryPaths paths, IFileStore files, IDotEnv dotEnv, IGitClient git,
+    TimeProvider clock) : ICommand
 {
     public string Name => "deploy";
 
@@ -62,7 +63,10 @@ public sealed class DeployCommand(IDeployService deploy, IPlatform platform, IFa
             var frontend = PsJsonReader.Str(res.Urls?["frontend"]);
             var api = PsJsonReader.Str(res.Urls?["api"]);
             session.AddEvent(Events.Create(clock.GetUtcNow(), ("job", j.Id), ("kind", "deploy"), ("detail", $"up {(string.IsNullOrEmpty(frontend) ? api : frontend)}")));
-            BoardMoves.Move(session, j, Stages.Approve, "orchestrator", clock);
+            // Step 8 (spec 27): on to the SRE stage when there is telemetry to judge and code to judge it on.
+            var skipSre = SreSkip(j, res.Telemetry);
+            BoardMoves.Move(session, j, skipSre is null ? Stages.Sre : Stages.Approve, "orchestrator", clock);
+            if (skipSre is not null) session.AddEvent(Events.Create(clock.GetUtcNow(), ("job", j.Id), ("kind", "note"), ("detail", $"sre skipped: {skipSre}")));
             return CommandResult.Ok($"frontend: {frontend}", $"api: {api}");
         }
 
@@ -83,6 +87,22 @@ public sealed class DeployCommand(IDeployService deploy, IPlatform platform, IFa
         }
         if (attempt >= Preview.MaxAttempts) BoardMoves.Move(session, j, Transitions.EscalationStage(j, deploysOn), "orchestrator", clock, "deploy-failed", first);
         throw new FactoryException($"deploy attempt {attempt} failed: {first}; see deploy-{attempt}.log (factory deploy-log {j.Id})");
+    }
+
+    /// <summary>
+    /// Why the job does not qualify for the SRE stage (contract, "The SRE stage"), or null when it does: step 7b skipped,
+    /// or every change is Markdown or under docs/. A diff that cannot be read does not skip it.
+    /// </summary>
+    private string? SreSkip(Job j, TelemetryOutcome? telemetry)
+    {
+        if (telemetry?.Status == "skipped") return $"telemetry skipped ({telemetry.Reason})";
+        var wt = paths.WorkDir(j.Id);
+        var @base = git.Run(wt, "rev-parse", "--verify", "--quiet", "refs/remotes/factory/base").Code == 0 ? "factory/base" : "origin/main";
+        var d = git.Run(wt, "-c", "core.quotePath=false", "diff", "--name-only", $"{@base}...HEAD");
+        if (d.Code != 0) return null;
+        var changed = d.Out.Split('\n').Select(l => l.Trim()).Where(l => l.Length > 0).ToList();
+        return changed.All(p => p.EndsWith(".md", StringComparison.OrdinalIgnoreCase) || p.StartsWith("docs/", StringComparison.OrdinalIgnoreCase))
+            ? "docs only" : null;
     }
 
     /// <summary>
