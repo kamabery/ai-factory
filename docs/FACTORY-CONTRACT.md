@@ -1368,6 +1368,32 @@ construction: it only ever posts to the query API. It writes nothing to the boar
 <az's first line>` when `az` fails, and is refused (`query telemetry refused: ...`) for a job with no live preview, a
 workspace without `application_insights_app_id`, or a missing file.
 
+**`factory probe dependency <J-NNN> [-Restore]`** (spec 27) is the SRE stage's advisory resiliency probe: how the
+job's API behaves with its database gone. It is the only command an agent runs that writes to Azure, and it always puts
+back what it changed. Against the job's live preview (refused otherwise, as `check telemetry` is), it:
+
+1. finds the container app in the workspace's `resource_group_name` whose secrets (`az containerapp secret list`)
+   include `appdb-connection`, and saves that secret's `keyVaultUrl` and `identity` to `jobs/<id>/probe-secret.json`.
+   With nothing changed, it prints `probe: skipped: <reason>` and exits 0 when `database_provider` is not `postgres` or
+   `sqlserver` (a SQLite preview has no server to lose), no app has the secret, or the secret is not a Key Vault
+   reference;
+2. sets the secret to a connection string for TEST-NET-1 (`192.0.2.1`, never routable) in the provider's form
+   (`postgres`: `Host=192.0.2.1;Port=5432;Database=probe;Username=probe;Password=probe;Timeout=5`; `sqlserver`:
+   `Server=tcp:192.0.2.1,1433;Database=probe;User ID=probe;Password=probe;Connect Timeout=5;Encrypt=True`), and
+   restarts the app's latest revision;
+3. runs the read step on `trace_page_path`, as deploy step 7b does, with `--seconds 60`, and records its lines and exit
+   code: the API's behaviour with no database, which is what the SRE agent judges;
+4. **always** (a `finally`), sets the secret back to `keyvaultref:<keyVaultUrl>,identityref:<identity>`, restarts the
+   revision again, and runs the read step until it passes (the sign-in seconds), then deletes `probe-secret.json`.
+
+It prints, and writes to `jobs/<id>/resilience-<round>.log`, a line per step (`app:`, `saved:`, `dead:`,
+`restarted:`, `start: <iso>` for the agent's own queries, the read step's lines, `probe: read exited <n>`,
+`restored:`), then `probe: done` and exits 0, whatever the read did: nothing it finds blocks the job. A restore that
+fails (an `az` error, or the read step not passing again) prints `probe: restore failed: <why>`, keeps
+`probe-secret.json`, and exits 2; in `sre`, that blocks the job with flag `environment` (the preview is broken until a
+human runs `probe dependency <id> -Restore` or the next apply). `-Restore` runs step 4 alone from `probe-secret.json`
+(`probe refused: no saved secret for <id>` without one). It never touches the shared platform's Postgres firewall.
+
 **`factory idea [<owner/name> | I-NNN]`** is the CLI door to an idea (see [Ideas](#ideas)): an interactive
 `claude --plugin-dir factory/plugin "/factory:idea <arg>"` session in this repo, with the CLI's folder first
 on `PATH`. For a resumed idea it sets `FACTORY_IDEA`, so the spec-writer's hook events go to it. An existing
@@ -1395,7 +1421,7 @@ target's `/factory:idea` grills to a product (the New repo idea) and stops at th
 | `resume <id>` (`ready` or `blocked` with flag `usage-limit`: back to Approved, to continue its claude session in the stage it stopped in) | the server (**Resume**), a human |
 | `canary [-Force] [-Full] [-Retry] [-Due]` (see [Canary](#canary)) | the runner (before a deployable job), the server (**Run canary**; `-Due` for the due chip), a human |
 | `destroy <id>` (any stage; a no-op without a preview) · `qa-login <id>` (prints the preview's QA user and password) | the server (**Tear down**, **QA login**), and `merge`/`discard` |
-| `check telemetry <id> [-Read <path>]` (re-runs [deploy step 7b](#deploy) against the job's live preview, writing nothing to the board; see `factory check telemetry` above) · `query telemetry <id> -File <kql>` (one read-only query of its Application Insights) | a human, the SRE agent (spec 27) |
+| `check telemetry <id> [-Read <path>]` (re-runs [deploy step 7b](#deploy) against the job's live preview, writing nothing to the board; see `factory check telemetry` above) · `query telemetry <id> -File <kql>` (one read-only query of its Application Insights) · `probe dependency <id> [-Restore]` (the advisory dependency probe; see above) | a human, the SRE agent (spec 27) |
 | `platform status\|start\|sleep` (see [The platform](#the-platform)) | the server (the platform chip), `deploy` and `canary` (start), a human |
 | `sweep` · `canary-destroy` (see [Deploy](#deploy) and [Canary](#canary)) | the server at startup and the runner when it drains; `canary` and `sweep` start `canary-destroy` |
 | `event <json \| -Job -Idea -Kind -Agent>`, or `event` alone: a `SubagentStart` / `SubagentStop` hook payload on stdin, which appends `agent-start` or `agent-stop` for `FACTORY_JOB` (else `FACTORY_IDEA`; neither set, nothing), the plugin's `factory:` prefix stripped and an empty `agent_type` (Claude Code's internal agents) skipped; `agent-start` adds `agentId` and `transcript` (`<transcript_path without .jsonl>/subagents/agent-<agent_id>.jsonl`). The hook form prints nothing and always exits 0, so a hook never breaks a session | the plugin's hooks |

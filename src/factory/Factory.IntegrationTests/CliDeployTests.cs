@@ -180,6 +180,21 @@ public sealed class CliDeployTests(GitHubStub gh) : IDisposable
         Assert.Equal("op-1", (string?)rows.Single()!["operation_Id"]);
     }
 
+    // Spec 27: the dependency probe, wired through the CLI (its Azure path is unit-tested and proven live).
+    [Fact]
+    public void Probe_dependency_skips_a_preview_with_no_database_server_and_restore_needs_a_saved_secret()
+    {
+        InDeploy();
+        Assert.True(Run("deploy", "J-001").Code == 0);
+
+        var (code, output, err) = Run("probe", "dependency", "J-001");
+
+        Assert.True(code == 0, err);
+        Assert.Equal("probe: skipped: database_provider  has no server to lose\n", output);
+        Assert.Equal(output, File.ReadAllText(Path.Combine(Home, "jobs", "J-001", $"resilience-{(int?)Job["round"] ?? 0}.log")));
+        Assert.Equal((1, "", "factory: probe refused: no saved secret for J-001\n"), Run("probe", "dependency", "J-001", "-Restore"));
+    }
+
     [Fact]
     public void A_preview_without_the_proof_outputs_skips_the_proof_and_still_comes_up()
     {

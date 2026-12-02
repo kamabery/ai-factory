@@ -86,8 +86,10 @@ replays the read's call with `/0` for that.
 - Finds the API container app in the preview's resource group (the one with the `appdb-connection` secret), saves the
   secret's Key Vault reference and identity from `az containerapp secret list`, sets the secret to a connection string
   for an unroutable host (`Host=192.0.2.1;...`, TEST-NET-1), restarts the active revision, and runs the read step.
-- Records what the API did: status codes, time to answer, whether `/alive` stayed up, and any `exceptions` /
-  failed `dependencies` rows (via the query above).
+- Records what the API did: the read step's lines and exit code, and a `start:` line from which the agent queries
+  `exceptions` and failed `dependencies` itself (`query telemetry`). **Built:** a SQLite preview, no app with the
+  secret, or a secret that is not a Key Vault reference is `probe: skipped: <reason>`, with nothing changed (contract,
+  "factory commands").
 - **Always restores**, in a `finally`: sets the secret back to `keyvaultref:<uri>,identityref:<identity>`, restarts
   the revision, and re-runs the read step until it answers 200 again. A failed restore blocks the job with flag
   `environment` (the preview is broken, and only a human or the next apply fixes it). A restore is idempotent, so
