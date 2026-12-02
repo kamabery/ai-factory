@@ -1,0 +1,150 @@
+# 27: The SRE agent: a live stage after deploy, and logs in the telemetry proof
+
+**Status:** written 2026-12-02, not started. **Branch:** `feature/27-sre-agent`. **Depends on:** 26. Observability spec 3
+of 3. Proven on the local board only; the cloud board gets one release after the last spec (README, "Both boards at
+the end", 2026-12-02).
+
+## Why
+
+Spec 26 proves the Azure wiring: the template's own read reaches the preview's Application Insights as a `requests`
+row. Two things are still unproven. First, nothing proves the read **logged** anything: the API's log records, with
+the structured-logging fields (template-projects #14), could be dropped by the exporter and every check would stay
+green (Kurt, 2026-12-01). Second, nothing judges the **job's own feature**: a builder can add endpoints and pages that
+log nothing, or log without `entity.type`, and the reviewers only see the diff, never the live preview. Kurt wants
+that judged on every deployable job, by an agent working against the live preview, before the approver.
+
+## Decisions
+
+Grilled 2026-11-23 (the SRE proof grill, carried) and 2026-12-02 (all the recommended options).
+
+| Topic | Decision | Not chosen |
+| --- | --- | --- |
+| Where the logs proof lives | **In `factory check telemetry`.** After the `requests` row, the check also requires `traces` rows under that row's `operation_Id`, one at least with `entity.type`. Deploy step 7b and every canary prove logs with no LLM. | The SRE agent only (canaries would not prove logs); both (the agent re-proving the check) |
+| Where the agent sits | **A new stage, `sre`, after `deploy` and before `approve`.** It runs live against the preview, which the four reviewers never see. `CHANGES` sends the job back to build. Contract first. | A fifth parallel reviewer (every review waits on the deploy); inside the deploy stage (deploy and SRE findings in one log) |
+| What it blocks on | **The job's own feature.** Each page the spec adds or changes, read on the preview, must leave a request and `traces` under its `operation_Id`, with `entity.type` (and `enduser.id` when signed in). A check miss still fails the deploy first, so the agent never sees a preview whose wiring is broken. | Only explaining check misses; re-judging the template's fixed read |
+| Resiliency | **Advisory, and the CLI does the probe.** `factory probe dependency <id>` points the API's DB connection at a dead host, reads, and restores in a `finally`. The agent reads its output and comments. It never writes to Azure itself, as agents never push. Never the shared platform Postgres firewall. | Deferring the probe; the agent running `az` writes |
+| Agent tools | **The `factory` CLI and read-only `az`** (`az containerapp show`, `az containerapp logs show`), set in its `tools:` / allowed list. **Changed from the grill:** App Insights queries go through `factory query telemetry`, not `az monitor app-insights query`, which needs an az extension (26 chose `az rest` for that reason) and an open `az rest` would allow writes. | `factory` only (cannot dig into a miss); any `az` |
+| Rounds | **The job's existing round limit.** `CHANGES` at round < 2 goes back to build (round += 1, reviews reset); at round ≥ 2 the job is `blocked` with `max-rounds`. | Its own limit |
+| Model and cost | **Sonnet**, as the grill said. About $0.40-1.20 a round and 10-15 minutes a job. | Opus |
+| Which jobs | **Deployable jobs whose deploy reached step 8 with `## Telemetry: pass`.** A bootstrap, a deploy with `## Telemetry: skipped` (older scaffolds), or a round whose diff touches only `*.md` and `docs/**` goes from `deploy` to `approve` as today, with a `note` saying why. | Every deployable job (a skip has no telemetry to judge) |
+
+## Scope
+
+Contract first (`docs/FACTORY-CONTRACT.md`: "The flow", "Board columns and stages", "Job transitions", "Blocked",
+"Files", "Agents", "Deploy" 7b and 8, "Canary", "factory commands", "Runner"):
+
+### 1. Logs in `factory check telemetry`
+
+- After the `requests` row is found, the same poll loop runs, until the deadline:
+
+  ```kusto
+  traces
+  | where timestamp > datetime(<start>) and operation_Id == "<operation_Id>"
+  | project timestamp, severityLevel, message,
+      entityType = tostring(customDimensions["entity.type"]),
+      endUser = tostring(customDimensions["enduser.id"])
+  | take 20
+  ```
+
+- **A pass** needs at least one row, and at least one with a non-empty `entityType`. When the read step signed in,
+  at least one row also needs `endUser`. **Verify live first:** if the template puts `enduser.id` on the request
+  (`requests.customDimensions`) and not on the log record, the check reads it there instead; the spec is corrected in a
+  "Changed from the grill" section, as 26's were.
+- A miss names what was missing: `miss: no traces under <op>`, `miss: traces without entity.type`, or
+  `miss: traces without enduser.id`. The `## Telemetry` section gains a `traces: <n> (<entity types>)` line.
+- The canary's `telemetry` phase gets this for free. A template whose read logs nothing now fails its canary.
+
+### 2. `factory check telemetry <id> --read <path>` and `factory query telemetry <id> <kql-file>`
+
+- `--read <path>` runs the same proof against a page the caller names, instead of `trace_page_path`, with `<resource>`
+  as the path's last segment. It writes nothing to the board. This is how the agent exercises the job's own pages
+  without a browser of its own.
+- `factory query telemetry <id> <kql-file>` runs one KQL query against the job's Application Insights and prints the
+  rows as JSON. Read-only by construction: it only ever posts to `/v1/apps/<id>/query`.
+
+### 3. `factory probe dependency <id>` (advisory resiliency)
+
+- Finds the API container app in the preview's resource group (the one with the `appdb-connection` secret), saves the
+  secret's Key Vault reference and identity from `az containerapp secret list`, sets the secret to a connection string
+  for an unroutable host (`Host=192.0.2.1;...`, TEST-NET-1), restarts the active revision, and runs the read step.
+- Records what the API did: status codes, time to answer, whether `/alive` stayed up, and any `exceptions` /
+  failed `dependencies` rows (via the query above).
+- **Always restores**, in a `finally`: sets the secret back to `keyvaultref:<uri>,identityref:<identity>`, restarts
+  the revision, and re-runs the read step until it answers 200 again. A failed restore blocks the job with flag
+  `environment` (the preview is broken, and only a human or the next apply fixes it). A restore is idempotent, so
+  `factory probe dependency <id> --restore` exists for a human.
+- Output goes to `jobs/<id>/resilience-<a>.log`. Nothing it finds blocks the job.
+- **Live check first:** whether `az containerapp secret set` with a `keyvaultref:` value restores the reference exactly
+  (Terraform must see no drift on the next apply). If it does not, the probe restores by re-running the job's last
+  apply instead, and this spec is corrected.
+
+### 4. The `sre` stage
+
+- **Deploy step 8** moves a job that qualifies (see Decisions, "Which jobs") to `sre`, not `approve`.
+- **Transitions:**
+  - `deploy → sre`: `factory deploy` passed and the job qualifies.
+  - `sre → approve`: `round-<n>/sre.md`'s first line is `Verdict: PASS`.
+  - `sre → build`: `Verdict: CHANGES` at round < 2. round += 1, reviews reset to `pending`, as from `review`.
+  - `sre → blocked`: `Verdict: CHANGES` at round ≥ 2 (`max-rounds`), the runner's claude ending in `sre`
+    (`escalated`), a usage limit (`usage-limit`, resumable to `sre`), or a failed probe restore (`environment`).
+  - `blocked → approved` with `redeploy` also covers a job blocked from `sre`: a redeploy re-runs the deploy and then
+    `sre`.
+- **Board:** `sre` is a Building sub-stage. The card shows `sre` and a chip with its verdict.
+- **Events:** the verdict is a `review`-style event with `reviewer: "sre"`.
+
+### 5. The `sre` agent
+
+- `factory/plugin/agents/sre.md`, `model: sonnet`. Reads `spec.md`, the round's `build.md`, the diff,
+  `deploy-<a>.log` and `telemetry-<a>.log`. Writes `round-<n>/sre.md`: `Verdict: PASS|CHANGES`, then
+  `## Telemetry` (each page it read, its `operation_Id`, the request and trace counts, the fields seen) and
+  `## Resiliency (advisory)` (the probe's findings and a config read: resilience handlers, timeouts, DB retry,
+  health endpoints, probes).
+- Its tools: Read, Grep, Glob, Write, and Bash limited to `factory check telemetry`, `factory query telemetry`,
+  `factory probe dependency`, `az containerapp show` and `az containerapp logs show`. It edits nothing on the job
+  branch; a finding goes to the builder through `CHANGES`, as a reviewer's does.
+- `/factory run` (the orchestrator skill) runs it after `deploy` and before the approver; the approver also reads
+  `sre.md`.
+
+### 6. Docs
+
+DEPLOY.md (step 7b's logs, the probe), TERMINOLOGY ("SRE stage", "Dependency probe"), the dashboard's stage legend,
+and the README's last-green line when it lands.
+
+### Out
+
+- A feature with no page (an API-only endpoint, a background handler): the agent judges it from the code and the
+  fixed read, advisory only. Driving bare API calls is a follow-up.
+- The Workbook and DB/browser spans (the AppHost test and the Workbook cover them).
+- The cloud board: no per-spec release (README, 2026-12-02). Its identity has `Monitoring Reader` only, so the probe's
+  secret write needs a role on preview resource groups; that is for the final cloud release to add.
+- Copying the structured-logging template into old scaffolds.
+
+## Tests
+
+Seen red before green, per `docs/TESTING.md`:
+
+- Unit, the check: `traces` found on the first poll and on a later one; no traces by the deadline; traces without
+  `entity.type`; signed in, with and without `enduser.id`; the `traces:` log line; `--read <path>` choosing the
+  resource from the path.
+- Unit, `query telemetry`: the body posted, the rows printed, an `az` error that exits 1.
+- Unit, the probe: the secret saved, swapped and restored in that order; a read failure during the probe still
+  restores; a failed restore blocks with `environment`; `--restore` on its own; the log's lines.
+- Unit, transitions: every row above, including the qualifying rules (bootstrap, telemetry skipped, docs-only diff)
+  and `resume` to `sre`.
+- Integration: the three commands against a stubbed `az` (`FACTORY_AZ_CMD`) and read step (`FACTORY_SIGNIN_CMD`); a
+  deploy that ends in `sre`.
+- Vitest: the `sre` sub-stage and its chip. Playwright: a smoke-tagged card in `sre` (simulator).
+- Live, on the local board (Kurt's yes first): `canary -Full`, which must pass with traces; then one deployable job
+  whose feature adds a page, through `sre` to Ready for review, with `sre.md` and `resilience-<a>.log`, and `terraform
+  plan` showing no drift on the API's secret after the probe.
+
+## Done when
+
+Every deploy and canary proves its read logged, with the structured-logging fields. Every qualifying job passes an
+`sre` stage that read the job's own pages live and judged their requests and logs before the approver saw it, with a
+resiliency probe that left the preview as it found it. A `CHANGES` goes back to the builder within the job's round
+limit.
+
+## Follow-ups
+
+(none yet)
