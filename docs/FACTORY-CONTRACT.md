@@ -1358,7 +1358,15 @@ state and takes no board lock.
 job's live preview, by hand or for an agent: it reads the workspace's outputs from HCP (the job's `deploy.workspaceId`),
 writes nothing to the board, and prints the step's lines, then `telemetry: pass`, `telemetry: miss: <why>` or
 `telemetry: skipped: <reason>`. It exits 0 on a pass or a skip and 1 on a miss. A job with no preview (`deploy.status`
-not `up`) is refused.
+not `up`) is refused. `-Read <path>` (spec 27) proves a page the caller names instead of `trace_page_path`, with its
+own resource and miss read: how the SRE agent reads the job's own pages.
+
+**`factory query telemetry <J-NNN> -File <kql>`** (spec 27) runs the KQL in the file once against the job's
+Application Insights (`application_insights_app_id` from HCP), through the same `az rest` post to `/v1/apps/<id>/query`
+as step 7b, and prints the rows as a JSON array of objects, one per row, keyed by column. It is read-only by
+construction: it only ever posts to the query API. It writes nothing to the board. It exits 1 with `query failed:
+<az's first line>` when `az` fails, and is refused (`query telemetry refused: ...`) for a job with no live preview, a
+workspace without `application_insights_app_id`, or a missing file.
 
 **`factory idea [<owner/name> | I-NNN]`** is the CLI door to an idea (see [Ideas](#ideas)): an interactive
 `claude --plugin-dir factory/plugin "/factory:idea <arg>"` session in this repo, with the CLI's folder first
@@ -1387,7 +1395,7 @@ target's `/factory:idea` grills to a product (the New repo idea) and stops at th
 | `resume <id>` (`ready` or `blocked` with flag `usage-limit`: back to Approved, to continue its claude session in the stage it stopped in) | the server (**Resume**), a human |
 | `canary [-Force] [-Full] [-Retry] [-Due]` (see [Canary](#canary)) | the runner (before a deployable job), the server (**Run canary**; `-Due` for the due chip), a human |
 | `destroy <id>` (any stage; a no-op without a preview) · `qa-login <id>` (prints the preview's QA user and password) | the server (**Tear down**, **QA login**), and `merge`/`discard` |
-| `check telemetry <id>` (re-runs [deploy step 7b](#deploy) against the job's live preview, writing nothing to the board; see `factory check telemetry` above) | a human, the SRE agent (spec 27) |
+| `check telemetry <id> [-Read <path>]` (re-runs [deploy step 7b](#deploy) against the job's live preview, writing nothing to the board; see `factory check telemetry` above) · `query telemetry <id> -File <kql>` (one read-only query of its Application Insights) | a human, the SRE agent (spec 27) |
 | `platform status\|start\|sleep` (see [The platform](#the-platform)) | the server (the platform chip), `deploy` and `canary` (start), a human |
 | `sweep` · `canary-destroy` (see [Deploy](#deploy) and [Canary](#canary)) | the server at startup and the runner when it drains; `canary` and `sweep` start `canary-destroy` |
 | `event <json \| -Job -Idea -Kind -Agent>`, or `event` alone: a `SubagentStart` / `SubagentStop` hook payload on stdin, which appends `agent-start` or `agent-stop` for `FACTORY_JOB` (else `FACTORY_IDEA`; neither set, nothing), the plugin's `factory:` prefix stripped and an empty `agent_type` (Claude Code's internal agents) skipped; `agent-start` adds `agentId` and `transcript` (`<transcript_path without .jsonl>/subagents/agent-<agent_id>.jsonl`). The hook form prints nothing and always exits 0, so a hook never breaks a session | the plugin's hooks |

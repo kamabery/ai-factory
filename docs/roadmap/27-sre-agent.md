@@ -71,12 +71,14 @@ App Insights never stores in a preview (Information and above), so that check wo
 already decided how logs are proven: a not-found by id, at Information, under the entity scope (D15). The check
 replays the read's call with `/0` for that.
 
-### 2. `factory check telemetry <id> --read <path>` and `factory query telemetry <id> <kql-file>`
+### 2. `factory check telemetry <id> -Read <path>` and `factory query telemetry <id> -File <kql>`
 
-- `--read <path>` runs the same proof against a page the caller names, instead of `trace_page_path`, with `<resource>`
+(Built with the CLI's `-Name value` options, not the `--read` and positional forms first written here.)
+
+- `-Read <path>` runs the same proof against a page the caller names, instead of `trace_page_path`, with `<resource>`
   as the path's last segment. It writes nothing to the board. This is how the agent exercises the job's own pages
   without a browser of its own.
-- `factory query telemetry <id> <kql-file>` runs one KQL query against the job's Application Insights and prints the
+- `factory query telemetry <id> -File <kql>` runs one KQL query against the job's Application Insights and prints the
   rows as JSON. Read-only by construction: it only ever posts to `/v1/apps/<id>/query`.
 
 ### 3. `factory probe dependency <id>` (advisory resiliency)
@@ -141,7 +143,7 @@ and the README's last-green line when it lands.
 Seen red before green, per `docs/TESTING.md`:
 
 - Unit, the check: `traces` found on the first poll and on a later one; no traces by the deadline; traces without
-  `entity.type`; signed in, with and without `enduser.id`; the `traces:` log line; `--read <path>` choosing the
+  `entity.type`; signed in, with and without `enduser.id`; the `traces:` log line; `-Read <path>` choosing the
   resource from the path.
 - Unit, `query telemetry`: the body posted, the rows printed, an `az` error that exits 1.
 - Unit, the probe: the secret saved, swapped and restored in that order; a read failure during the probe still
