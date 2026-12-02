@@ -33,12 +33,12 @@ a prompt. Read files with the Read tool, not `cat`. If a command is denied, say 
 (J-022 round 5: three reviewers wrote `cd <clone> && git diff ... | tail` and `git -C <clone> diff`,
 were denied, and judged without the diff.)
 
-Give the builder, the reviewers and the approver the job id too: they run the spec's gate commands only through `F gate-check <id> [<name>]`, which runs them
+Give the builder, the reviewers, the SRE agent and the approver the job id too: they run the spec's gate commands only through `F gate-check <id> [<name>]`, which runs them
 exactly as `F gate` will, records nothing, caches by head sha, and lets one caller at a time into the
 work dir.
 
 The agents are this plugin's: `factory:builder`, `factory:security-reviewer`,
-`factory:code-reviewer`, `factory:ux-reviewer`, `factory:ui-reviewer`, `factory:devops`, `factory:approver`.
+`factory:code-reviewer`, `factory:ux-reviewer`, `factory:ui-reviewer`, `factory:devops`, `factory:sre`, `factory:approver`.
 
 A non-zero exit from `F` means the contract refused the move. Never retry it a different way and
 never touch `board.json` or `events.jsonl` yourself; give up instead (see the end of this file).
@@ -85,9 +85,19 @@ Read the job's `round` from `F status -Json`. Then loop:
    `<job>/round-<round>/build.md`, the template `<templates>/deploy.md`, the output path
    `<job>/round-<round>/deploy.md` and the job id. It runs
    `F deploy <id>` itself, as often as the script allows. Afterwards read the stage from
-   `F status -Json`: `approve` means continue; `build` means the agent judged the change at fault and
+   `F status -Json`: `sre` means continue at step 5b; `approve` means continue at step 6 (the deploy noted
+   why the job skips the SRE stage); `build` means the agent judged the change at fault and
    started a new round (`F deploy-fix`), so go back to step 1; `blocked` or `ready` means stop, the job
    is with the human; still `deploy` means the agent stopped early - give up with its reason.
+5b. **SRE** (spec 27). Run the **sre** agent with `<job>/spec.md`, `<job>/round-<round>/build.md`, the latest
+   `<job>/deploy-<a>.log` and `<job>/telemetry-<a>.log`, the template `<templates>/sre.md`, the output path
+   `<job>/round-<round>/sre.md` and the job id. If the job is no longer in `sre` afterwards (`F status -Json`; a
+   failed probe restore blocks it), stop: the job is with the human. Otherwise `F read-sre <id>`. It prints the new stage:
+   - `approve`: continue at step 6.
+   - `build`: the round went up by 1. Go back to step 1.
+   - `blocked`: the SRE agent hit the round cap. Stop; the job is with the human.
+   - exit code 2 means sre.md's verdict line was missing or malformed. Re-run the sre agent once, then
+     `F read-sre <id>` again. If it still exits 2, give up.
 6. **Approve.** Run the **approver** agent with every file under `<job>/`, the template
    `<templates>/decision.md`, and the output path `<job>/decision.md`. Then `F read-decision <id>`:
    `gate` means continue; `ready` (ESCALATE) means stop. Exit code 2: re-run the approver once, then give up.

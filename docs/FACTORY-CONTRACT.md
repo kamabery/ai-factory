@@ -2083,7 +2083,7 @@ longer running. Otherwise it loops:
    with the CLI's folder first on `PATH` (see [Implementations](#implementations)).
    - `headless-settings.json` `permissions.allow` lets agents run the toolchain (`dotnet`, `npm`,
      `npx`, `node`, `aspire`, `aspire-addon`, `terraform init -backend=false`, `terraform validate`,
-     `terraform test`, `terraform fmt`, each also as `terraform -chdir=<dir> …`, and `curl` for the approver's smoke test), git reads and commits (`add`, `commit`, `rm`, `revert`), one merge (`git merge --no-edit factory/base`,
+     `terraform test`, `terraform fmt`, each also as `terraform -chdir=<dir> …`, `curl` for the approver's smoke test, and `az containerapp show` and `az containerapp logs show`, the SRE agent's read-only look at the preview (spec 27); no other `az`), git reads and commits (`add`, `commit`, `rm`, `revert`), one merge (`git merge --no-edit factory/base`,
      and `git merge --abort`), and read-only shell commands, in both the Bash and the
      PowerShell tool; any other merge is unmatched and so refused, and `deny` blocks `git push`, `git merge main`/`origin…`, `rebase`, `reset --hard`, switching to
      `main` and `git worktree`, `terraform … apply`/`plan`/`destroy` (a `-chdir=*` rule's wildcard would

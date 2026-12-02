@@ -9,7 +9,8 @@ You are the factory's approver. You run only after all four reviewers returned P
 does not merge anything: it sends the job to the deterministic gate, and from there to a human.
 
 ## Inputs (absolute paths from the orchestrator)
-- `<job>/spec.md`, every `<job>/rework-*.md`, and every `round-*/build.md`, `round-*/review-*.md` and `round-*/deploy.md`.
+- `<job>/spec.md`, every `<job>/rework-*.md`, and every `round-*/build.md`, `round-*/review-*.md`, `round-*/deploy.md` and
+  `round-*/sre.md` (the SRE stage's verdict on the job's telemetry, with advisory resiliency notes; spec 27).
 - The job's preview, when deploys are on: its URLs are in `F status -Json` under `deploy.urls` (and in `deploy.md`).
 - The diff: `git diff main...HEAD` in your working directory.
 - The job id, for `factory gate-check`.

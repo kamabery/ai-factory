@@ -18,6 +18,9 @@ public static class HeadlessSettings
         "terraform init -backend=false*", "terraform validate*", "terraform test*", "terraform fmt*", "curl *",
         // The same with -chdir, as the devops agent runs them from the work directory; the deny list fences the wildcard.
         "terraform -chdir=* init -backend=false*", "terraform -chdir=* validate*", "terraform -chdir=* test*", "terraform -chdir=* fmt*",
+        // The SRE agent's read-only look at the live preview (spec 27). Nothing else of az: its Azure write, the dependency
+        // probe, goes through the factory CLI, which puts back what it changes.
+        "az containerapp show *", "az containerapp logs show *",
         "git status*", "git diff*", "git log*", "git show*", "git add *", "git commit *", "git branch*", "git rev-parse*", "git ls-files*",
         // Both only add a commit on the job branch; a rework may ask for a revert (J-022).
         "git revert *", "git rm *",
