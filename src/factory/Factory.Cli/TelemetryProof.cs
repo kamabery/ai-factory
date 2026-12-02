@@ -41,38 +41,93 @@ public sealed class TelemetryProof(IToolRunner tools, IFileStore files, IPause p
 
         // A minute early, for the clock skew between this machine and Azure's.
         var start = clock.GetUtcNow().AddMinutes(-1);
-        if (Read(outputs, frontend!, page!, shots, lines) is { } failed) return TelemetryOutcome.Miss($"read step: {failed}");
+        var signedIn = !string.IsNullOrEmpty(outputs.GetValueOrDefault("qa_user")) && !string.IsNullOrEmpty(outputs.GetValueOrDefault("qa_password"));
+        var (failed, miss) = Read(outputs, frontend!, page!, shots, lines);
+        if (failed is not null) return TelemetryOutcome.Miss($"read step: {failed}");
 
         var file = Path.Combine(factory.Value.TempPath, $"tmp{Guid.NewGuid():N}.tmp");
         files.EnsureDirectory(factory.Value.TempPath);
         // Through a file (@path): az on Windows is a .cmd, and cmd strips the quotes of inline JSON.
-        files.WriteAtomic(file, new UTF8Encoding(false).GetBytes(new JsonObject { ["query"] = Kql(start, Resource(page!)) }.ToJsonString()));
+        Query(file, Kql(start, Resource(page!)));
         try
         {
             var began = clock.GetUtcNow();
             var deadline = began.AddSeconds(O.Telemetry);
             string[] args = ["rest", "--method", "post", "--resource", Api, "--url", $"{Api}/v1/apps/{appId}/query", "--body", $"@{file}"];
-            for (var poll = 1; ; poll++)
+            var poll = 0;
+            while (true)
             {
+                poll++;
                 var r = tools.Az(args);
                 var row = r.Code == 0 ? FirstRow(r.Out) : null;
                 lines.Add(row is { Length: > 0 } ? $"poll {poll}: request {row}"
                     : row is not null ? $"poll {poll}: no request yet"
-                    : $"poll {poll}: az failed: {r.Lines.FirstOrDefault() ?? $"exited {r.Code}"}");
-                if (row is { Length: > 0 })
+                    : $"poll {poll}: az failed: {Failure(r)}");
+                if (row is { Length: > 0 }) break;
+                if (clock.GetUtcNow() >= deadline)
                 {
-                    lines.Add($"pass in {Seconds(began)}s");
-                    return TelemetryOutcome.Pass;
+                    lines.Add($"miss after {Seconds(began)}s");
+                    Arrived(appId!, start, file, lines);
+                    return TelemetryOutcome.Miss($"no request reached Application Insights {appId} in {O.Telemetry}s");
+                }
+                pause.Sleep(Every);
+            }
+
+            if (miss is null)
+            {
+                lines.Add("traces: skipped: no /api/ call from the browser");
+                lines.Add($"pass in {Seconds(began)}s");
+                return TelemetryOutcome.Pass;
+            }
+
+            // Spec 27: the miss read's not-found, logged at Information under the entity scope (the list logs at Debug).
+            Query(file, TracesKql(start, MissPath(miss)));
+            var why = "no log under the miss read's request";
+            while (true)
+            {
+                poll++;
+                var r = tools.Az(args);
+                var rows = r.Code == 0 ? Rows(r.Out) : null;
+                if (rows is null) lines.Add($"poll {poll}: az failed: {Failure(r)}");
+                else
+                {
+                    lines.Add($"poll {poll}: traces {rows.Count}");
+                    var logged = rows.Where(c => c("entityId") == "0" && c("entityType").Length > 0).ToList();
+                    var log = signedIn ? logged.FirstOrDefault(c => c("endUser").Length > 0) : logged.FirstOrDefault();
+                    if (log is not null)
+                    {
+                        lines.Add($"log: {log("message")} (entity {log("entityType")} 0{(log("endUser").Length > 0 ? ", enduser" : "")})");
+                        lines.Add($"pass in {Seconds(began)}s");
+                        return TelemetryOutcome.Pass;
+                    }
+                    why = rows.Count == 0 ? "no log under the miss read's request"
+                        : logged.Count == 0 ? "no log with entity.id 0 and entity.type"
+                        : "no enduser.id on the signed-in log";
                 }
                 if (clock.GetUtcNow() >= deadline) break;
                 pause.Sleep(Every);
             }
             lines.Add($"miss after {Seconds(began)}s");
-            Arrived(appId!, start, file, lines);
-            return TelemetryOutcome.Miss($"no request reached Application Insights {appId} in {O.Telemetry}s");
+            return TelemetryOutcome.Miss(why);
         }
         finally { files.DeleteFile(file); }
     }
+
+    private void Query(string file, string kql) =>
+        files.WriteAtomic(file, new UTF8Encoding(false).GetBytes(new JsonObject { ["query"] = kql }.ToJsonString()));
+
+    private static string Failure(ToolResult r) => r.Lines.FirstOrDefault() ?? $"exited {r.Code}";
+
+    /// <summary>The miss read's path from its last segment but one (<c>/api/items/0</c> → <c>/items/0</c>), as the request's url ends.</summary>
+    public static string MissPath(string path) =>
+        "/" + string.Join('/', path.Split('/', StringSplitOptions.RemoveEmptyEntries).TakeLast(2));
+
+    /// <summary>The traces query (spec 27): the log records under the miss read's request, with the structured-logging fields.</summary>
+    public static string TracesKql(DateTimeOffset start, string miss) =>
+        $"let op = toscalar(requests | where timestamp > datetime({Stamp(start)}) and url endswith \"{miss}\""
+        + " | top 1 by timestamp desc | project operation_Id); traces | where operation_Id == op"
+        + " | project timestamp, severityLevel, message, entityType = tostring(customDimensions[\"entity.type\"]),"
+        + " entityId = tostring(customDimensions[\"entity.id\"]), endUser = tostring(customDimensions[\"enduser.id\"]) | take 20";
 
     /// <summary>
     /// On a miss, every request since <paramref name="start"/>, by name and role (canary 44): it tells a resource that
@@ -106,8 +161,11 @@ public sealed class TelemetryProof(IToolRunner tools, IFileStore files, IPause p
         $"requests | where timestamp > datetime({Stamp(start)})"
         + $" and url has \"{resource}\" | project timestamp, operation_Id, name, resultCode, cloud_RoleName | take 1";
 
-    /// <summary>The read step: null when the page's /api/ call answered 200, else why not.</summary>
-    private string? Read(IReadOnlyDictionary<string, string?> outputs, string frontend, string page, string shots, List<string> lines)
+    /// <summary>
+    /// The read step: <c>failed</c> null when the page's /api/ call answered 200, else why not; <c>miss</c> the miss read's
+    /// path from its <c>step: miss &lt;path&gt; 404</c> line, null when there was none (no browser call to replay).
+    /// </summary>
+    private (string? failed, string? miss) Read(IReadOnlyDictionary<string, string?> outputs, string frontend, string page, string shots, List<string> lines)
     {
         var user = outputs.GetValueOrDefault("qa_user");
         var pw = outputs.GetValueOrDefault("qa_password");
@@ -119,9 +177,13 @@ public sealed class TelemetryProof(IToolRunner tools, IFileStore files, IPause p
         var r = tools.Signin(a, signedIn ? pw! : "");
         var said = r.Lines.Select(l => signedIn ? l.Replace(pw!, "***", StringComparison.Ordinal) : l).ToList();
         lines.AddRange(said);
-        if (r.Code == 0) return null;
+        if (r.Code == 0)
+        {
+            var miss = said.LastOrDefault(l => l.StartsWith("step: miss ", StringComparison.Ordinal))?["step: miss ".Length..].Split(' ')[0];
+            return (null, miss);
+        }
         var why = said.LastOrDefault(l => l.StartsWith("error: ", StringComparison.OrdinalIgnoreCase));
-        return why is null ? $"exited {r.Code}" : why["error: ".Length..];
+        return (why is null ? $"exited {r.Code}" : why["error: ".Length..], null);
     }
 
     /// <summary>The query API's rows, each as a column lookup by name; null for an answer that is not its JSON.</summary>

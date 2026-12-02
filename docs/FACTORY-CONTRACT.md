@@ -1663,8 +1663,33 @@ which owns that app and holds Graph's `Application.ReadWrite.OwnedBy`, so it can
    | take 1
    ```
 
-   A row is a pass: only the read asks for the resource (canary 42 passed on a probe of the traced
-   `/openapi/v1.json` while the query took any request, so it names the resource). No row by the deadline is a miss, and so a failed attempt; an `az` error on a poll is logged and the polling goes on.
+   A row proves the request: only the read asks for the resource (canary 42 passed on a probe of the traced
+   `/openapi/v1.json` while the query took any request, so it names the resource).
+
+   **Logs (spec 27).** The list read logs at Debug, which a preview does not store, so the read step also makes a
+   **miss read**: after the resource call answered 200, it replays that call's path with `/0` appended, with the same
+   request headers (a signed-in read's bearer token too), expects a 404, and prints `step: miss <path> 404`. The
+   template logs a not-found at Information inside the action's entity scope. After the request row, the CLI polls,
+   on the same deadline, where `<miss>` is the miss read's path from its last segment but one (`/Items/0`):
+
+   ```kusto
+   let op = toscalar(requests | where timestamp > datetime(<start>) and url endswith "<miss>"
+       | top 1 by timestamp desc | project operation_Id);
+   traces
+   | where operation_Id == op
+   | project timestamp, severityLevel, message,
+       entityType = tostring(customDimensions["entity.type"]),
+       entityId = tostring(customDimensions["entity.id"]),
+       endUser = tostring(customDimensions["enduser.id"])
+   | take 20
+   ```
+
+   It logs `poll <n>: traces <count>` and, for a row that qualifies, `log: <message> (entity <type> 0[, enduser])`.
+   The step passes on a row with `entityId` `0` and an `entityType`, and, when the read step signed in, an `endUser`.
+   By the deadline, no such row is a miss: `no log under the miss read's request` (no rows), `no log with entity.id 0
+   and entity.type`, or `no enduser.id on the signed-in log`. A read step that printed no `step: miss` line (a
+   server-rendered front end, whose browser makes no call to replay) logs `traces: skipped: no /api/ call from the
+   browser` and passes on the request alone. A miss read that does not answer 404 fails the read step. No row by the deadline is a miss, and so a failed attempt; an `az` error on a poll is logged and the polling goes on.
    On a miss the CLI runs one more query, every request since `<start>`,
    `requests | where timestamp > datetime(<start>) | summarize n = count() by name, cloud_RoleName | order by n desc | take 10`,
    and logs a line `arrived: <n> <name> (<role>)` for each row, `arrived: nothing` for none, or `arrived: az failed: <line>`.

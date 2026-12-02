@@ -289,6 +289,12 @@ is one), then polls the preview's Application Insights every 30 seconds, through
 page's resource (`url has "items"` for `/items`) since that load. Only the read asks for it: a probe, even one on a
 traced path in an older scaffold, never passes the proof.
 
+It also proves **logs** (spec 27). The list logs at Debug, which a preview does not keep, so the browser replays the
+resource call with `/0` (`GET /api/items/0`, with the same bearer token) and expects the 404. The template logs that
+not-found at Information under its entity scope. After the request arrives, the factory polls `traces` under that
+404's `operation_Id` for a log with `entity.type` and `entity.id` `0`, and `enduser.id` when it signed in. A front end
+whose browser makes no `/api/` call (server-rendered) skips the logs proof, noted.
+
 | | |
 | --- | --- |
 | What it proves | the Azure wiring: the connection string, the exporter, ingestion. Not the spans: the template's AppHost test (`tests/template.apphost.tests`) proves a server span, a DB span and an entity log at build time, and the Workbook shows the full browser → API → DB transaction |

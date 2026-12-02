@@ -19,7 +19,7 @@ Grilled 2026-11-23 (the SRE proof grill, carried) and 2026-12-02 (all the recomm
 
 | Topic | Decision | Not chosen |
 | --- | --- | --- |
-| Where the logs proof lives | **In `factory check telemetry`.** After the `requests` row, the check also requires `traces` rows under that row's `operation_Id`, one at least with `entity.type`. Deploy step 7b and every canary prove logs with no LLM. | The SRE agent only (canaries would not prove logs); both (the agent re-proving the check) |
+| Where the logs proof lives | **In `factory check telemetry`.** After the `requests` row, the check also requires the not-found log of a miss read (`<resource>/0`) under that request's `operation_Id`, with `entity.type`, `entity.id` and, signed in, `enduser.id` (see Scope 1). Deploy step 7b and every canary prove logs with no LLM. | The SRE agent only (canaries would not prove logs); both (the agent re-proving the check) |
 | Where the agent sits | **A new stage, `sre`, after `deploy` and before `approve`.** It runs live against the preview, which the four reviewers never see. `CHANGES` sends the job back to build. Contract first. | A fifth parallel reviewer (every review waits on the deploy); inside the deploy stage (deploy and SRE findings in one log) |
 | What it blocks on | **The job's own feature.** Each page the spec adds or changes, read on the preview, must leave a request and `traces` under its `operation_Id`, with `entity.type` (and `enduser.id` when signed in). A check miss still fails the deploy first, so the agent never sees a preview whose wiring is broken. | Only explaining check misses; re-judging the template's fixed read |
 | Resiliency | **Advisory, and the CLI does the probe.** `factory probe dependency <id>` points the API's DB connection at a dead host, reads, and restores in a `finally`. The agent reads its output and comments. It never writes to Azure itself, as agents never push. Never the shared platform Postgres firewall. | Deferring the probe; the agent running `az` writes |
@@ -35,24 +35,41 @@ Contract first (`docs/FACTORY-CONTRACT.md`: "The flow", "Board columns and stage
 
 ### 1. Logs in `factory check telemetry`
 
-- After the `requests` row is found, the same poll loop runs, until the deadline:
+- **The miss read.** After the read step passes on the browser's resource call (`GET /api/Items 200`), the script
+  replays that call's path with `/0` appended, with the same request headers (so a signed-in read sends its bearer
+  token), through the page's request context. It expects a 404 and prints `step: miss <path>/0 404`. The template
+  logs a not-found at Information, inside the action's entity scope: `entity.type`, `entity.id = "0"` and, signed in,
+  `enduser.id` (template-projects `specs/structured-logging.md`, D15, proven on J-044).
+- **The traces query**, polled after the request row, on the same deadline (`<path>` is the miss read's, without
+  `/api`):
 
   ```kusto
+  let op = toscalar(requests | where timestamp > datetime(<start>) and url endswith "<path>"
+      | top 1 by timestamp desc | project operation_Id);
   traces
-  | where timestamp > datetime(<start>) and operation_Id == "<operation_Id>"
+  | where operation_Id == op
   | project timestamp, severityLevel, message,
       entityType = tostring(customDimensions["entity.type"]),
+      entityId = tostring(customDimensions["entity.id"]),
       endUser = tostring(customDimensions["enduser.id"])
   | take 20
   ```
 
-- **A pass** needs at least one row, and at least one with a non-empty `entityType`. When the read step signed in,
-  at least one row also needs `endUser`. **Verify live first:** if the template puts `enduser.id` on the request
-  (`requests.customDimensions`) and not on the log record, the check reads it there instead; the spec is corrected in a
-  "Changed from the grill" section, as 26's were.
-- A miss names what was missing: `miss: no traces under <op>`, `miss: traces without entity.type`, or
-  `miss: traces without enduser.id`. The `## Telemetry` section gains a `traces: <n> (<entity types>)` line.
-- The canary's `telemetry` phase gets this for free. A template whose read logs nothing now fails its canary.
+- **A pass** needs a row with `entityId == "0"` and a non-empty `entityType`, and when the read step signed in, a
+  non-empty `endUser` on it. **Verify live:** J-044's read was anonymous, so `enduser.id` on a signed-in log has not
+  been seen in Azure yet; if it lands only on the request, the check reads it there and this spec is corrected.
+- A miss names what was missing: `miss: no log under the miss read's request`, `miss: no log with entity.id 0 and
+  entity.type`, or `miss: no enduser.id on the signed-in log`. The `## Telemetry` section gains a line per traces poll.
+- **No browser call to replay** (a server-rendered front end): `traces: skipped: no /api/ call from the browser`, noted,
+  not a miss. The canary's scaffold is an SPA, so the canary always proves logs.
+- The canary's `telemetry` phase gets this for free. A template whose miss logs nothing now fails its canary.
+
+### Changed from the grill (2026-12-02, building)
+
+The grill put the logs proof on the template's own read, the list. The list logs at Debug (`WidgetsListed`), which
+App Insights never stores in a preview (Information and above), so that check would always miss. The template
+already decided how logs are proven: a not-found by id, at Information, under the entity scope (D15). The check
+replays the read's call with `/0` for that.
 
 ### 2. `factory check telemetry <id> --read <path>` and `factory query telemetry <id> <kql-file>`
 

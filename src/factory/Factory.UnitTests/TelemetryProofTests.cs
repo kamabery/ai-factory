@@ -14,6 +14,9 @@ public class TelemetryProofTests : CommandTestBase
 {
     private const string NoRow = """{"tables":[{"name":"PrimaryResult","columns":[{"name":"timestamp"},{"name":"operation_Id"},{"name":"name"},{"name":"resultCode"},{"name":"cloud_RoleName"}],"rows":[]}]}""";
     private const string Row = """{"tables":[{"name":"PrimaryResult","columns":[{"name":"timestamp"},{"name":"operation_Id"},{"name":"name"},{"name":"resultCode"},{"name":"cloud_RoleName"}],"rows":[["2026-11-10T12:01:00Z","op-1","GET Items/Index","200","api"]]}]}""";
+    private const string TraceCols = """{"name":"timestamp"},{"name":"severityLevel"},{"name":"message"},{"name":"entityType"},{"name":"entityId"},{"name":"endUser"}""";
+    private const string TraceRow = """{"tables":[{"name":"PrimaryResult","columns":[""" + TraceCols + """],"rows":[["2026-11-10T12:01:01Z",1,"Item not found","Item","0","oid-1"]]}]}""";
+    private const string NoTrace = """{"tables":[{"name":"PrimaryResult","columns":[""" + TraceCols + """],"rows":[]}]}""";
     private static readonly string Temp = Path.Combine(Path.GetTempPath(), "telemetry-tmp");
 
     private readonly IToolRunner _tools = Substitute.For<IToolRunner>();
@@ -29,17 +32,21 @@ public class TelemetryProofTests : CommandTestBase
     public TelemetryProofTests()
     {
         _pause = new FakePause(Clock);
-        _tools.Signin(default!, default!).ReturnsForAnyArgs(new ToolResult(0, "step: signed in: Sign out is showing\nstep: read /items 200"));
+        _tools.Signin(default!, default!).ReturnsForAnyArgs(new ToolResult(0, "step: signed in: Sign out is showing\nstep: read /items 200\nstep: miss /api/items/0 404"));
+        Answer(_ => new ToolResult(0, Row), _ => new ToolResult(0, TraceRow));
+    }
+
+    /// <summary>Az answers the request query with <paramref name="requests"/> and the traces query with <paramref name="traces"/>.</summary>
+    private void Answer(Func<string, ToolResult> requests, Func<string, ToolResult> traces) =>
         // The body file is read as az would read it, before the proof deletes it.
         _tools.Az(default!).ReturnsForAnyArgs(c =>
         {
             // Null while a test re-stubs Az (NSubstitute calls the old handler then).
             if (c.Arg<IReadOnlyList<string>>() is not { } args) return new ToolResult(0, Row);
-            var body = args[args.ToList().IndexOf("--body") + 1];
-            _bodies.Add(Files.Text(body[1..]) ?? "");
-            return new ToolResult(0, Row);
+            var body = Files.Text(args[args.ToList().IndexOf("--body") + 1][1..]) ?? "";
+            _bodies.Add(body);
+            return body.Contains("traces", StringComparison.Ordinal) ? traces(body) : requests(body);
         });
-    }
 
     private TelemetryProof Sut => new(_tools, Files, _pause, Clock, Options.Create(_o), Options.Create(new FactoryOptions { TempPath = Temp }));
 
@@ -113,10 +120,10 @@ public class TelemetryProofTests : CommandTestBase
     {
         Assert.Equal(TelemetryOutcome.Pass, Prove());
 
-        _tools.Received(1).Az(Arg.Is<IReadOnlyList<string>>(a => string.Join(' ', a).StartsWith(
+        _tools.Received(2).Az(Arg.Is<IReadOnlyList<string>>(a => string.Join(' ', a).StartsWith(
             "rest --method post --resource https://api.applicationinsights.io --url https://api.applicationinsights.io/v1/apps/app-1/query --body @",
             StringComparison.Ordinal)));
-        var query = PsJsonReader.Text(JsonNode.Parse(_bodies.Single())!["query"]);
+        var query = PsJsonReader.Text(JsonNode.Parse(_bodies[0])!["query"]);
         Assert.Equal("requests | where timestamp > datetime(2026-11-10T11:59:00Z) and url has \"items\" | project timestamp, operation_Id, name, resultCode, cloud_RoleName | take 1", query);
         Assert.Empty(Files.Files(Temp));
     }
@@ -134,15 +141,16 @@ public class TelemetryProofTests : CommandTestBase
     public void A_row_on_a_later_poll_passes_after_polling_every_30_seconds()
     {
         var answers = new Queue<ToolResult>([new(0, NoRow), new(1, "ERROR: (InsufficientAccessError) not allowed\nmore"), new(0, Row)]);
-        _tools.Az(default!).ReturnsForAnyArgs(_ => answers.Dequeue());
+        Answer(_ => answers.Dequeue(), _ => new ToolResult(0, TraceRow));
         var lines = new List<string>();
 
         Assert.Equal(TelemetryOutcome.Pass, Prove(lines));
         Assert.Equal([TimeSpan.FromSeconds(30), TimeSpan.FromSeconds(30)], _pause.Sleeps);
         Assert.Equal(
-            ["app: app-1", "step: signed in: Sign out is showing", "step: read /items 200",
+            ["app: app-1", "step: signed in: Sign out is showing", "step: read /items 200", "step: miss /api/items/0 404",
              "poll 1: no request yet", "poll 2: az failed: ERROR: (InsufficientAccessError) not allowed",
-             "poll 3: request op-1 GET Items/Index 200 (api)", "pass in 60s"],
+             "poll 3: request op-1 GET Items/Index 200 (api)", "poll 4: traces 1", "log: Item not found (entity Item 0, enduser)",
+             "pass in 60s"],
             lines);
     }
 
@@ -226,6 +234,81 @@ public class TelemetryProofTests : CommandTestBase
 
         Assert.Equal("miss", Prove(lines).Status);
         Assert.Contains("poll 1: az failed: not json", lines);
+    }
+
+    // Spec 27: the list logs at Debug, so logs are proven by the miss read's not-found, logged at Information.
+    [Fact]
+    public void The_traces_query_asks_for_the_log_under_the_miss_reads_request()
+    {
+        Assert.Equal(TelemetryOutcome.Pass, Prove());
+
+        Assert.Equal(
+            "let op = toscalar(requests | where timestamp > datetime(2026-11-10T11:59:00Z) and url endswith \"/items/0\""
+            + " | top 1 by timestamp desc | project operation_Id); traces | where operation_Id == op"
+            + " | project timestamp, severityLevel, message, entityType = tostring(customDimensions[\"entity.type\"]),"
+            + " entityId = tostring(customDimensions[\"entity.id\"]), endUser = tostring(customDimensions[\"enduser.id\"]) | take 20",
+            PsJsonReader.Text(JsonNode.Parse(_bodies[1])!["query"]));
+    }
+
+    [Theory]
+    [InlineData("/api/items/0", "/items/0")]
+    [InlineData("/Notes/0", "/Notes/0")]
+    public void The_miss_path_is_its_last_two_segments(string path, string miss)
+    {
+        Assert.Equal(miss, TelemetryProof.MissPath(path));
+    }
+
+    [Fact]
+    public void A_log_on_a_later_poll_passes()
+    {
+        var answers = new Queue<ToolResult>([new(0, NoTrace), new(0, TraceRow)]);
+        Answer(_ => new ToolResult(0, Row), _ => answers.Dequeue());
+        var lines = new List<string>();
+
+        Assert.Equal(TelemetryOutcome.Pass, Prove(lines));
+        Assert.Equal(["poll 1: request op-1 GET Items/Index 200 (api)", "poll 2: traces 0", "poll 3: traces 1",
+            "log: Item not found (entity Item 0, enduser)", "pass in 30s"], lines[^5..]);
+        Assert.Equal([TimeSpan.FromSeconds(30)], _pause.Sleeps);
+    }
+
+    [Theory]
+    [InlineData("[]", "no log under the miss read's request")]
+    [InlineData("""[["t",1,"Listed 3 items","Item","","oid-1"],["t",1,"Item not found","","0","oid-1"]]""", "no log with entity.id 0 and entity.type")]
+    [InlineData("""[["t",1,"Item not found","Item","0",""]]""", "no enduser.id on the signed-in log")]
+    public void No_qualifying_log_by_the_deadline_is_a_miss_that_says_what_was_missing(string rows, string why)
+    {
+        _o.TelemetrySeconds = "60";
+        Answer(_ => new ToolResult(0, Row), _ => new ToolResult(0, Traces(rows)));
+        var lines = new List<string>();
+
+        Assert.Equal(TelemetryOutcome.Miss(why), Prove(lines));
+        Assert.Contains("miss after 60s", lines);
+        Assert.Empty(Files.Files(Temp));
+    }
+
+    private static string Traces(string rows) => """{"tables":[{"name":"PrimaryResult","columns":[""" + TraceCols + """],"rows":""" + rows + "}]}";
+
+    [Fact]
+    public void Signed_out_a_log_without_enduser_passes()
+    {
+        _outs.Remove("qa_user");
+        _outs.Remove("qa_password");
+        Answer(_ => new ToolResult(0, Row), _ => new ToolResult(0, Traces("""[["t",1,"Item not found","Item","0",""]]""")));
+        var lines = new List<string>();
+
+        Assert.Equal(TelemetryOutcome.Pass, Prove(lines));
+        Assert.Contains("log: Item not found (entity Item 0)", lines);
+    }
+
+    [Fact]
+    public void Without_a_miss_read_the_logs_proof_is_skipped_and_the_request_passes()
+    {
+        _tools.Signin(default!, default!).ReturnsForAnyArgs(new ToolResult(0, "step: read /items 200: no /api/ call from the browser"));
+        var lines = new List<string>();
+
+        Assert.Equal(TelemetryOutcome.Pass, Prove(lines));
+        Assert.Contains("traces: skipped: no /api/ call from the browser", lines);
+        Assert.DoesNotContain(_bodies, b => b.Contains("traces", StringComparison.Ordinal));
     }
 
     [Fact]
