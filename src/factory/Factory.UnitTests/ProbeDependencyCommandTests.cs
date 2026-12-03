@@ -88,11 +88,11 @@ public class ProbeDependencyCommandTests : CommandTestBase
             $"containerapp secret set -n api-app -g rg-1 --secrets appdb-connection={Postgres}",
             "containerapp show -n api-app -g rg-1 --query properties.latestRevisionName -o tsv",
             "containerapp revision restart -n api-app -g rg-1 --revision api-app--rev2",
-            "containerapp replica list -n api-app -g rg-1 --revision api-app--rev2 -o json",
+            "containerapp replica list -n api-app -g rg-1 --revision api-app--rev2 -o json --only-show-errors",
             $"containerapp secret set -n api-app -g rg-1 --secrets {Restore}",
             "containerapp show -n api-app -g rg-1 --query properties.latestRevisionName -o tsv",
             "containerapp revision restart -n api-app -g rg-1 --revision api-app--rev2",
-            "containerapp replica list -n api-app -g rg-1 --revision api-app--rev2 -o json",
+            "containerapp replica list -n api-app -g rg-1 --revision api-app--rev2 -o json --only-show-errors",
         ], _az);
         Assert.Equal(2, r.Out.Count(l => l == "settled: 1 replica(s) after 0s"));
         var shots = JobFile("J-001", "resilience");
@@ -118,6 +118,7 @@ public class ProbeDependencyCommandTests : CommandTestBase
     {
         _replicas.Enqueue(new(0, OldReplica));
         _replicas.Enqueue(new(1, "ERROR: throttled"));
+        _replicas.Enqueue(new(0, "[]\nWARNING: altered by the following extension: containerapp"));
         _replicas.Enqueue(new(0, NewReplica));
         var readAt = DateTimeOffset.MinValue;
         _tools.Signin(default!, default!).ReturnsForAnyArgs(_ =>
@@ -128,11 +129,12 @@ public class ProbeDependencyCommandTests : CommandTestBase
 
         var r = Probe();
 
-        Assert.Equal([TimeSpan.FromSeconds(10), TimeSpan.FromSeconds(10)], _pause.Sleeps);
+        Assert.Equal([TimeSpan.FromSeconds(10), TimeSpan.FromSeconds(10), TimeSpan.FromSeconds(10)], _pause.Sleeps);
         Assert.Contains("replicas: az failed: ERROR: throttled", r.Out);
-        Assert.Contains("settled: 1 replica(s) after 20s", r.Out);
-        Assert.Equal(new DateTimeOffset(2026, 11, 10, 12, 0, 20, TimeSpan.Zero), readAt);
-        Assert.Contains("start: 2026-11-10T12:00:20Z", r.Out);
+        Assert.Contains("replicas: unreadable: []", r.Out);
+        Assert.Contains("settled: 1 replica(s) after 30s", r.Out);
+        Assert.Equal(new DateTimeOffset(2026, 11, 10, 12, 0, 30, TimeSpan.Zero), readAt);
+        Assert.Contains("start: 2026-11-10T12:00:30Z", r.Out);
     }
 
     [Fact]
@@ -275,7 +277,7 @@ public class ProbeDependencyCommandTests : CommandTestBase
             $"containerapp secret set -n api-app -g rg-1 --secrets {Restore}",
             "containerapp show -n api-app -g rg-1 --query properties.latestRevisionName -o tsv",
             "containerapp revision restart -n api-app -g rg-1 --revision api-app--rev2",
-            "containerapp replica list -n api-app -g rg-1 --revision api-app--rev2 -o json",
+            "containerapp replica list -n api-app -g rg-1 --revision api-app--rev2 -o json --only-show-errors",
         ], _az);
         Assert.Null(Files.Text(Saved));
     }

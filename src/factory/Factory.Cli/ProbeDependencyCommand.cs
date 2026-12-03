@@ -172,9 +172,11 @@ public sealed class ProbeDependencyCommand(IHcpClient hcp, IToolRunner tools, IF
         var old = 0;
         while (true)
         {
-            var r = tools.Az(["containerapp", "replica", "list", "-n", app, "-g", rg, "--revision", revision, "-o", "json"]);
+            // The containerapp extension warns on stderr, which the output carries after the JSON (J-048).
+            var r = tools.Az(["containerapp", "replica", "list", "-n", app, "-g", rg, "--revision", revision, "-o", "json", "--only-show-errors"]);
             if (r.Code != 0) lines.Add($"replicas: az failed: {First(r)}");
-            else if (Replicas(r.Out) is { } replicas)
+            else if (Replicas(r.Out) is not { } replicas) lines.Add($"replicas: unreadable: {First(r)}");
+            else
             {
                 old = replicas.Count(x => x.Created < since || !PsJsonReader.Is(x.State, "Running"));
                 if (old == 0)

@@ -1414,11 +1414,13 @@ back what it changed. Against the job's live preview (refused otherwise, as `che
 
 **Waiting for a restart to take over.** `revision restart` returns before a new replica exists, and Container Apps
 keeps the old one serving until the new one is ready (J-048: the read 10 s after the restart reached the old replica).
-So after a restart the probe polls `az containerapp replica list -n <app> -g <rg> --revision <rev> -o json` every
+So after a restart the probe polls `az containerapp replica list -n <app> -g <rg> --revision <rev> -o json --only-show-errors` every
 10 seconds, for up to 300, until every replica listed was created at or after the restart (`properties.createdTime`)
 and is `Running` (`properties.runningState`); no replica at all (scaled to zero) also counts, as the next request
 starts one with the new secret. It logs `settled: <n> replica(s) after <s>s`, or `unsettled: <n> replica(s) from
-before the restart after 300s`. An `az` error on a poll is logged and the polling goes on.
+before the restart after 300s`. An `az` error on a poll (`replicas: az failed: <first line>`) or an answer that is not
+a JSON array (`replicas: unreadable: <first line>`; without `--only-show-errors` the containerapp extension's warning
+follows the JSON, J-048) is logged and the polling goes on.
 
 It prints, and writes to `jobs/<id>/resilience-<round>.log`, a line per step (`app:`, `saved:`, `dead:`,
 `restarted:`, `settled:`, `start: <iso>` for the agent's own queries, the read step's lines, `probe: read exited <n>`,
