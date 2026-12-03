@@ -36,16 +36,24 @@ public class ProbeDependencyCommandTests : CommandTestBase
         ["containerapp secret list -n api-app"] = new(0, Secret),
         ["containerapp show"] = new(0, "api-app--rev2"),
     };
+    private const string NewReplica = """[{"name":"r-new","properties":{"createdTime":"2026-11-10T12:00:05Z","runningState":"Running"}}]""";
+    private const string OldReplica = """[{"name":"r-old","properties":{"createdTime":"2026-11-09T08:00:00Z","runningState":"Running"}}]""";
+    private readonly FakePause _pause;
+    private readonly Queue<ToolResult> _replicas = new();
+    private ToolResult? _stuck;
     private readonly Queue<ToolResult> _readResults = new([new(1, "step: signed in\nerror: read /items answered 500"), new(0, "step: read /items 200")]);
 
     public ProbeDependencyCommandTests()
     {
+        _pause = new FakePause(Clock);
         _hcp.Outputs(default!, default!).ReturnsForAnyArgs(_outs);
         _tools.Az(default!).ReturnsForAnyArgs(c =>
         {
             if (c.Arg<IReadOnlyList<string>>() is not { } args) return new ToolResult(0, "");
             var line = string.Join(' ', args);
             _az.Add(line);
+            if (line.StartsWith("containerapp replica list", StringComparison.Ordinal))
+                return _replicas.Count > 0 ? _replicas.Dequeue() : _stuck ?? new ToolResult(0, NewReplica.Replace("2026-11-10T12:00:05Z", Clock.GetUtcNow().ToString("yyyy-MM-ddTHH:mm:ssZ"), StringComparison.Ordinal));
             return _answers.FirstOrDefault(a => line.StartsWith(a.Key, StringComparison.Ordinal)).Value ?? new ToolResult(0, "");
         });
         _tools.Signin(default!, default!).ReturnsForAnyArgs(c =>
@@ -55,7 +63,7 @@ public class ProbeDependencyCommandTests : CommandTestBase
         });
     }
 
-    private ProbeDependencyCommand Sut => new(_hcp, _tools, Files, Paths, Clock, Options.Create(_o));
+    private ProbeDependencyCommand Sut => new(_hcp, _tools, Files, Paths, Clock, _pause, Options.Create(_o));
 
     private static FakeSession Up(string status = "up") =>
         FakeSession.With(Jobs.New("J-001", "sre", target: "o/todo")
@@ -80,10 +88,13 @@ public class ProbeDependencyCommandTests : CommandTestBase
             $"containerapp secret set -n api-app -g rg-1 --secrets appdb-connection={Postgres}",
             "containerapp show -n api-app -g rg-1 --query properties.latestRevisionName -o tsv",
             "containerapp revision restart -n api-app -g rg-1 --revision api-app--rev2",
+            "containerapp replica list -n api-app -g rg-1 --revision api-app--rev2 -o json",
             $"containerapp secret set -n api-app -g rg-1 --secrets {Restore}",
             "containerapp show -n api-app -g rg-1 --query properties.latestRevisionName -o tsv",
             "containerapp revision restart -n api-app -g rg-1 --revision api-app--rev2",
+            "containerapp replica list -n api-app -g rg-1 --revision api-app--rev2 -o json",
         ], _az);
+        Assert.Equal(2, r.Out.Count(l => l == "settled: 1 replica(s) after 0s"));
         var shots = JobFile("J-001", "resilience");
         Assert.Equal(
         [
@@ -98,6 +109,57 @@ public class ProbeDependencyCommandTests : CommandTestBase
         Assert.DoesNotContain(r.Out, l => l.Contains("pw-1", StringComparison.Ordinal));
         Assert.Equal(string.Join('\n', r.Out) + "\n", Files.Text(JobFile("J-001", "resilience-2.log")));
         Assert.Null(Files.Text(Saved));
+    }
+
+    // J-048: revision restart returns before the new replica exists, and the old one serves until the new one is ready,
+    // so a read made at once reached the old replica, database and all.
+    [Fact]
+    public void The_read_waits_until_only_replicas_from_after_the_restart_serve()
+    {
+        _replicas.Enqueue(new(0, OldReplica));
+        _replicas.Enqueue(new(1, "ERROR: throttled"));
+        _replicas.Enqueue(new(0, NewReplica));
+        var readAt = DateTimeOffset.MinValue;
+        _tools.Signin(default!, default!).ReturnsForAnyArgs(_ =>
+        {
+            if (readAt == DateTimeOffset.MinValue) readAt = Clock.GetUtcNow();
+            return new ToolResult(0, "step: read /items 200");
+        });
+
+        var r = Probe();
+
+        Assert.Equal([TimeSpan.FromSeconds(10), TimeSpan.FromSeconds(10)], _pause.Sleeps);
+        Assert.Contains("replicas: az failed: ERROR: throttled", r.Out);
+        Assert.Contains("settled: 1 replica(s) after 20s", r.Out);
+        Assert.Equal(new DateTimeOffset(2026, 11, 10, 12, 0, 20, TimeSpan.Zero), readAt);
+        Assert.Contains("start: 2026-11-10T12:00:20Z", r.Out);
+    }
+
+    [Fact]
+    public void A_restart_that_never_takes_over_makes_no_read_but_still_restores()
+    {
+        _stuck = new(0, OldReplica);
+        _readResults.Clear();
+
+        var r = Probe();
+
+        Assert.Equal(0, r.ExitCode);
+        Assert.Equal(2, r.Out.Count(l => l == "unsettled: 1 replica(s) from before the restart after 300s"));
+        Assert.Contains("probe: no read: a replica from before the restart still serves", r.Out);
+        Assert.DoesNotContain(r.Out, l => l.StartsWith("probe: read exited", StringComparison.Ordinal));
+        Assert.Single(_reads);
+        Assert.Equal("probe: done", r.Out[^1]);
+    }
+
+    [Fact]
+    public void An_app_scaled_to_zero_has_settled()
+    {
+        _replicas.Enqueue(new(0, "[]"));
+
+        var r = Probe();
+
+        Assert.Contains("settled: 0 replica(s) after 0s", r.Out);
+        Assert.Empty(_pause.Sleeps);
     }
 
     [Fact]
@@ -213,6 +275,7 @@ public class ProbeDependencyCommandTests : CommandTestBase
             $"containerapp secret set -n api-app -g rg-1 --secrets {Restore}",
             "containerapp show -n api-app -g rg-1 --query properties.latestRevisionName -o tsv",
             "containerapp revision restart -n api-app -g rg-1 --revision api-app--rev2",
+            "containerapp replica list -n api-app -g rg-1 --revision api-app--rev2 -o json",
         ], _az);
         Assert.Null(Files.Text(Saved));
     }

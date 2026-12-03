@@ -17,10 +17,12 @@ namespace Factory.Cli;
 /// and the Key Vault reference is always put back, so an agent learns how the API behaves with its database gone without
 /// ever writing to Azure itself. Nothing it finds blocks the job; only a failed restore does (exit 2).
 /// </summary>
-public sealed class ProbeDependencyCommand(IHcpClient hcp, IToolRunner tools, IFileStore files, IFactoryPaths paths, TimeProvider clock,
+public sealed class ProbeDependencyCommand(IHcpClient hcp, IToolRunner tools, IFileStore files, IFactoryPaths paths, TimeProvider clock, IPause pause,
     IOptions<DeployOptions> options) : ICommand
 {
     private const string SecretName = "appdb-connection";
+    private static readonly TimeSpan SettleEvery = TimeSpan.FromSeconds(10);
+    private static readonly TimeSpan SettleLimit = TimeSpan.FromSeconds(300);
 
     private static readonly Dictionary<string, string> Dead = new(StringComparer.OrdinalIgnoreCase)
     {
@@ -93,12 +95,19 @@ public sealed class ProbeDependencyCommand(IHcpClient hcp, IToolRunner tools, IF
             else
             {
                 lines.Add($"dead: {SecretName} -> 192.0.2.1 ({provider})");
+                var since = clock.GetUtcNow();
                 var (revision, failed) = Restart(app, rg);
                 lines.Add($"restarted: {failed ?? revision}");
-                lines.Add($"start: {clock.GetUtcNow().UtcDateTime.ToString("yyyy-MM-ddTHH:mm:ssZ", CultureInfo.InvariantCulture)}");
-                var r = Read(outs, shots, 60);
-                lines.AddRange(r.Lines);
-                lines.Add($"probe: read exited {r.Code}");
+                // The old replica, with its database, serves until the new one is ready (J-048): read only once it has gone.
+                if (failed is null && !Settle(app, rg, revision, since, lines))
+                    lines.Add("probe: no read: a replica from before the restart still serves");
+                else
+                {
+                    lines.Add($"start: {clock.GetUtcNow().UtcDateTime.ToString("yyyy-MM-ddTHH:mm:ssZ", CultureInfo.InvariantCulture)}");
+                    var r = Read(outs, shots, 60);
+                    lines.AddRange(r.Lines);
+                    lines.Add($"probe: read exited {r.Code}");
+                }
             }
         }
         finally { code = Restore(reference, saved, outs, shots, lines); }
@@ -112,9 +121,11 @@ public sealed class ProbeDependencyCommand(IHcpClient hcp, IToolRunner tools, IF
             $"{SecretName}=keyvaultref:{vault},identityref:{Text(s, "identity")}"]);
         if (set.Code != 0) return RestoreFailed(First(set), lines);
         lines.Add($"restored: {SecretName} -> keyvaultref {vault}");
+        var since = clock.GetUtcNow();
         var (revision, failed) = Restart(app, rg);
         if (failed is not null) return RestoreFailed(failed, lines);
         lines.Add($"restarted: {revision}");
+        Settle(app, rg, revision, since, lines);
         var r = Read(outs, shots, options.Value.Signin);
         lines.AddRange(r.Lines);
         if (r.Code != 0)
@@ -149,6 +160,47 @@ public sealed class ProbeDependencyCommand(IHcpClient hcp, IToolRunner tools, IF
         if (revision.Length == 0) return ("", show.Code == 0 ? $"no latest revision for {app}" : $"az failed: {First(show)}");
         var restart = tools.Az(["containerapp", "revision", "restart", "-n", app, "-g", rg, "--revision", revision]);
         return (revision, restart.Code == 0 ? null : $"az failed: {First(restart)}");
+    }
+
+    /// <summary>
+    /// Waits until every replica of <paramref name="revision"/> was created at or after <paramref name="since"/> and is
+    /// running (none at all counts: the next request starts one with the new secret). False after the limit.
+    /// </summary>
+    private bool Settle(string app, string rg, string revision, DateTimeOffset since, List<string> lines)
+    {
+        var deadline = since + SettleLimit;
+        var old = 0;
+        while (true)
+        {
+            var r = tools.Az(["containerapp", "replica", "list", "-n", app, "-g", rg, "--revision", revision, "-o", "json"]);
+            if (r.Code != 0) lines.Add($"replicas: az failed: {First(r)}");
+            else if (Replicas(r.Out) is { } replicas)
+            {
+                old = replicas.Count(x => x.Created < since || !PsJsonReader.Is(x.State, "Running"));
+                if (old == 0)
+                {
+                    lines.Add($"settled: {replicas.Count} replica(s) after {(int)(clock.GetUtcNow() - since).TotalSeconds}s");
+                    return true;
+                }
+            }
+            if (clock.GetUtcNow() >= deadline) break;
+            pause.Sleep(SettleEvery);
+        }
+        lines.Add($"unsettled: {old} replica(s) from before the restart after {(int)SettleLimit.TotalSeconds}s");
+        return false;
+    }
+
+    private static List<(DateTimeOffset Created, string? State)>? Replicas(string json)
+    {
+        try
+        {
+            return JsonNode.Parse(json) is JsonArray a
+                ? [.. a.Select(x => (
+                    DateTimeOffset.TryParse(PsJsonReader.Str(x?["properties"]?["createdTime"]), CultureInfo.InvariantCulture, DateTimeStyles.AssumeUniversal, out var t) ? t : DateTimeOffset.MinValue,
+                    PsJsonReader.Str(x?["properties"]?["runningState"])))]
+                : null;
+        }
+        catch (JsonException) { return null; }
     }
 
     /// <summary>The container app in <paramref name="rg"/> whose secrets include <c>appdb-connection</c>, with that secret.</summary>

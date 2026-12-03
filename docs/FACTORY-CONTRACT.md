@@ -1404,14 +1404,24 @@ back what it changed. Against the job's live preview (refused otherwise, as `che
 2. sets the secret to a connection string for TEST-NET-1 (`192.0.2.1`, never routable) in the provider's form
    (`postgres`: `Host=192.0.2.1;Port=5432;Database=probe;Username=probe;Password=probe;Timeout=5`; `sqlserver`:
    `Server=tcp:192.0.2.1,1433;Database=probe;User ID=probe;Password=probe;Connect Timeout=5;Encrypt=True`), and
-   restarts the app's latest revision;
+   restarts the app's latest revision, then **waits for the restart to take over** (below);
 3. runs the read step on `trace_page_path`, as deploy step 7b does, with `--seconds 60`, and records its lines and exit
-   code: the API's behaviour with no database, which is what the SRE agent judges;
+   code: the API's behaviour with no database, which is what the SRE agent judges. If the restart never took over, it
+   makes no read (`probe: no read: a replica from before the restart still serves`): the read would only reach the old
+   replica, which still has its database (J-048);
 4. **always** (a `finally`), sets the secret back to `keyvaultref:<keyVaultUrl>,identityref:<identity>`, restarts the
-   revision again, and runs the read step until it passes (the sign-in seconds), then deletes `probe-secret.json`.
+   revision again, waits for it to take over (a timeout is logged, not a failure), and runs the read step until it passes (the sign-in seconds), then deletes `probe-secret.json`.
+
+**Waiting for a restart to take over.** `revision restart` returns before a new replica exists, and Container Apps
+keeps the old one serving until the new one is ready (J-048: the read 10 s after the restart reached the old replica).
+So after a restart the probe polls `az containerapp replica list -n <app> -g <rg> --revision <rev> -o json` every
+10 seconds, for up to 300, until every replica listed was created at or after the restart (`properties.createdTime`)
+and is `Running` (`properties.runningState`); no replica at all (scaled to zero) also counts, as the next request
+starts one with the new secret. It logs `settled: <n> replica(s) after <s>s`, or `unsettled: <n> replica(s) from
+before the restart after 300s`. An `az` error on a poll is logged and the polling goes on.
 
 It prints, and writes to `jobs/<id>/resilience-<round>.log`, a line per step (`app:`, `saved:`, `dead:`,
-`restarted:`, `start: <iso>` for the agent's own queries, the read step's lines, `probe: read exited <n>`,
+`restarted:`, `settled:`, `start: <iso>` for the agent's own queries, the read step's lines, `probe: read exited <n>`,
 `restored:`), then `probe: done` and exits 0, whatever the read did: nothing it finds blocks the job. A restore that
 fails (an `az` error, or the read step not passing again) prints `probe: restore failed: <why>`, keeps
 `probe-secret.json`, and exits 2; in `sre`, that blocks the job with flag `environment` (the preview is broken until a
