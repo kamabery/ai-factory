@@ -178,6 +178,19 @@ limit.
 - **Canary 50 passed:** `step: miss /api/Items/0 404`, then `log: Item not found (entity Item 0, enduser)`, pass in 256 s.
 - **The job proof** runs on a new target, `kamabery/sreproof` (Postgres, React, sign-in, resource `Note`), from a New
   repo idea (I-038, bootstrap J-047) and its Tags feature. No existing target could carry it (below).
+- **J-048 (Tags) through `sre`:** its first deploy blocked on the External tenant (follow-ups); after the fix it went
+  deploy → sre → approve → gate → ready in one round. The SRE agent read `/tags` with `check telemetry -Read`, found
+  `log: Tag not found (entity Tag 0, enduser)` and wrote PASS. `secret list`'s `keyVaultUrl` / `identity` fields were
+  as assumed, and the restore put back the same versionless Key Vault reference and identity Terraform declares (no
+  HCP plan was run to confirm zero drift).
+- **The probe tested nothing at first.** The agent's run read 10 s after `revision restart`, while the old replica
+  (with its database) still served: telemetry showed every read and Postgres call succeeding. The agent reported the
+  result as suspect instead of trusting it. Fixed in d5951b4 (wait for the restart to take over) and 6582dc1 (the
+  replica poll's JSON was followed by the containerapp extension's stderr warning, so it never settled).
+- **The probe, fixed, run by hand against J-048:** settled in 82 s; with the database gone `GET /api/Notes` answered
+  **500 after about 92 s** (repeated 5 s connection attempts to `192.0.2.1`, `NpgsqlException`), so the page sat on
+  "Loading notes…". Restore settled in 81 s and the read passed. An advisory finding for the template (fail fast when
+  the database is down), not for J-048.
 
 ## Follow-ups
 
