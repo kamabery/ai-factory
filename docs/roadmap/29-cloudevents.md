@@ -1,0 +1,115 @@
+# 29: Integration events from the spec: an `- Events:` line, `factory check events`, and CloudEvents on the trace
+
+**Status:** grilled 2026-12-03, not started. **Branch:** `feature/29-cloudevents`, in the worktree `D:\code\ai-factory-29`,
+cut from `feature/28-feature-flags` and rebased onto main after 28 merges. **Depends on:** 28, and the template-projects
+spec `specs/cloudevents-asyncapi.md` merged. Proven on the local board only (README, "Both boards at the end").
+
+## Why
+
+Scaffolds with the `aspire-events` add-on (`"events": true`) publish integration events. Today each event's shape is a
+hand-written C# record, and its wire format is Wolverine's JSON. Kurt wants event-driven work to be as **agnostic as
+possible to the underlying technology**, with **the specification as the source of truth**. In the template, that means:
+- integration events travel as [CloudEvents](https://github.com/cloudevents/sdk-csharp);
+- each repo describes them in `events/asyncapi.yaml` (AsyncAPI 3), and the C# contracts are generated from it;
+- Service Bus and Event Grid are a configuration switch.
+
+The template spec is `template-projects/specs/cloudevents-asyncapi.md`. This spec is the factory's part. A feature that
+adds or consumes an event says so in its spec, the builder changes `asyncapi.yaml` before the code, the gate refuses
+drift between the two, and the SRE agent checks that the event really crossed the hop on the preview.
+
+## Decisions (Kurt, 2026-12-03)
+
+| # | Decision | Not chosen |
+| --- | --- | --- |
+| C1 | **`events/asyncapi.yaml` (AsyncAPI 3) is the source of truth**, holding the CloudEvents attributes (`type`, `source`, `dataschema`) and JSON Schema payloads in `events/schemas/`. | JSON Schema files only; markdown lines in specs |
+| C2 | **Only integration events** get the CloudEvents envelope. Domain events stay internal. | Every event |
+| C3 | **The first new binding is HTTP + Azure Event Grid**, behind an app-owned seam. | Service Bus first; no Azure |
+| C4 | **CloudEvents on both brokers.** Service Bus and its Function carry CloudEvents (AMQP binding, structured mode), and `Events:Transport=eventgrid` is added. One `asyncapi.yaml` covers both. | Replacing Service Bus; Service Bus only |
+| C5 | **The spec comes first, and the code is generated from it.** The contracts are generated from `asyncapi.yaml` at build time and never edited by hand. | Hand-written, then checked |
+| C6 | **The factory's own part:** (a) the grill asks which events a feature publishes or consumes, and writes an `- Events:` line; (b) a gate line, `factory check events`; (c) the SRE agent checks the CloudEvent on the preview trace. | Fewer of these |
+| C7 | **Spec 29, after 28.** The template spec goes first. | Before 28 |
+
+## Scope
+
+Contract first (`docs/FACTORY-CONTRACT.md`): "Gate", "`factory` commands", the spec format in "Ideas", "Agents" and
+"The SRE stage".
+
+### 1. The `- Events:` line (C6a)
+
+- On a scaffold that has `events/asyncapi.yaml`, the idea grill (the dashboard idea session and `/factory:idea`) asks
+  for each feature spec: "Does this publish or consume integration events?" The spec gets one of two lines:
+  - `- Events: publishes <type>[, <type>]; consumes <type>[, <type>]`, where types are CloudEvents `type`s such as
+    `widget.completed.v1`;
+  - `- Events: none`.
+- `submit_specs` refuses a feature spec with no `- Events:` line on such a scaffold. This is the `- Home:` pattern
+  of spec 23 and the `- Flag:` pattern of spec 28. A scaffold with no events add-on gets no question and no refusal.
+- The builder's instructions: change `events/asyncapi.yaml` and its schemas first. A new event, or a breaking change to
+  an existing one, is a new `.vN` message, never an edit. Then build (which regenerates the contracts), then write the
+  handler or publisher against the generated types. The approver checks that the spec's `- Events:` line matches the
+  diff to `asyncapi.yaml`.
+
+### 2. `factory check events` (C6b)
+
+- A gate check with no shell, like `factory check file` and spec 28's `factory check flags`. It reads
+  `events/asyncapi.yaml` in the job's clone and fails when any of these is true:
+  - the document is not valid AsyncAPI 3, or a payload is not valid JSON Schema;
+  - a declared message has no CloudEvents `type`, or its `dataschema` file is missing;
+  - a declared `type` does not end in `.v<n>`, or is declared twice;
+  - **a breaking schema change** against the base branch: a removed or retyped field, or a new required field, on an
+    existing `.vN`. Compatible additions pass;
+  - a CloudEvents `type` string literal appears in hand-written code. Code must use the generated `CloudEventTypes`
+    constants. The pattern list lives in the contract;
+  - the generated contracts are stale. The check runs the template's generator, or reads its stamp file (the template
+    spike decides which), and compares;
+  - the spec has an `- Events:` line whose types are not all declared;
+  - a declared type is neither published nor consumed anywhere in code (an orphan). This is a warning in v1, not a failure.
+- A repo with no `events/asyncapi.yaml` passes with a note.
+- The template's gate gets the line once the template spec has merged, so every events scaffold inherits it.
+
+### 3. CloudEvents in telemetry (C6c)
+
+- `factory check telemetry` does not require events, since a read may publish none. The SRE agent's instructions
+  (spec 27) add: for a job whose spec publishes a type, the feature's write on the preview produces a producer span
+  and a consumer span in **one trace**, both carrying `cloudevents.event_type` = that type and the same
+  `cloudevents.event_id`. The agent reads this through `factory query telemetry`, read-only as before. A missing consumer
+  span is a finding, not a pass.
+
+### 4. Deploy
+
+- Nothing changes in v1. Previews run the transport the scaffold's IaC sets.
+- If the template's spike finds that Event Grid previews need factory changes, they are done here, and the build session
+  stops and asks before choosing between:
+  - a topic per `j<NNN>`, which `factory destroy` tears down with the preview;
+  - a shared topic on the preview platform, with a subscription per job.
+
+### Out
+
+- Kafka, RabbitMQ and other bindings, a schema registry, an AsyncAPI docs page on the dashboard, domain events as
+  CloudEvents, the cloud board (one release at the end), and Phase 6.
+
+## Tests
+
+- Contract-first unit tests, each seen red, then green:
+  - `factory check events`: each failure case and a pass, the breaking-change diff (removed field, retyped field, new
+    required field fail; new optional field passes), the no-spec note and the orphan warning;
+  - the `- Events:` parser;
+  - `submit_specs`' refusal.
+- Integration: a fixture repo with `events/asyncapi.yaml` through the gate, one green and one per failure family.
+- Playwright: the idea session shows the events question on an events scaffold (`@smoke` if it is cheap).
+
+## Done when
+
+- `factory check events` is a gate line in the contract and in the template, and green on an events scaffold.
+- **A factory job adds an integration event spec-first** on the local board:
+  - its spec has `- Events: publishes <type>.v1`, and its diff changes `asyncapi.yaml` before the code;
+  - it passes the gate;
+  - the SRE agent sees one trace with the producer and consumer spans for that type on its preview.
+- A second job that makes a breaking change to the event without a `.v2` is refused by the gate, and the factory then
+  produces a `.v2` within its rounds.
+- Suites green locally (Windows; Linux in WSL), with counts in the PR.
+
+## Follow-ups
+
+- More bindings (Kafka through the CloudEvents Kafka binding, RabbitMQ), one transport class each.
+- An "Events" tab on the dashboard that renders a target's `asyncapi.yaml`.
+- Consumer-driven contract checks across two factory targets (one publishes, the other consumes the same `type`).
