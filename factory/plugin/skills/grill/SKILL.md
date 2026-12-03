@@ -57,6 +57,11 @@ These open the first round or two. Later rounds are whatever their answers open 
    goes in the brief's `## Home`, never under *Not sure*. Two apps shipped the template's starter Home
    because nobody asked what the app opens on at `/`.
 
+8. **Repo with a `flags.json` at its root only: "Ship this behind a flag?"** Behind a flag, the feature merges dark:
+   off in dev and prod until the human turns it on, on in previews. Offer: yes, with a key you propose (lower-case
+   letters, digits and `-`, named for the feature: `tags-page`), or no (a bug fix, a doc change, an internal
+   refactor). The answer goes in the brief's `## Flag`: the key, or `none` and why.
+
 Each answer opens its own branch: name a screen and the frontier gains what is on it, who reaches
 it, and what happens when its data is missing.
 

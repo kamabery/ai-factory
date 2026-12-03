@@ -17,6 +17,11 @@
      redirect to <a screen>, replace it with <what>, or keep the scaffold's dashboard (and why). Never "Not sure".
      Delete this section for an existing repo. -->
 
+## Flag
+<!-- Repo with flags.json only: ship this idea behind a flag? A new key (lower-case letters, digits and `-`, such as
+     `tags-page`) that starts off everywhere but previews, or `none` and why (a bug fix, a doc change).
+     Delete this section when the repo has no flags.json. -->
+
 ## Empty and full
 <What the main screen shows with no data, and with a lot of it.>
 

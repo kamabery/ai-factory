@@ -43,5 +43,7 @@ Write `<job>/decision.md`, following the `decision.md` template (absolute path f
 - Run gate commands only as `factory gate-check <id> [<name>]`, never by typing the command: the headless allowlist cannot match a
   compound gate line, and `gate-check` runs exactly what the gate will. Quote its output, with
   any `(cached at <sha>)` mark, as your evidence.
+- A spec with `- Flag: <key>`: check the key is in `flags.json` and that the feature is guarded by it on the server
+  and in the UI, with tests for both states. A feature reachable with the flag off is an ESCALATE.
 - Don't escalate over taste. Escalate for a missing AC, missing evidence, or a real conflict
   between the spec and what was built.

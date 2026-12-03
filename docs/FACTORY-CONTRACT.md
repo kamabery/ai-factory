@@ -409,6 +409,25 @@ scaffolded its target (`idea.scaffold` is set; in a dashboard session, `session.
   none of the three words counts as no decision. In the CLI fallback the rule is the spec-writer's
   instructions alone; nothing refuses there.
 
+**A feature on a flagged repo decides its flag (spec 28).** A repo whose root has a `flags.json` (a template-projects
+scaffold since its feature-flags spec) ships features dark: merged behind a flag, then turned on per environment by a
+human. So, when the session's clone (`session.json.checkout`) has a `flags.json` at its root:
+- The grill asks, for the idea, "Ship this behind a flag?", and the brief records the answer under `## Flag`: a new
+  key (lower-case letters, digits and `-`) or `none` and why.
+- The spec-writer gives **every** spec a `## Flag` section with one line, `- Flag: <key>` or `- Flag: none`. With a
+  key, the spec's `## Gate` has ``- flags: `factory check flags --flag <key>` `` (see [factory check flags](#factory-commands)),
+  its Scope covers `flags.json`, and its acceptance criteria cover the feature both off and on. A repo with no
+  `flags.json` has no `## Flag`.
+- `submit_specs` and `revise_spec` answer a tool error, so the model rewrites the spec: `spec <k> has no flag decision:
+  this repo has flags.json, so add '## Flag' with '- Flag: <key>' or '- Flag: none'`, or, for a key with no gate
+  line, `spec <k> ships behind '<key>', so its ## Gate needs a 'factory check flags --flag <key>' line`. A `- Flag:`
+  line outside `## Flag`, or whose value is neither `none` nor a key, counts as no decision. In the CLI fallback the
+  rule is the idea skill's check and the spec-writer's instructions; nothing refuses there.
+- The builder, given `- Flag: <key>`, adds the key to `flags.json` (`"default": false`), reads it through the
+  template's flag client on the server and in the UI, and tests the feature off and on. The approver checks the
+  line was honoured: `ESCALATE` when the feature is reachable with the flag off. Factory jobs never write a flag's
+  value in any environment (roadmap 28, F16).
+
 **A New repo idea (spec 22).** Scaffolding a repo and building a feature are two ideas. A **New repo** idea
 (`kind: "repo"`) is grilled about the repo name, its scaffold options, the app's purpose and users, its Home and
 the features to build, and ends in a confirmed **product document**, not a brief, following

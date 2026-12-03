@@ -78,6 +78,10 @@ Without that section the factory refuses to move the job to review.
   `<path>: job-specific, <why>` when the fix is about this app only. J-022 fixed the auth add-on's
   `identifier_uris` and `auth.ts` by hand and reported no gaps, so the next app got the same bugs.
 - Follow the rules in the target's `CLAUDE.md` (for example generated contracts, design system).
+- A spec with `- Flag: <key>` ships its feature dark. Add the key to `flags.json` (`"default": false`, with the
+  template's other fields), read it through the template's flag client on the server and in the UI, so nothing of the
+  feature is reachable with the flag off, and test both states. Never write a flag's value anywhere but a test's own
+  fake: flags are turned on by a human. `factory check flags` in the gate checks the manifest against the code.
 - Stay inside the spec's Scope. Never edit `<job>/spec.md`, the factory (`factory/`, `.claude/`,
   `docs/FACTORY-CONTRACT.md`), or an existing test's assertions to make it pass.
 - Never push, switch branches, or touch `main`, and never merge anything but `factory/base`.

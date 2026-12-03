@@ -235,6 +235,7 @@ public sealed partial class IdeaTools(IdeaFiles files, string session)
             RequireClearScope(Text(sp?["markdown"])!);
         }
         RequireHome(s, specs.Select(sp => Text(sp?["markdown"])!));
+        foreach (var sp in specs) RequireFlag(s, Text(sp?["k"]), Text(sp?["markdown"])!);
         var list = new JsonArray();
         foreach (var sp in specs)
         {
@@ -257,6 +258,7 @@ public sealed partial class IdeaTools(IdeaFiles files, string session)
         var md = Text(input["markdown"]);
         if (Title(md) is not { } title) throw new FactoryException("the new markdown has no '# Spec: <title>' line");
         RequireClearScope(md!);
+        RequireFlag(s, Text(input["k"]), md!);
         var idea = Path.Combine(Home, "ideas", Text(s["idea"]) ?? "");
         RequireHome(s, (s["specs"] as JsonArray ?? []).OfType<JsonObject>()
             .Select(e => Number(e["k"]) == k ? md! : files.Text(Path.Combine(idea, $"spec-{(int)Number(e["k"])}.md")) ?? ""));
@@ -276,6 +278,23 @@ public sealed partial class IdeaTools(IdeaFiles files, string session)
         throw new FactoryException(string.IsNullOrEmpty(home)
             ? "this idea scaffolded a new app, so one spec must decide Home: add '## Home' with '- Home: replace|redirect|keep: <detail>', from the brief's Home"
             : $"this is the app's first feature, so one spec must decide Home: add '## Home' with '{home}', as docs/PRODUCT.md says");
+    }
+
+    /// <summary>
+    /// On a repo with <c>flags.json</c> (the session's clone has one), every spec decides its flag, and a key has its
+    /// <c>factory check flags --flag &lt;key&gt;</c> gate line (contract, "Ideas", spec 28).
+    /// </summary>
+    private static void RequireFlag(JsonObject s, string? k, string md)
+    {
+        if (Text(s["checkout"]) is not { Length: > 0 } c || !File.Exists(Path.Combine(c, FlagCheck.Manifest))) return;
+        var lines = PsText.Lines(md);
+        var flag = SpecText.FlagDecision(lines)
+            ?? throw new FactoryException($"spec {k} has no flag decision: this repo has flags.json, so add '## Flag' with '- Flag: <key>' or '- Flag: none'");
+        if (flag == "none") return;
+        var gated = SpecText.Meta(lines).Gate.Select(g => GateLine.Split(g.Cmd)).Any(a =>
+            a.Count >= 3 && a[0] == "factory" && a[1] == "check" && a[2] == "flags"
+            && Enumerable.Range(3, a.Count - 3).Any(i => a[i] == "--flag" && i + 1 < a.Count && a[i + 1] == flag));
+        if (!gated) throw new FactoryException($"spec {k} ships behind '{flag}', so its ## Gate needs a 'factory check flags --flag {flag}' line");
     }
 
     /// <summary>A path written after other words on a Scope line is refused, so the model rewrites it (contract, "Targets").</summary>

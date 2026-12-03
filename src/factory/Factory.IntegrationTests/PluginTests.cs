@@ -92,4 +92,21 @@ public sealed class PluginTests
         foreach (var prompt in new[] { Plugin("agents", "spec-writer.md"), Plugin("prompts", "idea-api.md") })
             Assert.Contains("## Home", File.ReadAllText(prompt));
     }
+
+    // Spec 28: a feature on a repo with flags.json ships behind a flag. The grill asks, the brief and the spec template
+    // carry the decision, the spec-writer adds the gate line, the idea skill checks it, the builder guards and tests
+    // both states, and the approver checks it was honoured.
+    [Fact]
+    public void The_grill_templates_and_agents_carry_the_flag_decision()
+    {
+        string Template(string name) => File.ReadAllText(GitHubStub.RepoFile("factory", "templates", name));
+
+        Assert.Contains("## Flag", Template("brief.md"));
+        Assert.Contains("- Flag: <key | none>", Template("spec.md"));
+        Assert.Contains("Ship this behind a flag?", File.ReadAllText(Plugin("skills", "grill", "SKILL.md")));
+        foreach (var prompt in new[] { Plugin("agents", "spec-writer.md"), Plugin("prompts", "idea-api.md"), Plugin("skills", "idea", "SKILL.md") })
+            Assert.Contains("factory check flags --flag <key>", File.ReadAllText(prompt));
+        Assert.Contains("- Flag: <key>", File.ReadAllText(Plugin("agents", "builder.md")));
+        Assert.Contains("- Flag: <key>", File.ReadAllText(Plugin("agents", "approver.md")));
+    }
 }

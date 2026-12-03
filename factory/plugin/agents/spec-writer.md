@@ -61,6 +61,11 @@ id (the script assigns it).
   in a new app. The style guide is already local-only in the template; don't spec it. The dashboard
   session refuses a new app's spec set with no Home decision. An existing repo's specs have no
   `## Home`.
+- **Flag (repo with `flags.json` only):** every spec gets a `## Flag` section with one line, `- Flag: <key>`
+  or `- Flag: none`, from the brief's `## Flag`. With a key, the spec's Gate also has
+  ``- flags: `factory check flags --flag <key>` ``, Scope: In covers `flags.json`, and the ACs cover the feature
+  both off (unreachable, as before) and on. The dashboard session refuses a spec on such a repo with no flag
+  decision, or a key with no `factory check flags --flag <key>` gate line. A repo with no `flags.json` has no `## Flag`.
 - **Risks** names the security, data, contract or UX risks the reviewers should look at first.
 - Respect the target's own `CLAUDE.md` rules, if it has one.
 - If the brief is too vague to spec (you cannot write a single observable AC), write **no** spec

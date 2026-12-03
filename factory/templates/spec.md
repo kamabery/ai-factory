@@ -28,6 +28,12 @@
      existing repo's spec and in a new app's other specs. -->
 - Home: <replace | redirect | keep>: <detail>
 
+## Flag
+<!-- Repo with flags.json only, in every spec: the brief's Flag, as one line. With a key, the Gate also has
+     - flags: `factory check flags --flag <key>`, Scope covers `flags.json`, and the ACs cover the feature off
+     and on. Delete this section when the repo has no flags.json. -->
+- Flag: <key | none>
+
 ## Scope
 <!-- One sub-bullet per path the builder may touch: a backticked repo-relative glob first, prose after.
      `*` stays within one folder, `**` crosses folders. The factory compares the build's diff with these
