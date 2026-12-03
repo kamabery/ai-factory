@@ -16,7 +16,7 @@ public sealed partial class SetStageCommand(
     IFactoryPaths paths, IFileStore files, IGitClient git, IDotEnv dotEnv, ICanary canary, ITemplateProvenance provenance,
     TimeProvider clock) : ICommand
 {
-    private static readonly string[] Resumable = [Stages.Build, Stages.Review, Stages.Deploy, Stages.Approve];
+    private static readonly string[] Resumable = [Stages.Build, Stages.Review, Stages.Deploy, Stages.Sre, Stages.Approve];
 
     public string Name => "set-stage";
 

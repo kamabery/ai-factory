@@ -35,6 +35,19 @@ describe('the board', () => {
     expect($('[data-node="devops"]')).not.toHaveClass('active')
   })
 
+  // Spec 27: the SRE stage is in Building, and its verdict is a chip beside the reviewers'.
+  it('shows a job in sre in Building and the SRE verdict as a chip', async () => {
+    fakeServer({}, {
+      jobs: [job('J-1', 'sre', { reviews: { security: 'PASS', code: 'PASS', ux: 'PASS', ui: 'PASS' } }), job('J-2', 'ready', { sre: 'PASS' })],
+      ideas: [],
+    })
+    const { $ } = renderApp()
+    await find('[data-column="building"] [data-card="J-1"]')
+    expect($('[data-card="J-1"] .sub')).toHaveTextContent('sre r1')
+    expect($('[data-card="J-1"] [data-sre]')).toBeNull()
+    expect($('[data-card="J-2"] [data-sre]')).toHaveTextContent('sre:PASS')
+  })
+
   it('lights a pipeline node with the job its agent runs for', async () => {
     fakeServer({ 'GET /state/events.jsonl': '{"kind":"agent-start","job":"J-1","agent":"builder"}\n' }, { jobs: [job('J-1', 'build')], ideas: [] })
     const { $ } = renderApp()

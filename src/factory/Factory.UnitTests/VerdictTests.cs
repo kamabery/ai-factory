@@ -191,4 +191,73 @@ public class VerdictTests
 
         Assert.Equal("read-decision refused: J-001 is in 'gate', needs approve", x.Message);
     }
+    // --- read-sre (spec 27) ---------------------------------------------------------------------------------------
+
+    static Job InSre(int round = 1)
+    {
+        var j = TransitionTests.NewJob("sre");
+        j.Node["round"] = round;
+        j.Node["reviews"] = new JsonObject { ["security"] = "PASS", ["code"] = "PASS", ["ux"] = "PASS", ["ui"] = "PASS" };
+        return j;
+    }
+
+    [Fact]
+    public void Read_sre_PASS_moves_the_job_to_approve_and_records_the_verdict()
+    {
+        var j = InSre();
+
+        var e = Verdicts.ReadSre(j, "Verdict: PASS\n## Telemetry\nok", Now);
+
+        Assert.Equal(("approve", "PASS"), (j.Stage, (string?)j.Node["sre"]));
+        Assert.Equal("sre", (string?)e.Single()["from"]);
+    }
+
+    [Fact]
+    public void Read_sre_CHANGES_at_round_1_starts_a_new_build_round_with_the_reviews_reset()
+    {
+        var j = InSre();
+
+        Verdicts.ReadSre(j, "Verdict: CHANGES\n## Telemetry\nGET /notes left no log", Now);
+
+        Assert.Equal(("build", 2), (j.Stage, j.Round));
+        Assert.Equal("pending", (string?)j.Node["reviews"]!["code"]);
+        Assert.Null(j.Node["sre"]);
+    }
+
+    [Fact]
+    public void Read_sre_CHANGES_at_round_2_blocks_the_job_max_rounds()
+    {
+        var j = InSre(round: 2);
+
+        Verdicts.ReadSre(j, "Verdict: CHANGES", Now);
+
+        Assert.Equal(("blocked", "max-rounds", "CHANGES from sre at round 2"), (j.Stage, j.Flag?.Reason, j.Flag?.Detail));
+        Assert.Equal("CHANGES", (string?)j.Node["sre"]);
+    }
+
+    [Theory]
+    [InlineData(null)]
+    [InlineData("")]
+    [InlineData("Verdict: pass")]
+    public void Read_sre_with_no_verdict_line_exits_2_and_moves_nothing(string? text)
+    {
+        var j = InSre();
+
+        var x = Assert.Throws<FactoryException>(() => Verdicts.ReadSre(j, text, Now));
+
+        Assert.Equal(("no verdict line in sre.md", 2, "sre"), (x.Message, x.ExitCode, j.Stage));
+    }
+
+    [Fact]
+    public void Read_sre_needs_the_job_in_sre()
+    {
+        Assert.Equal("read-sre refused: J-001 is in 'review', needs sre",
+            Assert.Throws<FactoryException>(() => Verdicts.ReadSre(InReview(), "Verdict: PASS", Now)).Message);
+    }
+
+    [Fact]
+    public void A_deployable_job_given_up_on_in_sre_is_blocked()
+    {
+        Assert.Equal("blocked", Transitions.EscalationStage(InSre(), deploysOn: true));
+    }
 }

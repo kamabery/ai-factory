@@ -19,6 +19,32 @@ public sealed class PluginTests
             Assert.Equal(["factory event"], hooks[name]!.AsArray().SelectMany(m => m!["hooks"]!.AsArray()).Select(h => (string?)h!["command"]));
     }
 
+    // Spec 27: the SRE stage's agent, as the contract's "Agents" and "The SRE stage" give it.
+    [Fact]
+    public void The_sre_agent_runs_on_sonnet_reads_through_the_factory_CLI_and_names_only_read_only_az()
+    {
+        var agent = File.ReadAllText(Plugin("agents", "sre.md"));
+
+        Assert.Contains("name: sre", agent);
+        Assert.Contains("model: sonnet", agent);
+        foreach (var command in new[] { "factory check telemetry <id> -Read <path>", "factory query telemetry <id> -File <kql>", "factory probe dependency <id>" })
+            Assert.Contains(command, agent);
+        Assert.All(System.Text.RegularExpressions.Regex.Matches(agent, @"`az [^`]*`").Select(m => m.Value),
+            az => Assert.Contains(az, new[] { "`az containerapp show`", "`az containerapp logs show`" }));
+        Assert.StartsWith("Verdict: PASS", File.ReadAllText(GitHubStub.RepoFile("factory", "templates", "sre.md")));
+    }
+
+    [Fact]
+    public void The_orchestrator_runs_the_sre_agent_after_the_deploy_and_reads_its_verdict()
+    {
+        var skill = File.ReadAllText(Plugin("skills", "factory", "SKILL.md"));
+
+        Assert.Contains("`factory:sre`", skill);
+        Assert.Contains("F read-sre <id>", skill);
+        Assert.True(skill.IndexOf("5b. **SRE**", StringComparison.Ordinal) < skill.IndexOf("6. **Approve.**", StringComparison.Ordinal));
+        Assert.Contains("round-*/sre.md", File.ReadAllText(Plugin("agents", "approver.md")));
+    }
+
     [Fact]
     public void No_agent_skill_hook_or_prompt_calls_PowerShell_scripts()
     {

@@ -1,6 +1,6 @@
 # 25: Self-host the local factory: a Windows service, an installable app, and a republish skill
 
-**Status:** live-proven (2026-11-30) on `feature/25-self-host`; see [Live proof](#live-proof). **Branch:** `feature/25-self-host`. **Depends on:** 17, 24.
+**Status:** done. Merged in PR #39 (2026-11-30), live-proven 2026-11-30; see [Live proof](#live-proof). Released to the cloud board in ai-factory 0.4.5 (PR #43). **Branch:** `feature/25-self-host`. **Depends on:** 17, 24.
 
 ## Why
 

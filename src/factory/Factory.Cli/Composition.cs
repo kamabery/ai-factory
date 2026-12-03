@@ -161,6 +161,9 @@ public static class Composition
         services.AddSingleton<ICommand, DeployCommand>();
         services.AddSingleton<ICommand, DeployLogCommand>();
         services.AddSingleton<ICommand, CheckTelemetryCommand>();
+        services.AddSingleton<ICommand, QueryTelemetryCommand>();
+        services.AddSingleton<ICommand, ProbeDependencyCommand>();
+        services.AddSingleton<ICommand, ReadSreCommand>();
         services.AddSingleton<ICommand, DeployFixCommand>();
         services.AddSingleton<ICommand, BlockCommand>();
         services.AddSingleton<ICommand, RedeployCommand>();

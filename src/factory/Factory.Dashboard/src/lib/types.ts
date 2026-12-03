@@ -32,6 +32,8 @@ export type Job = {
   history?: HistoryEntry[]
   flag?: Flag | null
   reviews?: Record<string, string>
+  /** The SRE stage's verdict (spec 27): PASS or CHANGES. */
+  sre?: string
   costUsd?: number | null
   durationMs?: number
   pr?: { number: number; url: string } | null

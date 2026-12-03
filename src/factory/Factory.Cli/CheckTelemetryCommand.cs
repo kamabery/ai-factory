@@ -17,7 +17,7 @@ public sealed class CheckTelemetryCommand(IHcpClient hcp, ITelemetryProof teleme
     public CommandResult Run(CommandArgs args, IBoardSession session)
     {
         if (!string.Equals(args.Arg(1), "telemetry", StringComparison.OrdinalIgnoreCase) || string.IsNullOrEmpty(args.Arg(2)))
-            throw new FactoryException("check refused: usage: factory check telemetry <J-NNN>");
+            throw new FactoryException("check refused: usage: factory check telemetry <J-NNN> [-Read <path>]");
         var j = session.Board.Job(args.Arg(2));
         var d = j.Node["deploy"] as JsonObject;
         var wsId = PsJsonReader.Str(d?["workspaceId"]);
@@ -31,6 +31,8 @@ public sealed class CheckTelemetryCommand(IHcpClient hcp, ITelemetryProof teleme
         session.Unlocked(() =>
         {
             var outs = hcp.Outputs(wsId, ["qa_password"]);
+            // -Read (spec 27): the SRE agent proves the job's own page in place of the template's.
+            if (args.Get("Read") is { Length: > 0 } read) outs = new Dictionary<string, string?>(outs) { ["trace_page_path"] = read };
             outcome = telemetry.Prove(outs, Preview.Urls(outs), shots, lines);
         });
         lines.Add(outcome.ToString());

@@ -56,6 +56,19 @@ public class CheckTelemetryCommandTests : CommandTestBase
         Assert.Empty(s.Events);
     }
 
+    // Spec 27: the SRE agent proves the job's own pages.
+    [Fact]
+    public void Read_proves_the_named_page_instead_of_the_trace_page()
+    {
+        _outs["trace_page_path"] = "/items";
+
+        Assert.Equal(0, Sut.Run(Args("check", "telemetry", "J-001", "-Read", "/notes"), Up()).ExitCode);
+
+        _telemetry.Received(1).Prove(Arg.Is<IReadOnlyDictionary<string, string?>>(o => o["trace_page_path"] == "/notes" && o["application_insights_app_id"] == "app-1"),
+            Arg.Any<JsonObject?>(), Arg.Any<string>(), Arg.Any<List<string>>());
+        Assert.Equal("/items", _outs["trace_page_path"]);
+    }
+
     [Fact]
     public void A_skip_exits_0_and_a_miss_exits_1()
     {
@@ -91,9 +104,9 @@ public class CheckTelemetryCommandTests : CommandTestBase
     [Fact]
     public void Anything_but_telemetry_and_an_id_is_a_usage_refusal()
     {
-        Assert.Equal("check refused: usage: factory check telemetry <J-NNN>",
+        Assert.Equal("check refused: usage: factory check telemetry <J-NNN> [-Read <path>]",
             Assert.Throws<FactoryException>(() => Sut.Run(Args("check", "telemetry"), Up())).Message);
-        Assert.Equal("check refused: usage: factory check telemetry <J-NNN>",
+        Assert.Equal("check refused: usage: factory check telemetry <J-NNN> [-Read <path>]",
             Assert.Throws<FactoryException>(() => Sut.Run(Args("check", "other", "J-001"), Up())).Message);
     }
 }

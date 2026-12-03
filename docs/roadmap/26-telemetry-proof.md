@@ -1,6 +1,6 @@
 # 26: Telemetry proof: `factory check telemetry` on a preview, and the canary runs it
 
-**Status:** live-proven 2026-12-01 on the local board: J-046's deploy (`check telemetry J-046`: `GET Notes 200`) and canary 48 (`GET Items 200`, pass in 3 s). The cloud release and `@cloud` wait on Kurt's yes. **Branch:** `feature/26-telemetry-proof`. **Depends on:** 25,
+**Status:** done. Merged in PR #42 (2026-12-01). Live-proven 2026-12-01 on the local board: J-046's deploy (`check telemetry J-046`: `GET Notes 200`) and canary 48 (`GET Items 200`, pass in 3 s). Cloud board: ai-factory 0.4.5 (PR #43) applied, `@cloud` 4/4 (2026-12-02). **Branch:** `feature/26-telemetry-proof`. **Depends on:** 25,
 and template-projects #13 (Workbook and proof outputs), #15 (`/alive` probes, AppHost telemetry test) and #16 (events
 host telemetry), all merged. Observability spec 2 of 3; 27 (the SRE agent) reads what this writes.
 

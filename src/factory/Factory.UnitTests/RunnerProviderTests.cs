@@ -129,6 +129,19 @@ public class RunnerProviderTests
         Assert.Equal(2, s["permissions"]!["additionalDirectories"]!.AsArray().Count);
     }
 
+    // Spec 27: the SRE agent reads the live preview's container apps, and nothing else of az; Azure writes go through the
+    // factory CLI (probe dependency), which restores what it changes.
+    [Fact]
+    public void Headless_settings_allow_only_read_only_container_app_commands_of_az()
+    {
+        var s = HeadlessSettings.Build(Path.Combine(Path.GetTempPath(), "fac"), "tp", "home");
+        var allow = s["permissions"]!["allow"]!.AsArray().Select(r => (string)r!).ToList();
+
+        Assert.Equal(
+            ["Bash(az containerapp logs show *)", "Bash(az containerapp show *)", "PowerShell(az containerapp logs show *)", "PowerShell(az containerapp show *)"],
+            allow.Where(r => r.Contains("(az ", StringComparison.Ordinal)).Order(StringComparer.Ordinal));
+    }
+
     [Theory]
     [InlineData(@"D:\code\ai-factory\.env", "//d/code/ai-factory/.env")]
     [InlineData(@"C:\x", "//c/x")]

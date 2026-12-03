@@ -289,6 +289,12 @@ is one), then polls the preview's Application Insights every 30 seconds, through
 page's resource (`url has "items"` for `/items`) since that load. Only the read asks for it: a probe, even one on a
 traced path in an older scaffold, never passes the proof.
 
+It also proves **logs** (spec 27). The list logs at Debug, which a preview does not keep, so the browser replays the
+resource call with `/0` (`GET /api/items/0`, with the same bearer token) and expects the 404. The template logs that
+not-found at Information under its entity scope. After the request arrives, the factory polls `traces` under that
+404's `operation_Id` for a log with `entity.type` and `entity.id` `0`, and `enduser.id` when it signed in. A front end
+whose browser makes no `/api/` call (server-rendered) skips the logs proof, noted.
+
 | | |
 | --- | --- |
 | What it proves | the Azure wiring: the connection string, the exporter, ingestion. Not the spans: the template's AppHost test (`tests/template.apphost.tests`) proves a server span, a DB span and an entity log at build time, and the Workbook shows the full browser → API → DB transaction |
@@ -300,6 +306,31 @@ traced path in an older scaffold, never passes the proof.
 
 Re-run it against a live preview with `factory check telemetry <J-NNN>`: it prints the same lines, then
 `telemetry: pass`, `telemetry: miss: <why>` or `telemetry: skipped: <reason>`, and exits 1 only on a miss.
+`-Read <path>` reads another page of the preview in place of `trace_page_path`.
+
+## The SRE stage
+
+A deploy that passed with its telemetry proven moves the job to `sre` (spec 27), unless the job's diff is docs only;
+otherwise it goes straight to `approve` with a `sre skipped: <why>` note. There the **sre** agent judges whether the
+job's own feature is observable, using three CLI commands and two read-only `az` commands (the only `az` the headless
+allowlist has):
+
+| | |
+| --- | --- |
+| `factory check telemetry <id> -Read <path>` | the telemetry proof on the job's own page: its request and its not-found log |
+| `factory query telemetry <id> -File <kql>` | any KQL against the preview's Application Insights, rows printed as JSON |
+| `factory probe dependency <id>` | the advisory resiliency probe: the API's `appdb-connection` points at a dead host (`192.0.2.1`), the revision restarts, the page is read for 60 s, then the Key Vault reference is put back and read again. Its log is `resilience-<n>.log` |
+| `az containerapp show` / `logs show` | the API's configuration and console logs |
+
+The agent writes `round-<n>/sre.md`; `factory read-sre` reads its verdict. CHANGES (a telemetry gap in the job's code)
+sends the job to the next round, under the reviewers' round limit; PASS goes to `approve`, and the approver reads the
+file. Resiliency findings are notes only.
+
+The probe changes Azure, so it saves what it replaces in `jobs/<id>/probe-secret.json` first and always restores in a
+`finally`. If the restore fails, the job is blocked (`environment`) with the command to retry it,
+`factory probe dependency <id> -Restore`. The probe writes a container app secret: locally that is your `az` user; the
+cloud board's identity needs a write role on the previews' resource groups before it can run it (the cloud release
+at the end of the roadmap).
 
 ## Check it
 

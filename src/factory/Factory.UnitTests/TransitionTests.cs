@@ -45,13 +45,22 @@ public class TransitionTests
             { "ready", "ready", "merge-blocked" },
             { "ready", "ready", "gate-failed" },
             { "ready", "discarded", null },
+            // Spec 27: the SRE stage.
+            { "deploy", "sre", null },
+            { "sre", "approve", null },
+            { "sre", "build", null },
+            { "sre", "blocked", "max-rounds" },
+            { "sre", "blocked", "environment" },
+            { "sre", "blocked", "escalated" },
+            { "approved", "sre", null },
+            { "canary", "sre", null },
         };
         foreach (var to in new[] { "ready", "blocked" })
         {
             foreach (var r in new[] { "out-of-scope", "spec-stale" }) d.Add("build", to, r);
             d.Add("review", to, "max-rounds");
             foreach (var r in new[] { "deploy-fix-rounds", "deploy-failed", "environment", "github-permission" }) d.Add("deploy", to, r);
-            foreach (var from in new[] { "build", "review", "deploy", "approve" }) d.Add(from, to, "usage-limit");
+            foreach (var from in new[] { "build", "review", "deploy", "sre", "approve" }) d.Add(from, to, "usage-limit");
         }
         foreach (var from in new[] { "build", "review", "deploy" }) { d.Add(from, "blocked", "escalated"); d.Add(from, "ready", "escalated"); }
         return d;

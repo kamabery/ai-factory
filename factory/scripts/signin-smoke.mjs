@@ -9,7 +9,8 @@
 // containing the last segment of <path>, without case) answered 200; other calls, /api/auth/config say, do not count
 // (canary 42). A server-rendered front end, whose browser asked for no /api/ call in 15 s, passes on the page's 200. A
 // call asked for but not yet answered is waited for until --seconds, not taken for none: an API scaling from zero can
-// take longer than 15 s (J-046). It prints `step: read <path> <status>`. A 500 from a preview still scaling from zero
+// take longer than 15 s (J-046). It prints `step: read <path> <status>`, then makes the miss read (spec 27): the
+// resource call again with /0 and its authorization header, which must answer 404 (`step: miss <path>/0 404`). A 500 from a preview still scaling from zero
 // is reloaded every 15 s until --seconds.
 //
 // Opens the front end headless, clicks Sign in, completes the identity provider's form as the QA
@@ -93,7 +94,14 @@ async function readPage() {
   let asked = 0
   const api = (u) => { const x = new URL(u); const p = x.pathname.replace(/\/$/, ''); return x.origin === origin && p.startsWith('/api/') && p !== '/api/me' ? p : null }
   page.on('request', (q) => { if (api(q.url())) asked++ })
-  page.on('response', (r) => { const p = api(r.url()); if (p) calls.push(`${r.request().method()} ${p} ${r.status()}`) })
+  let hit = null
+  page.on('response', (r) => {
+    const p = api(r.url())
+    if (!p) return
+    const c = `${r.request().method()} ${p} ${r.status()}`
+    calls.push(c)
+    if (!hit && isResource(c)) hit = r.request()
+  })
   page.on('requestfailed', (q) => { const p = api(q.url()); if (p) calls.push(`${q.method()} ${p} failed`) })
   while (true) {
     calls = []
@@ -103,11 +111,23 @@ async function readPage() {
     const until = Date.now() + Math.min(15000, left())
     while (Date.now() < deadline && !calls.some(isResource) && (Date.now() < until || calls.length < asked)) await sleep(250)
     const ok = calls.find(isResource)
-    if (status === 200 && ok) { step(`read ${read} ${status}: ${ok}`); return }
+    if (status === 200 && ok) { step(`read ${read} ${status}: ${ok}`); await missRead(hit); return }
     // A server-rendered front end calls the API from its server, so the browser asks for no /api/ call at all.
     if (status === 200 && asked === 0) { step(`read ${read} ${status}: no /api/ call from the browser`); return }
     if (Date.now() >= deadline) await fail(`read ${read} answered ${status}${calls.length ? `, then ${calls.join(', ')}` : ''}`)
   }
+}
+
+// The miss read (spec 27): the resource call again with /0, and its authorization header, expecting the 404 that the
+// template logs at Information under the entity scope. The list itself logs at Debug, which a preview does not keep.
+async function missRead(q) {
+  const path = `${new URL(q.url()).pathname.replace(/\/$/, '')}/0`
+  const auth = (await q.allHeaders()).authorization
+  const r = await page.request.get(new URL(path, origin).toString(),
+    { headers: auth ? { authorization: auth } : {}, timeout: left(), failOnStatusCode: false }).catch(() => null)
+  const status = r?.status() ?? 0
+  if (status !== 404) await fail(`miss read GET ${path} answered ${status}, not 404`)
+  step(`miss ${path} 404`)
 }
 
 if (!user) {

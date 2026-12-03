@@ -167,7 +167,10 @@ public class DeployServiceTests : CommandTestBase
             return TelemetryOutcome.Skipped("no trace_page_path");
         });
 
-        Assert.True(Sut.Attempt(s, j, false, null).Ok);
+        var r = Sut.Attempt(s, j, false, null);
+        Assert.True(r.Ok);
+        // Spec 27: the outcome goes back to deploy, which keeps a skipped job out of the SRE stage.
+        Assert.Equal(TelemetryOutcome.Skipped("no trace_page_path"), r.Telemetry);
         Assert.Equal("skipped: no trace_page_path" + Environment.NewLine, Files.Text(JobFile("J-001", "telemetry-1.log")));
     }
 

@@ -19,7 +19,7 @@ J-024  job                             one spec, one branch, one PR, one preview
   ├── factory/J-024                     its branch on the target repo
   ├── PR #n                             its pull request (GitHub's number, not the factory's)
   ├── j024                              its Azure preview environment (rg-<project>-j024)
-  ├── round-1 .. round-n                build/review/deploy passes
+  ├── round-1 .. round-n                build/review/deploy/sre passes
   ├── evals/J-024                       the evaluation once it finishes
   └── lessons/J-024                     what it taught the templates, if it went bad
 ```
@@ -40,7 +40,7 @@ flowchart TD
     G -- "Approve on its row" --> H
     H -- "runner picks it up,<br/>a canary is due" --> C2["Canary: waits for<br/>the canary to pass"]
     C2 -- "canary passes" --> I
-    H -- "runner picks it up" --> I["Building: build → review<br/>→ deploy j&lt;NNN&gt; → approve → gate"]
+    H -- "runner picks it up" --> I["Building: build → review<br/>→ deploy j&lt;NNN&gt; → sre → approve → gate"]
     I -- "rework / failed deploy:<br/>next round" --> I
     I -- "green gate" --> J["Ready for review<br/>live preview, PR open"]
     J -- "rework note" --> H
@@ -125,11 +125,11 @@ the features. A bootstrap never deploys, so it never waits for a canary.
 session's **Base** picks it; the job's `base` field holds that job's `J-` id, and it cannot merge
 before its base does.
 
-**Round** (`round-<n>`). One pass of build → review (→ deploy) for a job. A rework or a failed
-deploy starts the next round. Rounds are numbered per job, from 1.
+**Round** (`round-<n>`). One pass of build → review (→ deploy → sre) for a job. A rework, a failed
+deploy or an SRE CHANGES starts the next round. Rounds are numbered per job, from 1.
 
 **Stage.** Where a job is: `backlog` (on its idea's card in Ideas), `approved`, `canary`, `build`, `review`,
-`deploy`, `approve`, `gate`, `blocked`, `ready`, `done`, `discarded`.
+`deploy`, `sre`, `approve`, `gate`, `blocked`, `ready`, `done`, `discarded`.
 
 **Gate.** The deterministic check (build, tests, UI) `factory` runs on the job's head after the
 approver says APPROVE. A green gate moves the job to Ready for review; only a human merges.
@@ -144,7 +144,20 @@ case: J-024 deploys to `j024`, resource group `rg-<project>-j024`, HCP workspace
 
 **Telemetry proof.** Deploy step 7b (spec 26): a preview's trace page is loaded, and a request from that load must
 reach the preview's Application Insights within `FACTORY_TELEMETRY_SECONDS`. It proves the Azure wiring only; the
-template's AppHost test proves the spans. `factory check telemetry <J-NNN>` re-runs it.
+template's AppHost test proves the spans. Since spec 27 it proves logs too: the read's resource call is replayed with
+`/0`, and its not-found log (with `entity.type`, `entity.id` `0`, and `enduser.id` when signed in) must arrive under
+that 404's operation. `factory check telemetry <J-NNN>` re-runs it; `-Read <path>` reads another page.
+
+**SRE stage** (`sre`, spec 27). Between deploy and approve, for a job whose telemetry was not skipped and whose diff is
+not docs only. The SRE agent (Sonnet) reads the job's own pages on its preview with `factory check telemetry -Read`,
+digs into a miss with `factory query telemetry` and read-only `az containerapp show` / `logs show`, and writes
+`round-<n>/sre.md`. Its CHANGES (a telemetry gap in the job's code, at file:line) sends the job back to build, sharing
+the reviewers' round limit; `factory read-sre` reads the verdict.
+
+**Dependency probe.** `factory probe dependency <J-NNN>` (spec 27): points the preview API's `appdb-connection`
+secret at a dead host, restarts the revision, reads the page, then puts the Key Vault reference back
+(`resilience-<n>.log`). Advisory: it never fails a job, but a restore that fails blocks it (`environment`), and
+`-Restore` retries the restore. SQLite targets, and secrets that are not Key Vault references, are skipped untouched.
 
 **Canary** (`j000`, run `n`). The factory's check that its own deploy machinery works: it scaffolds
 `kamabery/factory-canary` from the current templates, deploys it to the reserved preview `j000` through the same path a
