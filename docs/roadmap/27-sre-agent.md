@@ -185,3 +185,8 @@ limit.
   (structured logging), so it has `trace_page_path` but its not-found logs nothing: the logs proof misses. It needs
   the structured-logging template brought in (as J-044 did on a branch) before its next job. recipebox and booklist
   (SQLite, before #13) skip telemetry, so they are unaffected and never reach `sre`.
+- **A New repo with sign-in cannot deploy until a human adds the External tenant.** J-048's first deploy blocked
+  (`environment`) at the auth add-on's precondition: the bootstrap writes no `entra_external_*` into
+  `IaC/envs/ephemeral.tfvars`, though the factory has them (`FACTORY_ENTRA_*`, as the canary uses). Fixed by hand for
+  sreproof (its PR #3, then `main` merged into the work clone and `redeploy`). The bootstrap spec (or `checkout`, as it
+  commits PRODUCT.md) should write them when `auth` is true.
