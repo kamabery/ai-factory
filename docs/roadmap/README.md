@@ -50,6 +50,7 @@ are merged.
 | 25 | [Self-host the local factory: a Windows service, an installable app, and a republish skill](25-self-host.md) | 5 | 17, 24 | 2 sessions |
 | 26 | [Telemetry proof: `factory check telemetry` on a preview, and the canary runs it](26-telemetry-proof.md) (observability spec 2; grilled 2026-11-30) | 5 | 25 (+ template-projects specs/application-insights-workbook.md, merged) | 1–2 sessions |
 | 27 | [The SRE agent: a live `sre` stage after deploy, and logs in the telemetry proof](27-sre-agent.md) (observability spec 3; grilled 2026-12-02) | 5 | 26 | 2 sessions |
+| 30 | [New UI through the factory uses the Frontend Design skill](30-frontend-design-skill.md) (drafted 2026-12-03, not grilled) | 5 | 27 | 1 session |
 
 Phase 6 (hosted) is out of scope. The `TenantId` seam (03, 13) and per-job containers (18) are
 what it needs from these specs.
