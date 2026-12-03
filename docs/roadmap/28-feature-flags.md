@@ -1,0 +1,108 @@
+# 28: Feature flags: OpenFeature in the templates, a flag gate, and flagboard built by the factory
+
+**Status:** grilled 2026-12-03, not started. **Branch:** `feature/28-feature-flags`. **Depends on:** 27, and
+template-projects specs `feature-flags-openfeature.md` (A) and `appservice-free-hosting.md` (B) merged.
+Proven on the local board only (README, "Both boards at the end").
+
+## Why
+
+A factory job merges a whole feature or nothing. Kurt wants features to ship dark: merged behind an
+[OpenFeature](https://openfeature.dev/specification/) flag, then turned on by a human per environment. The flag work
+is driven by template-projects (specs A and B), so every scaffold has it. Flags are managed from an admin app,
+**`kamabery/flagboard`**, in its own repo, separate from the templates and the factory, hosted as cheaply as Azure
+allows. The factory builds flagboard, which proves the factory on a real product that uses its own flags.
+
+## Decisions (Kurt, 2026-12-03)
+
+| # | Decision | Not chosen |
+| --- | --- | --- |
+| F1 | **The factory builds flagboard**: a New repo idea (spec 22) on the local board, then PRODUCT.md, the bootstrap and feature jobs. | A human session; human scaffold + factory features |
+| F2 | Apps read flag values **directly from Table Storage** through a custom OpenFeature provider (template A). Flagboard only writes. | OFREP served by flagboard; flagd |
+| F3 | Flagboard runs on **App Service F1 (Linux) + Table Storage**. | ACA scale-to-zero; SWA Free |
+| F4 | v1: **boolean flags per app × environment** plus a code default. | Targeting; variants and rollouts |
+| F5 | The template gains **`appservice-free` hosting** (template B), and flagboard's previews use it. | Previews on ACA, F1 home by hand |
+| F6 | Flagboard's only store is **Table Storage** (`--dbProvider none`, template B). | SQLite + Table |
+| F7 | UI flags go through **`/api/flags`**. | Server-side only |
+| F8 | Flags are **code-first**: `flags.json` in each repo, a register step, and flagboard toggles but does not create. | Created in the UI |
+| F9 | **A central storage account, one table per app**, with each app's identity a reader scoped to its own table. | One table; per-app accounts |
+| F10 | Previews read a shared **`preview` environment**, and a new flag is ON there and OFF elsewhere. | Per-`j<NNN>` environments |
+| F11 | **The factory's own part**: (a) the grill asks "behind a flag?" and writes a `- Flag:` line; (b) a gate line, `factory check flags`; (c) flag evaluations on the trace, readable by `factory check telemetry` and the SRE agent. | Nothing in v1 |
+| F12 | **Spec 28, after 27.** | Before 27; templates only |
+| F13 | **Flagboard's Terraform owns the central account.** A scaffold with no store runs manifest-only, and locally Azurite. | The previews platform; the template bootstrap |
+| F14 | Flagboard uses **the template's auth plus a `FlagAdmin` role**; Kurt is the only user. | Easy Auth |
+| F15 | The repo is **`kamabery/flagboard`, public, MIT**. | |
+| F16 | **Flagboard manages every environment, prod included, and only a human toggles.** Factory jobs never write flag values, so nothing in the factory changes prod. | Prod out of scope |
+
+## Scope
+
+Contract first (`docs/FACTORY-CONTRACT.md`: "Gate", "factory commands", the spec/idea format, "Deploy", "Agents").
+
+### 1. The `- Flag:` line (F11a)
+
+- The idea grill (the dashboard idea session and `/factory:idea`) asks, for each feature spec on a scaffold that has a
+  `flags.json`: "Ship this behind a flag?" The spec gets `- Flag: <key>` or `- Flag: none`. `submit_specs` refuses
+  a feature spec on such a scaffold that has no `- Flag:` line (the `- Home:` pattern from spec 23).
+- The builder's instructions: with `- Flag: <key>`, add the key to `flags.json`, guard the feature server-side and in
+  the UI, and test both states. The approver checks the line was honoured.
+
+### 2. `factory check flags` (F11b)
+
+- A shell-free gate check, like `factory check file`. It reads `flags.json`, scans the job's clone for flag keys used in
+  code (`GetBooleanValueAsync("…")`, `useBooleanFlagValue("…")`, `IFlagClient` calls; the pattern list lives in the
+  contract), and fails on: a key used but not in the manifest, a manifest key used nowhere (orphan), a duplicate key, or bad JSON.
+  If the spec has a `- Flag: <key>` line, that key must be present. Repos with no `flags.json` pass with a note.
+- The template's gate gets the line once template A has merged, so every scaffold inherits it.
+
+### 3. Flags in telemetry (F11c)
+
+- `factory check telemetry` does not require flags (a read may evaluate none). The SRE agent's instructions (27) add:
+  for a job with `- Flag: <key>`, the feature's read on the preview carries a `feature_flag.evaluation` event for that key,
+  with the value ON (F10). Through `factory query telemetry`, read-only as before.
+
+### 4. Deploy: register flags on previews
+
+- After the apply and before the smoke, deploy runs template A's register step against the app's table, when the
+  scaffold has `flags.json` and a flag store is configured. With no store, it skips with a note and never fails. The
+  register identity is a Table Data Contributor scoped to that table, and its credential stays with the `factory` CLI or HCP,
+  never with an agent.
+- If template B's spike found that F1 previews need factory changes (the preview URL, the telemetry check on App Service,
+  a shared F1 plan), they are done here.
+
+### 5. Flagboard, built by the factory (F1, F13-F16)
+
+- **New repo idea** on the local board: `kamabery/flagboard`, public, MIT, `--dbProvider none`, `appservice-free`. The
+  grill produces PRODUCT.md: apps (one per table), environments, and the flag list per app × environment, with a toggle,
+  who and when (an audit row in Table), and the manifest description shown. There is no create/delete in the UI (F8).
+  Flagboard's own features are behind its own flags.
+- **Its Terraform owns the central flag storage account** (F13): the account, one table per registered app, and the RBAC grants
+  (reader for each app's identity, contributor for the register identity). This is the long-lived home on F1; prod
+  is applied by hand, never by the factory.
+- Registering an app with flagboard: an app is added by a Terraform variable (app name + identity principal id), not
+  through the UI. The UI lists what Terraform created.
+
+### Out
+
+- Targeting, variants, rollouts, OFREP, flag retirement automation, the cloud board (one release at the end),
+  and Phase 6.
+
+## Tests
+
+- Contract-first unit tests (seen red, then green): `factory check flags` with each failure case and a pass, the
+  `- Flag:` parser, and `submit_specs`' refusal; the deploy's register-or-skip branch (NSubstitute over the runner).
+- Integration: a fixture repo with `flags.json` through the gate.
+- Playwright: the idea session shows the flag question (`@smoke` if it is cheap).
+- `terraform test` lives in flagboard's repo, not here.
+
+## Done when
+
+- `factory check flags` is a gate line in the contract and the template, and green on a scaffold.
+- **Flagboard is live on F1**, built by factory jobs on the local board, and toggling a flag there changes what a
+  scaffolded app's preview serves within the TTL.
+- **A factory job ships a feature behind a manifest flag**: its spec has `- Flag:`, it passes the gate, its preview shows
+  the feature ON (preview env), the SRE agent sees the evaluation, and after the merge it stays OFF in dev until Kurt toggles it.
+- Suites green locally (Windows; Linux in WSL), with counts in the PR.
+
+## Follow-ups
+
+- Targeting by `enduser.id` (the evaluation context is already passed, F4).
+- Stale-flag reporting (a flag ON everywhere for N days) as a lesson or a board note.
