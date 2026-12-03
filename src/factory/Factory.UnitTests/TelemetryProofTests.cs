@@ -246,8 +246,23 @@ public class TelemetryProofTests : CommandTestBase
             "let op = toscalar(requests | where timestamp > datetime(2026-11-10T11:59:00Z) and url endswith \"/items/0\""
             + " | top 1 by timestamp desc | project operation_Id); traces | where operation_Id == op"
             + " | project timestamp, severityLevel, message, entityType = tostring(customDimensions[\"entity.type\"]),"
-            + " entityId = tostring(customDimensions[\"entity.id\"]), endUser = tostring(customDimensions[\"enduser.id\"]) | take 20",
+            + " entityId = tostring(customDimensions[\"entity.id\"]),"
+            + " endUser = coalesce(tostring(customDimensions[\"enduser.id\"]), user_AuthenticatedId) | take 20",
             PsJsonReader.Text(JsonNode.Parse(_bodies[1])!["query"]));
+    }
+
+    // Canary 49: the log arrived but the proof said only "traces 2", and the preview was gone before anyone could look.
+    [Fact]
+    public void A_logs_miss_prints_the_rows_of_its_last_poll()
+    {
+        _o.TelemetrySeconds = "30";
+        Answer(_ => new ToolResult(0, Row), _ => new ToolResult(0, Traces("""[["t",1,"Item not found","Item","0",""],["t",0,"Listed","","",""]]""")));
+        var lines = new List<string>();
+
+        Assert.Equal(TelemetryOutcome.Miss("no enduser.id on the signed-in log"), Prove(lines));
+        Assert.Equal(["row: Item not found (severity 1, entity.type Item, entity.id 0, enduser.id -)",
+            "row: Listed (severity 0, entity.type -, entity.id -, enduser.id -)"],
+            lines.Where(l => l.StartsWith("row: ", StringComparison.Ordinal)));
     }
 
     [Theory]

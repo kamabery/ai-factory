@@ -83,6 +83,7 @@ public sealed class TelemetryProof(IToolRunner tools, IFileStore files, IPause p
             // Spec 27: the miss read's not-found, logged at Information under the entity scope (the list logs at Debug).
             Query(file, TracesKql(start, MissPath(miss)));
             var why = "no log under the miss read's request";
+            List<Func<string, string>> seen = [];
             while (true)
             {
                 poll++;
@@ -92,6 +93,7 @@ public sealed class TelemetryProof(IToolRunner tools, IFileStore files, IPause p
                 else
                 {
                     lines.Add($"poll {poll}: traces {rows.Count}");
+                    seen = rows;
                     var logged = rows.Where(c => c("entityId") == "0" && c("entityType").Length > 0).ToList();
                     var log = signedIn ? logged.FirstOrDefault(c => c("endUser").Length > 0) : logged.FirstOrDefault();
                     if (log is not null)
@@ -107,6 +109,9 @@ public sealed class TelemetryProof(IToolRunner tools, IFileStore files, IPause p
                 if (clock.GetUtcNow() >= deadline) break;
                 pause.Sleep(Every);
             }
+            // The rows themselves, as the preview may be gone before anyone can look (canary 49).
+            foreach (var c in seen)
+                lines.Add($"row: {c("message")} (severity {c("severityLevel")}, entity.type {Dash(c("entityType"))}, entity.id {Dash(c("entityId"))}, enduser.id {Dash(c("endUser"))})");
             lines.Add($"miss after {Seconds(began)}s");
             return TelemetryOutcome.Miss(why);
         }
@@ -115,6 +120,8 @@ public sealed class TelemetryProof(IToolRunner tools, IFileStore files, IPause p
 
     private void Query(string file, string kql) =>
         files.WriteAtomic(file, new UTF8Encoding(false).GetBytes(new JsonObject { ["query"] = kql }.ToJsonString()));
+
+    private static string Dash(string value) => value.Length > 0 ? value : "-";
 
     private static string Failure(ToolResult r) => r.Lines.FirstOrDefault() ?? $"exited {r.Code}";
 
@@ -127,7 +134,8 @@ public sealed class TelemetryProof(IToolRunner tools, IFileStore files, IPause p
         $"let op = toscalar(requests | where timestamp > datetime({Stamp(start)}) and url endswith \"{miss}\""
         + " | top 1 by timestamp desc | project operation_Id); traces | where operation_Id == op"
         + " | project timestamp, severityLevel, message, entityType = tostring(customDimensions[\"entity.type\"]),"
-        + " entityId = tostring(customDimensions[\"entity.id\"]), endUser = tostring(customDimensions[\"enduser.id\"]) | take 20";
+        + " entityId = tostring(customDimensions[\"entity.id\"]),"
+        + " endUser = coalesce(tostring(customDimensions[\"enduser.id\"]), user_AuthenticatedId) | take 20";
 
     /// <summary>
     /// On a miss, every request since <paramref name="start"/>, by name and role (canary 44): it tells a resource that

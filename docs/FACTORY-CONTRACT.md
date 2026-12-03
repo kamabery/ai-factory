@@ -1739,16 +1739,21 @@ which owns that app and holds Graph's `Application.ReadWrite.OwnedBy`, so it can
    | project timestamp, severityLevel, message,
        entityType = tostring(customDimensions["entity.type"]),
        entityId = tostring(customDimensions["entity.id"]),
-       endUser = tostring(customDimensions["enduser.id"])
+       endUser = coalesce(tostring(customDimensions["enduser.id"]), user_AuthenticatedId)
    | take 20
    ```
+
+   `user_AuthenticatedId` is where the Azure Monitor exporter may put `enduser.id` instead of `customDimensions`
+   (canary 49 saw the log but no `enduser.id` there).
 
    It logs `poll <n>: traces <count>` and, for a row that qualifies, `log: <message> (entity <type> 0[, enduser])`.
    The step passes on a row with `entityId` `0` and an `entityType`, and, when the read step signed in, an `endUser`.
    By the deadline, no such row is a miss: `no log under the miss read's request` (no rows), `no log with entity.id 0
    and entity.type`, or `no enduser.id on the signed-in log`. A read step that printed no `step: miss` line (a
    server-rendered front end, whose browser makes no call to replay) logs `traces: skipped: no /api/ call from the
-   browser` and passes on the request alone. A miss read that does not answer 404 fails the read step. No row by the deadline is a miss, and so a failed attempt; an `az` error on a poll is logged and the polling goes on.
+   browser` and passes on the request alone. A miss read that does not answer 404 fails the read step. A logs miss ends
+   with each row of its last poll, `row: <message> (severity <n>, entity.type <t>, entity.id <i>, enduser.id <u>)`
+   (`-` for an empty field), as the preview may be destroyed before anyone looks. No row by the deadline is a miss, and so a failed attempt; an `az` error on a poll is logged and the polling goes on.
    On a miss the CLI runs one more query, every request since `<start>`,
    `requests | where timestamp > datetime(<start>) | summarize n = count() by name, cloud_RoleName | order by n desc | take 10`,
    and logs a line `arrived: <n> <name> (<role>)` for each row, `arrived: nothing` for none, or `arrived: az failed: <line>`.
