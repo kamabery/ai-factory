@@ -1,6 +1,6 @@
 # 27: The SRE agent: a live stage after deploy, and logs in the telemetry proof
 
-**Status:** built 2026-12-02 (steps 1-6, green locally); live proof on the local board pending. **Branch:** `feature/27-sre-agent`. **Depends on:** 26. Observability spec 3
+**Status:** built 2026-12-02; live-proven on the local board 2026-12-03 (canary 50, J-048 through `sre`, the fixed probe); PR open. **Branch:** `feature/27-sre-agent`. **Depends on:** 26. Observability spec 3
 of 3. Proven on the local board only; the cloud board gets one release after the last spec (README, "Both boards at
 the end", 2026-12-02).
 
