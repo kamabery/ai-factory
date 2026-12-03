@@ -1,6 +1,6 @@
 # 28: Feature flags: OpenFeature in the templates, a flag gate, and flagboard built by the factory
 
-**Status:** grilled 2026-12-03, not started. **Branch:** `feature/28-feature-flags`. **Depends on:** 27, and
+**Status:** building (step 1, `factory check flags`, done 2026-12-03). **Branch:** `feature/28-feature-flags`. **Depends on:** 27, and
 template-projects specs `feature-flags-openfeature.md` (A) and `appservice-free-hosting.md` (B) merged.
 Proven on the local board only (README, "Both boards at the end").
 

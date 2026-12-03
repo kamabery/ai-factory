@@ -61,7 +61,7 @@ public class FileCheckTests
 
     [Theory]
     [InlineData(new string[0], "check refused: usage: factory check file <path> [--heading <re>]... [--contains <text>]... [--matches <re>]...")]
-    [InlineData(new[] { "dir", "x" }, "check refused: unknown check 'dir' (only 'file')")]
+    [InlineData(new[] { "dir", "x" }, "check refused: unknown check 'dir' (only 'file' or 'flags')")]
     [InlineData(new[] { "file" }, "check refused: no path to check")]
     [InlineData(new[] { "file", "a", "b" }, "check refused: unexpected argument 'b'")]
     [InlineData(new[] { "file", "a", "--bogus", "x" }, "check refused: unknown option '--bogus'")]

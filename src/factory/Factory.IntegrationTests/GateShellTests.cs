@@ -49,6 +49,21 @@ public sealed class GateShellTests : IDisposable
     }
 
     [Fact]
+    public void A_factory_check_flags_gate_line_reads_the_work_dirs_manifest_and_source_on_disk()
+    {
+        File.WriteAllText(_dir["flags.json"], """[{ "key": "tags-page", "default": false }, { "key": "old-nav", "default": true }]""");
+        Directory.CreateDirectory(_dir[Path.Combine("src", "Api")]);
+        Directory.CreateDirectory(_dir[Path.Combine("src", "Web", "node_modules", "pkg")]);
+        File.WriteAllText(_dir[Path.Combine("src", "Api", "Tags.cs")], "if (await flags.GetBooleanValueAsync(\"tags-page\", false)) { }\n");
+        File.WriteAllText(_dir[Path.Combine("src", "Web", "node_modules", "pkg", "x.ts")], "useBooleanFlagValue('old-nav', true)\n");
+
+        var r = Run("factory check flags --flag tags-page --flag beta");
+
+        Assert.Equal((1, "check failed: flags.json has 'old-nav', used nowhere" + Environment.NewLine
+            + "check failed: flags.json has no 'beta', which --flag names" + Environment.NewLine), (r.Code, r.Out));
+    }
+
+    [Fact]
     public void A_program_that_cannot_start_fails_the_command_with_127()
     {
         var r = Run("no-such-gate-program --x");

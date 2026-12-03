@@ -170,6 +170,8 @@ that cannot start fails the command with exit 127 (`cannot start '<program>': <r
 a shell is written instead as:
 - a check of a file the job writes: [`factory check file`](#factory-commands)
   (`factory check file docs/ADR-001.md --heading "^Decision$" --contains "Postgres"`);
+- a check of the target's feature flags: [`factory check flags`](#factory-commands) (spec 28), with a `--flag <key>`
+  for the spec's `- Flag:` line (`factory check flags --flag tags-page`);
 - a `cd`: the tool's own directory flag or path (`dotnet test src/api`, `npm --prefix src/ui run build`,
   `terraform -chdir=IaC validate`);
 - a sequence or a condition (`npm ci` only when the lock file changed): one gate line per step, or a script the target
@@ -1376,6 +1378,23 @@ and a space) whose text matches each `--heading`, contains each `--contains` tex
 `check failed: <path> <what>` line per failed check (`does not exist`, then nothing else; `has no heading matching
 '<re>'`, `does not contain '<text>'`, `has no line matching '<re>'`) and exits 1. A usage error (no `file`, no path, an
 unknown option, an option with no value, an invalid regex) prints `check refused: <reason>` and exits 2. It reads no
+state and takes no board lock.
+
+**`factory check flags [--flag <key>]...`** (spec 28) is a gate's check of the target's feature flags, from the
+current directory (the clone's root). The manifest is `flags.json` there: a JSON array of flags, each an object with a
+non-empty string `key` and a boolean `default` (template-projects' `description`, `owner` and `created` are not checked
+here). A key is used in code when a file under the directory, outside `.git`, `bin`, `obj`, `node_modules` and `dist`,
+with the extension `.cs`, `.razor`, `.ts` or `.tsx`, has one of these calls with the key as a string literal (the
+OpenFeature .NET and web SDKs, the React SDK and template-projects' `IFlagClient`):
+`GetBooleanValueAsync("<key>"`, `GetBooleanValue("<key>"`, `getBooleanValue("<key>"`, `useBooleanFlagValue("<key>"`,
+`IsEnabledAsync("<key>"` (a `'` quote too, spaces allowed after the `(`). A key built at run time is not seen, so a
+flag read only that way is an orphan. It prints nothing and exits 0, or prints one `check failed: flags.json <what>` line per failed
+check and exits 1: `is not valid JSON: <reason>` or `is not an array of flags` (then nothing else); `flag <n> has no
+key` or `flag '<key>' has no boolean default` (n counted from 1); `has '<key>' more than once`; `has no '<key>', used in
+<path>:<line>` (the first use, its path relative and with `/`); `has '<key>', used nowhere`; `has no '<key>', which
+--flag names`. With no `flags.json` it prints `flags: no flags.json, nothing to check` and exits 0, unless a
+`--flag` is given (`check failed: flags.json does not exist`, exit 1). A usage error (an unknown option, an
+argument that is not an option, a `--flag` with no value) prints `check refused: <reason>` and exits 2. It reads no
 state and takes no board lock.
 
 **`factory check telemetry <J-NNN>`** (spec 26) re-runs [deploy step 7b](#deploy), the telemetry proof, against the

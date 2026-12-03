@@ -13,7 +13,7 @@ public sealed record FileCheckRequest(string Path, IReadOnlyList<FileCheckRule> 
     public static FileCheckRequest Parse(IReadOnlyList<string> args)
     {
         if (args.Count == 0) throw Refused(Usage);
-        if (!args[0].Equals("file", StringComparison.OrdinalIgnoreCase)) throw Refused($"unknown check '{args[0]}' (only 'file')");
+        if (!args[0].Equals("file", StringComparison.OrdinalIgnoreCase)) throw Refused($"unknown check '{args[0]}' (only 'file' or 'flags')");
         if (args.Count < 2) throw Refused("no path to check");
         var rules = new List<FileCheckRule>();
         for (var i = 2; i < args.Count; i++)
