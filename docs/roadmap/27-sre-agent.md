@@ -170,6 +170,18 @@ Every deploy and canary proves its read logged, with the structured-logging fiel
 resiliency probe that left the preview as it found it. A `CHANGES` goes back to the builder within the job's round
 limit.
 
+## Live proof (2026-12-02/03, local board)
+
+- **Canary 49 failed:** the miss read's log arrived (`traces 2` under its operation) but with no `enduser.id` in
+  `customDimensions`, and the preview was destroyed before the rows could be read. Fix (b90fe49): the traces query
+  coalesces `user_AuthenticatedId`, where the Azure Monitor exporter puts `enduser.id`, and a logs miss prints its rows.
+- **Canary 50 passed:** `step: miss /api/Items/0 404`, then `log: Item not found (entity Item 0, enduser)`, pass in 256 s.
+- **The job proof** runs on a new target, `kamabery/sreproof` (Postgres, React, sign-in, resource `Note`), from a New
+  repo idea (I-038, bootstrap J-047) and its Tags feature. No existing target could carry it (below).
+
 ## Follow-ups
 
-(none yet)
+- **telproof fails every deploy now.** It was scaffolded between template-projects #13 (telemetry outputs) and #14
+  (structured logging), so it has `trace_page_path` but its not-found logs nothing: the logs proof misses. It needs
+  the structured-logging template brought in (as J-044 did on a branch) before its next job. recipebox and booklist
+  (SQLite, before #13) skip telemetry, so they are unaffected and never reach `sre`.
