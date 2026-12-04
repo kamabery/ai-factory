@@ -69,6 +69,26 @@ public class CheckTelemetryCommandTests : CommandTestBase
         Assert.Equal("/items", _outs["trace_page_path"]);
     }
 
+    // Git Bash rewrites an argument starting with / into a Windows path, so the SRE agent writes the page without it.
+    [Fact]
+    public void Read_without_its_leading_slash_gets_one()
+    {
+        Assert.Equal(0, Sut.Run(Args("check", "telemetry", "J-001", "-Read", "notes/3"), Up()).ExitCode);
+
+        _telemetry.Received(1).Prove(Arg.Is<IReadOnlyDictionary<string, string?>>(o => o["trace_page_path"] == "/notes/3"),
+            Arg.Any<JsonObject?>(), Arg.Any<string>(), Arg.Any<List<string>>());
+    }
+
+    [Theory]
+    [InlineData("C:/Program Files/Git/notes")]
+    [InlineData(@"D:\notes")]
+    public void Read_of_a_path_Git_Bash_rewrote_is_refused_with_how_to_write_it(string read)
+    {
+        Assert.Equal($"check telemetry refused: -Read '{read}' is a file path, not a page (Git Bash rewrites a leading /): write it without the /, as -Read notes",
+            Assert.Throws<FactoryException>(() => Sut.Run(Args("check", "telemetry", "J-001", "-Read", read), Up())).Message);
+        _telemetry.DidNotReceiveWithAnyArgs().Prove(default!, default, default!, default!);
+    }
+
     [Fact]
     public void A_skip_exits_0_and_a_miss_exits_1()
     {

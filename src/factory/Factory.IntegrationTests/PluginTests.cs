@@ -109,4 +109,17 @@ public sealed class PluginTests
         Assert.Contains("- Flag: <key>", File.ReadAllText(Plugin("agents", "builder.md")));
         Assert.Contains("- Flag: <key>", File.ReadAllText(Plugin("agents", "approver.md")));
     }
+
+    // Spec 28: on a job behind a flag the SRE agent proves the feature's read evaluated it; spec 27's follow-ups: the
+    // agent writes -Read paths Git Bash leaves alone, and queries when the probe looks wrong.
+    [Fact]
+    public void The_sre_agent_proves_the_flag_evaluation_and_writes_read_paths_without_a_slash()
+    {
+        var agent = File.ReadAllText(Plugin("agents", "sre.md"));
+
+        foreach (var text in new[] { "- Flag: <key>", "feature_flag.evaluation", "feature_flag.key", "feature_flag.result.value",
+                     "-Read notes", "when the probe's result looks wrong" })
+            Assert.Contains(text, agent);
+        Assert.DoesNotMatch(@"-Read /", agent);
+    }
 }

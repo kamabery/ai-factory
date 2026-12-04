@@ -764,6 +764,15 @@ dependency <id>` and reads the configuration for resilience (advisory only), and
 else to `blocked` with `max-rounds`. A missing or malformed verdict line exits 2 and moves nothing. The job's `sre`
 field holds the verdict (`PASS` or `CHANGES`) for the card's chip, and is cleared when a new round starts.
 
+**A job behind a flag (spec 28).** When the spec has `- Flag: <key>` ([Ideas](#ideas)), the agent also proves the
+feature was served behind it: on the preview (which reads the shared `preview` environment, where a new flag is on),
+the read of a page the job adds leaves, under its `operation_Id`, a `traces` row for the OpenFeature evaluation event
+(`message` `feature_flag.evaluation`) whose `customDimensions` has `feature_flag.key` = `<key>` and
+`feature_flag.result.value` true. It finds it with `query telemetry`, read-only as before. No evaluation of the key on
+the feature's read is `CHANGES` (the feature does not read its flag), with the file:line that should. An evaluation
+that is false is a Note: the flag store has not registered the key on `preview` yet (roadmap 28, step 4), which is
+not the job's code. `check telemetry` itself never requires a flag.
+
 ### Build checks
 
 `set-stage <id> review` runs three deterministic checks after the builder and the devops author pass,
@@ -1421,7 +1430,11 @@ job's live preview, by hand or for an agent: it reads the workspace's outputs fr
 writes nothing to the board, and prints the step's lines, then `telemetry: pass`, `telemetry: miss: <why>` or
 `telemetry: skipped: <reason>`. It exits 0 on a pass or a skip and 1 on a miss. A job with no preview (`deploy.status`
 not `up`) is refused. `-Read <path>` (spec 27) proves a page the caller names instead of `trace_page_path`, with its
-own resource and miss read: how the SRE agent reads the job's own pages.
+own resource and miss read: how the SRE agent reads the job's own pages. A path without its leading `/` gets one
+(`-Read notes` reads `/notes`), which is how an agent writes it: Git Bash rewrites an argument starting with `/` into a
+Windows path before the CLI sees it. A path that is a drive path (`C:/Program Files/Git/notes`) is refused: `check
+telemetry refused: -Read '<path>' is a file path, not a page (Git Bash rewrites a leading /): write it without the
+/, as -Read notes`.
 
 **`factory query telemetry <J-NNN> -File <kql>`** (spec 27) runs the KQL in the file once against the job's
 Application Insights (`application_insights_app_id` from HCP), through the same `az rest` post to `/v1/apps/<id>/query`
@@ -1531,7 +1544,7 @@ Overrides, for tests: `$env:FACTORY_GATE_CMDS` (JSON `[{ "name", "cmd" }]`; wins
 | ux-reviewer | sonnet | same | round-n/review-ux.md |
 | ui-reviewer | sonnet | same + the target's docs/DESIGN.md, if any | round-n/review-ui.md |
 | devops | sonnet | spec.md, the diff, build.md, `deploy-<a>.log`; loads the template workspace's `aspire-starter:deploy-app` skill | `IaC/` and `.github/workflows/` on the job branch, round-n/deploy.md, round-n/deploy-fix.md (the diagnosis it hands `deploy-fix`) |
-| sre | sonnet | spec.md, the round's build.md, the diff, `deploy-<a>.log` and `telemetry-<a>.log`; reads the job's own pages live with `check telemetry -Read`, queries with `query telemetry`, runs `probe dependency`; Bash limited to those and read-only `az containerapp show` / `logs show` | round-n/sre.md |
+| sre | sonnet | spec.md, the round's build.md, the diff, `deploy-<a>.log` and `telemetry-<a>.log`; reads the job's own pages live with `check telemetry -Read`, queries with `query telemetry` (and, behind a `- Flag:`, finds the flag's evaluation; spec 28), runs `probe dependency`; Bash limited to those and read-only `az containerapp show` / `logs show` | round-n/sre.md |
 | approver | opus | spec.md, every build.md, review, deploy.md and sre.md in the job; smoke-tests the preview | decision.md |
 
 Every agent works in the job's work directory and follows the target's `CLAUDE.md`, if it has one.
