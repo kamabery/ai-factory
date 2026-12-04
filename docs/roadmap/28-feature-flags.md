@@ -1,6 +1,6 @@
 # 28: Feature flags: OpenFeature in the templates, a flag gate, and flagboard built by the factory
 
-**Status:** building (steps 1 `factory check flags`, 2 the `- Flag:` line and 3 flags in telemetry done 2026-12-04; 4 and 5 wait on template-projects A and B). **Branch:** `feature/28-feature-flags`. **Depends on:** 27, and
+**Status:** building (steps 1 `factory check flags`, 2 the `- Flag:` line and 3 flags in telemetry done 2026-12-04; 1b test files not scanned, found by template A5, done 2026-12-04; 4 and 5 wait on template-projects A and B). **Branch:** `feature/28-feature-flags`. **Depends on:** 27, and
 template-projects specs `feature-flags-openfeature.md` (A) and `appservice-free-hosting.md` (B) merged.
 Proven on the local board only (README, "Both boards at the end").
 
@@ -49,7 +49,8 @@ Contract first (`docs/FACTORY-CONTRACT.md`: "Gate", "factory commands", the spec
 
 - A shell-free gate check, like `factory check file`. It reads `flags.json`, scans the job's clone for flag keys used in
   code (`GetBooleanValueAsync("…")`, `useBooleanFlagValue("…")`, `IFlagClient` calls; the pattern list lives in the
-  contract), and fails on: a key used but not in the manifest, a manifest key used nowhere (orphan), a duplicate key, or bad JSON.
+  contract; test files are not scanned, step 1b), and fails on: a key used but not in the manifest, a manifest key used
+  nowhere (orphan), a duplicate key, or bad JSON.
   If the spec has a `- Flag: <key>` line, that key must be present. Repos with no `flags.json` pass with a note.
 - The template's gate gets the line once template A has merged, so every scaffold inherits it.
 

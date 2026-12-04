@@ -44,9 +44,7 @@ public sealed class CheckCommand(CliEnvironment host, IFileStore files) : IStand
         var manifest = files.ReadText(Path.Combine(root, FlagCheck.Manifest));
         var sources = files.Files(root)
             .Select(f => Path.GetRelativePath(root, f.Path))
-            .Where(rel => FlagCheck.Extensions.Contains(Path.GetExtension(rel), StringComparer.OrdinalIgnoreCase)
-                && !rel.Split(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar)[..^1]
-                    .Any(d => FlagCheck.SkippedFolders.Contains(d, StringComparer.OrdinalIgnoreCase)))
+            .Where(FlagCheck.IsScanned)
             .Order(StringComparer.Ordinal)
             .Select(rel => new FlagSource(rel.Replace('\\', '/'), files.ReadText(Path.Combine(root, rel)) ?? ""))
             .ToList();

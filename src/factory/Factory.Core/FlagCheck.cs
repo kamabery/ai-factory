@@ -20,6 +20,30 @@ public static partial class FlagCheck
     /// <summary>The folders never scanned: git, build output and packages.</summary>
     public static readonly string[] SkippedFolders = [".git", "bin", "obj", "node_modules", "dist"];
 
+    /// <summary>Whether a path (from the clone's root) is scanned for flag reads.</summary>
+    /// <remarks>
+    /// A source file outside <see cref="SkippedFolders"/>, and not a test: a test may read a key made up for it, and a key
+    /// only tests read is still unused. A test is under a <c>test</c> or <c>tests</c> folder or a project folder ending in
+    /// <c>Tests</c> after a dot (<c>Api.Tests</c>, <c>Api.UnitTests</c>), or named <c>*Tests.cs</c>, <c>*.test.ts(x)</c> or
+    /// <c>*.spec.ts(x)</c>.
+    /// </remarks>
+    public static bool IsScanned(string path)
+    {
+        var parts = path.Split('/', '\\');
+        var name = parts[^1];
+        if (!Extensions.Contains(Path.GetExtension(name), StringComparer.OrdinalIgnoreCase)) return false;
+        if (name.EndsWith("Tests.cs", StringComparison.Ordinal) || TestScript().IsMatch(name)) return false;
+        return !parts[..^1].Any(d => SkippedFolders.Contains(d, StringComparer.OrdinalIgnoreCase)
+            || d.Equals("test", StringComparison.OrdinalIgnoreCase) || d.Equals("tests", StringComparison.OrdinalIgnoreCase)
+            || TestProject().IsMatch(d));
+    }
+
+    [GeneratedRegex(@"\.(test|spec)\.tsx?$", RegexOptions.IgnoreCase)]
+    private static partial Regex TestScript();
+
+    [GeneratedRegex(@"\.\w*Tests$")]
+    private static partial Regex TestProject();
+
     /// <summary>One <c>check failed:</c> line per problem; a missing (null) or unparseable manifest fails once.</summary>
     public static IReadOnlyList<string> Failures(FlagCheckRequest request, string? manifest, IReadOnlyList<FlagSource> sources)
     {

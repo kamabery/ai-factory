@@ -1412,7 +1412,10 @@ state and takes no board lock.
 current directory (the clone's root). The manifest is `flags.json` there: a JSON array of flags, each an object with a
 non-empty string `key` and a boolean `default` (template-projects' `description`, `owner` and `created` are not checked
 here). A key is used in code when a file under the directory, outside `.git`, `bin`, `obj`, `node_modules` and `dist`,
-with the extension `.cs`, `.razor`, `.ts` or `.tsx`, has one of these calls with the key as a string literal (the
+with the extension `.cs`, `.razor`, `.ts` or `.tsx`, and not a test, has one of these calls with the key as a string
+literal. A test is a file under a `test` or `tests` folder or a project folder ending in `Tests` after a dot
+(`Api.Tests`, `Api.UnitTests`), or one named `*Tests.cs`, `*.test.ts(x)` or `*.spec.ts(x)`: a
+test may read a key made up for it, and a key only tests read is still unused (template-projects found both). The calls (the
 OpenFeature .NET and web SDKs, the React SDK and template-projects' `IFlagClient`):
 `GetBooleanValueAsync("<key>"`, `GetBooleanValue("<key>"`, `getBooleanValue("<key>"`, `useBooleanFlagValue("<key>"`,
 `IsEnabledAsync("<key>"` (a `'` quote too, spaces allowed after the `(`). A key built at run time is not seen, so a

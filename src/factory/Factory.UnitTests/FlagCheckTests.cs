@@ -36,6 +36,29 @@ public class FlagCheckTests
         Assert.Empty(Check("""[{ "key": "tags-page", "default": false }]""", [new FlagSource("src/a.cs", line)]));
     }
 
+    [Theory]
+    [InlineData("src/Api/TagsEndpoints.cs", true)]
+    [InlineData("src/Web/Pages/Tags.razor", true)]
+    [InlineData("src/web/src/routes/tags.tsx", true)]
+    [InlineData("src/web/src/lib/latest.ts", true)]
+    [InlineData("src/Api/Contest.cs", true)]
+    [InlineData("README.md", false)]
+    [InlineData("src/web/node_modules/x/index.ts", false)]
+    [InlineData("src/Api/bin/Debug/a.cs", false)]
+    [InlineData("tests/Api.Tests/FlagTests.cs", false)]
+    [InlineData("src/Test/Helpers.cs", false)]
+    [InlineData("src/Api.Tests/Flags.cs", false)]
+    [InlineData("src/factory/Factory.UnitTests/Fakes.cs", false)]
+    [InlineData("src/Api/FlagClientTests.cs", false)]
+    [InlineData("src/web/src/lib/flags.test.ts", false)]
+    [InlineData("src/web/src/Toggle.test.tsx", false)]
+    [InlineData("src/web/e2e/tags.spec.ts", false)]
+    [InlineData("src/web/e2e/tags.spec.tsx", false)]
+    public void Tests_build_output_and_other_files_are_not_scanned(string path, bool scanned)
+    {
+        Assert.Equal(scanned, FlagCheck.IsScanned(path));
+    }
+
     [Fact]
     public void A_key_read_in_code_but_not_in_the_manifest_fails_at_its_first_use()
     {
