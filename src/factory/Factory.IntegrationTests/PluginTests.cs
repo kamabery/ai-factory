@@ -93,6 +93,17 @@ public sealed class PluginTests
             Assert.Contains("## Home", File.ReadAllText(prompt));
     }
 
+    // Spec 28 (J-049): a Gate command can regenerate a scaffold's file (TanStack's routeTree.gen.ts), and merge refuses
+    // the dirty work dir it leaves, so the bootstrap's builder must commit what the gate regenerates.
+    [Fact]
+    public void The_bootstrap_spec_requires_a_clean_tree_after_the_gate()
+    {
+        var bootstrap = File.ReadAllText(GitHubStub.RepoFile("factory", "templates", "bootstrap.md"));
+
+        Assert.Contains("`git status --porcelain` prints nothing after every Gate command", bootstrap);
+        Assert.Contains("commit any file a Gate command regenerates", bootstrap);
+    }
+
     // Spec 28: a feature on a repo with flags.json ships behind a flag. The grill asks, the brief and the spec template
     // carry the decision, the spec-writer adds the gate line, the idea skill checks it, the builder guards and tests
     // both states, and the approver checks it was honoured.

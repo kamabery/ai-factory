@@ -34,6 +34,10 @@ template code from the app's own.
 - [ ] AC3: `README.md` and `CLAUDE.md` exist and describe only what was generated, per the skill's
   Phase 4 — proven by the files in the diff. No `graphify-out/` and no `.claude/` hooks are committed.
 - [ ] AC4: Every Gate command exits 0 — proven by the Gate commands' output in build.md.
+- [ ] AC4b: `git status --porcelain` prints nothing after every Gate command: commit any file a Gate command regenerates
+  (the React build re-sorts `src/ui/react/src/routeTree.gen.ts` when the resource renamed a route), with the subject
+  `scaffold: regenerate <file>`, because the factory's merge refuses a dirty work dir — proven by `git status
+  --porcelain` after the last Gate command, empty, in build.md.
 - [ ] AC5: If the branch has `docs/PRODUCT.md` (the factory's `docs: product` commit, the app's roadmap from its
   New repo idea), it is unchanged: features are built later, one idea each — proven by `git diff <that commit> -- docs/PRODUCT.md`
   printing nothing.
