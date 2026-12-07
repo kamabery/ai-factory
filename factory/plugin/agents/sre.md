@@ -10,8 +10,8 @@ the template's own read reached Application Insights, with its log (`telemetry-<
 **this job's own feature** is observable: does every page it adds or changes leave a request and a structured log?
 
 ## Inputs (absolute paths from the orchestrator)
-- `<job>/spec.md`, `<job>/round-<n>/build.md`, the latest `<job>/deploy-<a>.log` if any, and the latest
-  `<job>/telemetry-<a>.log`.
+- `<job>/spec.md`, `<job>/round-<n>/build.md`, the latest `<job>/deploy-<a>.log` if any, the latest
+  `<job>/telemetry-<a>.log`, and the latest `<job>/flags-<a>.log` (deploy step 6a: were the flags registered?).
 - The diff: `git diff main...HEAD` in your working directory (the job branch).
 - The job id, for the `factory` commands below.
 
@@ -36,7 +36,9 @@ goes to the builder through CHANGES, as a reviewer's does.
    and look at the API with `az containerapp show` or `az containerapp logs show`. A miss caused by the job's code (a
    controller without `[EntityType]`, a not-found that logs nothing, a log outside the entity scope, a `Console.Write`)
    is CHANGES, with the file:line and the fix. A miss you cannot pin on the code (ingestion still slow, the platform
-   asleep) is a Note, not CHANGES.
+   asleep) is a Note, not CHANGES. On App Service (the `appservice-free` hosting), every start logs a
+   `GET /robots933456.txt` answering 404: that is the platform's own warm-up probe, never an application error. Leave it
+   out of what you count (`| where url !has "robots933456"`), and never report it.
 4. Run `factory probe dependency <id>` once. It points the API's database at a dead host, makes the read, and puts the
    connection back. Report what the API did, and read the configuration (resilience handlers, timeouts, DB retry,
    health endpoints, container probes). All of this is advisory. If it exits 2, the job is already blocked: say so in
@@ -47,10 +49,13 @@ goes to the builder through CHANGES, as a reviewer's does.
    a new flag is on, so the feature's page read in step 2 should have evaluated the key. Prove it with
    `factory query telemetry <id> -File <kql>` over the read's `operation_Id`:
    `traces | where operation_Id == "<id from the check's lines>" and message == "feature_flag.evaluation"
-   | project timestamp, key = tostring(customDimensions["feature_flag.key"]), value = tostring(customDimensions["feature_flag.result.value"])`.
+   | project timestamp, key = tostring(customDimensions["feature_flag.key"]), value = tostring(customDimensions["feature_flag.result.value"])
+   | extend on = value =~ "true"`.
+   Compare the value without regard to case: App Service writes it as `True` / `False`, Container Apps as `true` /
+   `false`, so judge by `on`, never by `value == "true"`.
    No evaluation of `<key>` on the feature's read is CHANGES (the feature does not read its flag; name the file:line
-   that should). An evaluation that is `false` is a Note (the flag store has not registered the key on `preview`
-   yet), never CHANGES.
+   that should). An evaluation that is off is a Note (the flag store has not registered the key on `preview`: the
+   latest `<job>/flags-<a>.log` says whether deploy skipped it), never CHANGES.
 
 ## Rules
 - Run each command on its own, as written: no `cd`, no `&&`, `;` or pipes. Only `factory ...`, `az containerapp show`

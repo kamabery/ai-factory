@@ -20,7 +20,7 @@ namespace Factory.Cli;
 /// </summary>
 public sealed partial class DeployService(
     IGitHub github, IGitHubCredential credential, IHcpClient hcp, IToolRunner tools, IHttpProbe probe, IGitClient git, IFileStore files,
-    IFactoryPaths paths, IDotEnv dotEnv, ISecrets secrets, IPause pause, IPlatform platform, ITelemetryProof telemetry, TimeProvider clock, IOptions<DeployOptions> options, IOptions<FactoryOptions> factory)
+    IFactoryPaths paths, IDotEnv dotEnv, ISecrets secrets, IPause pause, IPlatform platform, ITelemetryProof telemetry, IFlagRegister flags, TimeProvider clock, IOptions<DeployOptions> options, IOptions<FactoryOptions> factory)
     : IDeployService
 {
     private DeployOptions O => options.Value;
@@ -64,6 +64,17 @@ public sealed partial class DeployService(
                 var outs = hcp.Outputs(wsId, ["qa_password"]);
                 var urls = Preview.Urls(outs);
                 result = result with { Urls = urls };
+                var jobDir = paths.JobDir(job.Id);
+                // Step 6a (spec 28): the flags' rows, written by the factory, so the preview reads its new flag ON.
+                var flagLines = new List<string>();
+                var flagged = flags.Register(wt, flagLines);
+                if (flagged.Status == "failed")
+                {
+                    result = result with { Log = $"## Flags\nError: flags: {flagged.Reason}\n{string.Join("\n", flagLines)}" };
+                    return;
+                }
+                Write(Path.Combine(jobDir, $"flags-{attempt}.log"), flagLines);
+                result = result with { Note = flagged.Note };
                 // Step 7. J-026's /api/health was never probed: job deploys ran only the sign-in.
                 var smoke = new List<string>();
                 if (Smoke(urls, smoke) is { } err)
@@ -71,7 +82,6 @@ public sealed partial class DeployService(
                     result = result with { Log = $"## Smoke\nError: {err}\n{string.Join("\n", smoke)}" };
                     return;
                 }
-                var jobDir = paths.JobDir(job.Id);
                 Write(Path.Combine(jobDir, $"smoke-{attempt}.log"), smoke);
                 var signin = new List<string>();
                 var shots = Path.Combine(jobDir, "signin");
@@ -247,16 +257,18 @@ public sealed partial class DeployService(
         if (string.IsNullOrEmpty(health)) { lines.Add("no api_url output"); return "smoke: the workspace has no api_url output"; }
         var deadline = clock.GetUtcNow().AddSeconds(O.Smoke);
         string? first = null;
-        List<string> targets = [health];
-        if (PsJsonReader.Str(urls?["frontend"]) is { Length: > 0 } frontend) targets.Add(frontend);
-        foreach (var u in targets)
+        // The front end as a browser navigates to it: under appservice-free the API serves / as the UI only to text/html.
+        List<(string Url, string? Accept)> targets = [(health, null)];
+        if (PsJsonReader.Str(urls?["frontend"]) is { Length: > 0 } frontend) targets.Add((frontend, "text/html"));
+        foreach (var (u, accept) in targets)
         {
             ProbeResult r;
             long started;
             while (true)
             {
                 started = clock.GetTimestamp();
-                r = probe.Get(u, TimeSpan.FromSeconds(30));
+                // An App Service F1 app's first request after a start takes 35-45 s (template B's spike).
+                r = probe.Get(u, TimeSpan.FromSeconds(90), accept);
                 if (r.Status == 200 || clock.GetUtcNow() >= deadline) break;
                 pause.Sleep(TimeSpan.FromSeconds(10));
             }

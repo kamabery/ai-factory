@@ -1,6 +1,6 @@
 # 28: Feature flags: OpenFeature in the templates, a flag gate, and flagboard built by the factory
 
-**Status:** building (steps 1 `factory check flags`, 2 the `- Flag:` line and 3 flags in telemetry done 2026-12-04; 1b test files not scanned, found by template A5, done 2026-12-04; 4 and 5 wait on template-projects A and B). **Branch:** `feature/28-feature-flags`. **Depends on:** 27, and
+**Status:** building (steps 1 `factory check flags`, 2 the `- Flag:` line and 3 flags in telemetry done 2026-12-04; 1b test files not scanned, found by template A5, done 2026-12-04; templates A and B merged (template-projects PRs #18, #19); 4 flags on previews and the F1 items done 2026-12-07; 5 flagboard next). **Branch:** `feature/28-feature-flags`. **Depends on:** 27, and
 template-projects specs `feature-flags-openfeature.md` (A) and `appservice-free-hosting.md` (B) merged.
 Proven on the local board only (README, "Both boards at the end").
 
@@ -68,6 +68,18 @@ Contract first (`docs/FACTORY-CONTRACT.md`: "Gate", "factory commands", the spec
   never with an agent.
 - If template B's spike found that F1 previews need factory changes (the preview URL, the telemetry check on App Service,
   a shared F1 plan), they are done here.
+- **Done 2026-12-07** (contract, "Deploy" step 6a). Kurt's call: **the factory writes the rows itself** with
+  `az storage entity insert --auth-mode login` (template A's FlagRegistrar's rows: `preview` on, `dev`/`staging`/`prod`
+  at the default, an existing row kept), and never runs the job's `flags register` verb, which would be the job's own
+  code holding the factory's Azure credential. The store is `flags_table` in the clone's `IaC/envs/ephemeral.tfvars`,
+  the file the preview's apply reads; none is a skip with a `note` event. A store whose write fails fails the attempt.
+- F1 items from template B: the smoke asks for the front end with `Accept: text/html` (the API answers `/` with the UI
+  only for an HTML navigation; without it every F1 smoke was a 404) and allows each request 90 s; the read step already
+  gave the first page load the sign-in seconds (120). The SRE agent compares `feature_flag.result.value` with `=~`
+  (App Service writes `True`), and ignores `GET /robots933456.txt` 404, App Service's warm-up probe. Previews get an F1
+  plan each (template B), so nothing here shares a plan.
+- Not proven live: no target has a flag store until flagboard's Terraform (step 5) makes one and grants the factory's
+  identity Table Data Contributor; `EntityAlreadyExists` is az's error code as documented, not yet seen.
 
 ### 5. Flagboard, built by the factory (F1, F13-F16)
 

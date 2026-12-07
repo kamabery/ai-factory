@@ -63,6 +63,8 @@ public sealed class DeployCommand(IDeployService deploy, IPlatform platform, IFa
             var frontend = PsJsonReader.Str(res.Urls?["frontend"]);
             var api = PsJsonReader.Str(res.Urls?["api"]);
             session.AddEvent(Events.Create(clock.GetUtcNow(), ("job", j.Id), ("kind", "deploy"), ("detail", $"up {(string.IsNullOrEmpty(frontend) ? api : frontend)}")));
+            // Step 6a (spec 28): flags with no store to register them in.
+            if (res.Note is not null) session.AddEvent(Events.Create(clock.GetUtcNow(), ("job", j.Id), ("kind", "note"), ("detail", res.Note)));
             // Step 8 (spec 27): on to the SRE stage when there is telemetry to judge and code to judge it on.
             var skipSre = SreSkip(j, res.Telemetry);
             BoardMoves.Move(session, j, skipSre is null ? Stages.Sre : Stages.Approve, "orchestrator", clock);

@@ -768,10 +768,14 @@ field holds the verdict (`PASS` or `CHANGES`) for the card's chip, and is cleare
 feature was served behind it: on the preview (which reads the shared `preview` environment, where a new flag is on),
 the read of a page the job adds leaves, under its `operation_Id`, a `traces` row for the OpenFeature evaluation event
 (`message` `feature_flag.evaluation`) whose `customDimensions` has `feature_flag.key` = `<key>` and
-`feature_flag.result.value` true. It finds it with `query telemetry`, read-only as before. No evaluation of the key on
+`feature_flag.result.value` true, compared without regard to case: Application Insights on App Service writes it as
+`True` / `False` (template B's spike), so the KQL uses `=~`. It finds it with `query telemetry`, read-only as before. No evaluation of the key on
 the feature's read is `CHANGES` (the feature does not read its flag), with the file:line that should. An evaluation
-that is false is a Note: the flag store has not registered the key on `preview` yet (roadmap 28, step 4), which is
-not the job's code. `check telemetry` itself never requires a flag.
+that is false is a Note: the flag store has not registered the key on `preview` (deploy step 6a skipped, or the
+row was turned off), which is not the job's code. `check telemetry` itself never requires a flag.
+
+**App Service's warm-up probe.** An App Service app logs `GET /robots933456.txt` answering 404 on every start: the
+platform's own warm-up request, not the app's. The agent never counts it as an application error or a failed request.
 
 ### Build checks
 
@@ -1547,7 +1551,7 @@ Overrides, for tests: `$env:FACTORY_GATE_CMDS` (JSON `[{ "name", "cmd" }]`; wins
 | ux-reviewer | sonnet | same | round-n/review-ux.md |
 | ui-reviewer | sonnet | same + the target's docs/DESIGN.md, if any | round-n/review-ui.md |
 | devops | sonnet | spec.md, the diff, build.md, `deploy-<a>.log`; loads the template workspace's `aspire-starter:deploy-app` skill | `IaC/` and `.github/workflows/` on the job branch, round-n/deploy.md, round-n/deploy-fix.md (the diagnosis it hands `deploy-fix`) |
-| sre | sonnet | spec.md, the round's build.md, the diff, `deploy-<a>.log` and `telemetry-<a>.log`; reads the job's own pages live with `check telemetry -Read`, queries with `query telemetry` (and, behind a `- Flag:`, finds the flag's evaluation; spec 28), runs `probe dependency`; Bash limited to those and read-only `az containerapp show` / `logs show` | round-n/sre.md |
+| sre | sonnet | spec.md, the round's build.md, the diff, `deploy-<a>.log`, `telemetry-<a>.log` and `flags-<a>.log`; reads the job's own pages live with `check telemetry -Read`, queries with `query telemetry` (and, behind a `- Flag:`, finds the flag's evaluation; spec 28), runs `probe dependency`; Bash limited to those and read-only `az containerapp show` / `logs show` | round-n/sre.md |
 | approver | opus | spec.md, every build.md, review, deploy.md and sre.md in the job; smoke-tests the preview | decision.md |
 
 Every agent works in the job's work directory and follows the target's `CLAUDE.md`, if it has one.
@@ -1739,9 +1743,35 @@ which owns that app and holds Graph's `Application.ReadWrite.OwnedBy`, so it can
    `<api_url>` itself answers 401 to anything else.
    When the workspace has a `telemetry_workbook_url` output, it is kept as `urls.workbook`, the
    dashboard's Open observability button.
+   Under the template's `appservice-free` hosting (App Service F1, set in `IaC/envs/<env>.tfvars`), `react_url` and
+   `blazor_web_url` equal `api_url`: the API serves the UI from its `wwwroot`, so `urls.frontend` is the API's root.
+6a. Flags (spec 28): the factory registers the job's flags in the preview's flag store. **The factory writes the rows
+   itself**, with `az`, and never runs the job's own `flags register` verb: that is the job's code, and it would run
+   with the factory's Azure credential. When the clone has no `flags.json`, the step does nothing and logs `flags:
+   skipped: no flags.json`. The store is the `flags_table` object in the clone's `IaC/envs/ephemeral.tfvars` (its
+   `storage_account_id` and `name`), the file the preview's own apply reads, so the API reads the table registered here.
+   With no `flags_table` there (absent, `null` or commented out), the step logs `flags: skipped: no flags_table in
+   IaC/envs/ephemeral.tfvars` and passes, and the attempt's pass appends a `note` event, `flags register skipped: no
+   flag store (no flags_table in IaC/envs/ephemeral.tfvars)`. It never fails the attempt.
+   With a store, for each flag in `flags.json` and each environment of `preview`, `dev`, `staging` and `prod`, the row
+   (`PartitionKey` the environment, `RowKey` the key, `Enabled` a boolean: `true` on `preview`, the flag's `default`
+   elsewhere) is added with `az storage entity insert --auth-mode login --account-name <account> --table-name <name>
+   --entity PartitionKey=<env> RowKey=<key> Enabled=<true|false> Enabled@odata.type=Edm.Boolean --if-exists fail
+   --only-show-errors --output none`, where `<account>` is the last segment of `storage_account_id`. An answer of
+   `EntityAlreadyExists` keeps the row as it is: a value a human set survives. These are the rows template A's
+   `FlagRegistrar` writes (a `j<NNN>` preview reads `preview`). Each row logs `flags: added <env>/<key> = <value>` or
+   `flags: kept <env>/<key>`, then `flags: <added> added, <kept> kept in <name>`. A `flags.json` that does not parse,
+   or any other `az` error, fails the attempt, and `deploy-<a>.log` ends with a `## Flags` section (`Error: flags:
+   <why>` and the lines so far). A pass or a skip leaves the lines in `jobs/<id>/flags-<a>.log`.
+   `az` runs as the factory's own identity (locally the human's `az login`, in a deployed factory its managed
+   identity), which needs Storage Table Data Contributor on that table; flagboard's Terraform grants it (spec 28 step
+   5). No agent holds that credential.
 7. Smoke: `GET <urls.health>` and, when there is one, `GET <urls.frontend>` must both answer
    200. A freshly started container can take a while, so each is retried every 10 seconds for up to
-   `$env:FACTORY_SMOKE_SECONDS` (default 300). A probe that never answers 200 is a failed attempt,
+   `$env:FACTORY_SMOKE_SECONDS` (default 300), and each request is allowed 90 seconds: an App Service F1 app's first
+   request after a start takes 35-45 s (template B's spike). The front end is requested with `Accept: text/html`, as a
+   browser's navigation is: under `appservice-free` the API answers its root with the UI only for an HTML navigation,
+   and 404 otherwise. A probe that never answers 200 is a failed attempt,
    and `deploy-<a>.log` ends with a `## Smoke` section: each url, its last status, how long it took,
    its `Server` header and the start of its body. A pass leaves the same lines in
    `jobs/<id>/smoke-<a>.log`. (The templates map `/health` in every environment, not only in
@@ -1775,7 +1805,8 @@ which owns that app and holds Graph's `Application.ReadWrite.OwnedBy`, so it can
    `trace_page_path`, without case) to answer 200; other `/api/` calls (`/api/auth/config`, `/api/me`) do not count. A
    server-rendered front end, whose browser asks for no `/api/` call at all, passes on the page's own 200. A call asked
    for but not yet answered is waited for, up to the sign-in seconds, never taken for none: an API scaling from zero can
-   take longer than 15 seconds to answer (J-046). A read step that fails is a miss, with no query. Then the CLI polls the preview's Application
+   take longer than 15 seconds to answer (J-046). The page load itself is also allowed what is left of the sign-in
+   seconds (default 120), so an App Service F1 app's first request (35-45 s) fits. A read step that fails is a miss, with no query. Then the CLI polls the preview's Application
    Insights every 30 seconds, for up to `$env:FACTORY_TELEMETRY_SECONDS` (default 600; ingestion is usually 1-5 minutes,
    once over 10 on J-043), with `az rest --method post --resource https://api.applicationinsights.io --url
    https://api.applicationinsights.io/v1/apps/<application_insights_app_id>/query --body @<file>` and this KQL, where
@@ -1936,7 +1967,7 @@ commits itself, and refuses before anything deploys when one is missing (canary 
 apply, and then its destroy, without them).
 
 **Fingerprint.** A SHA-256 over what the deploy path depends on: the .NET deploy code
-(`src/factory/Factory.Cli/DeployService.cs`, `CanaryService.cs` and `TelemetryProof.cs` (spec 26), `src/factory/Factory.Store/HcpClient.cs`,
+(`src/factory/Factory.Cli/DeployService.cs`, `CanaryService.cs`, `TelemetryProof.cs` (spec 26) and `FlagRegister.cs` (spec 28), `src/factory/Factory.Store/HcpClient.cs`,
 `GitHubClient.cs` and `ToolRunner.cs`, each hashed with its line endings as LF, so a checkout on Windows and one on Linux
 agree; before spec 12 these were `deploy.ps1`, `hcp.ps1` and `github.ps1`, so a canary recorded then no
 longer counts and the first deployable job after cutover waits for a fresh pass; a tool install, which has no

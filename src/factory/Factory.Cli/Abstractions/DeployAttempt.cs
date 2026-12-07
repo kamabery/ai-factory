@@ -8,4 +8,4 @@ namespace Factory.Cli.Abstractions;
 /// </summary>
 /// <c>Telemetry</c> is deploy step 7b's outcome on a pass: a skip keeps the job out of the SRE stage (spec 27).
 public sealed record DeployAttempt(bool Ok, string? Sha, string? Run, JsonObject? Urls, string? DestroyAt, string? WorkspaceId, string Log,
-    TelemetryOutcome? Telemetry = null);
+    TelemetryOutcome? Telemetry = null, string? Note = null);

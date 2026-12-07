@@ -122,4 +122,17 @@ public sealed class PluginTests
             Assert.Contains(text, agent);
         Assert.DoesNotMatch(@"-Read /", agent);
     }
+
+    // Spec 28 step 4, from template B's F1 spike: App Service writes the flag's value as True/False, and logs its own
+    // warm-up probe as a 404 on every start.
+    [Fact]
+    public void The_sre_agent_reads_the_flag_value_without_case_and_ignores_App_Services_warm_up_probe()
+    {
+        var agent = File.ReadAllText(Plugin("agents", "sre.md"));
+
+        Assert.Contains("value =~ \"true\"", agent);
+        Assert.Contains("`True`", agent);
+        Assert.Contains("/robots933456.txt", agent);
+        Assert.Contains("never an application error", agent);
+    }
 }

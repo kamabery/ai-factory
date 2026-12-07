@@ -80,6 +80,20 @@ public class DeployCommandsTests : CommandTestBase
         Assert.Equal("sre skipped: telemetry skipped (no trace_page_path)", (string?)s.Events[^1]["detail"]);
     }
 
+    // Spec 28, step 6a: flags with no store to register them in.
+    [Fact]
+    public void A_pass_with_a_flags_note_appends_it_after_the_deploy_event()
+    {
+        var s = InDeploy();
+        Attempt(new DeployAttempt(true, "sha-1", "r", Urls.DeepClone().AsObject(), "t", "ws-1", "", TelemetryOutcome.Pass,
+            "flags register skipped: no flag store (no flags_table in IaC/envs/ephemeral.tfvars)"));
+
+        Deploy.Run(Args("deploy", "J-001"), s);
+
+        Assert.Equal(["deploy", "note"], s.Kinds.Take(2));
+        Assert.Equal("flags register skipped: no flag store (no flags_table in IaC/envs/ephemeral.tfvars)", (string?)s.Events[1]["detail"]);
+    }
+
     [Fact]
     public void A_pass_whose_changes_are_docs_only_goes_to_approve_with_a_note()
     {

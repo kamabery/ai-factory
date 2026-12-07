@@ -118,6 +118,7 @@ public static class Composition
         services.AddSingleton<IDeployService, DeployService>();
         services.AddSingleton<ICanaryService, CanaryService>();
         services.AddSingleton<ITelemetryProof, TelemetryProof>();
+        services.AddSingleton<IFlagRegister, FlagRegister>();
         services.AddSingleton<IPlatform, Platform>();
 
         services.AddSingleton<ICommand, StatusCommand>();

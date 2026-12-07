@@ -23,6 +23,7 @@ public class DeployServiceTests : CommandTestBase
     private readonly DeployOptions _o = new();
     private readonly IPlatform _platform = Substitute.For<IPlatform>();
     private readonly ITelemetryProof _telemetry = Substitute.For<ITelemetryProof>();
+    private readonly IFlagRegister _flags = Substitute.For<IFlagRegister>();
     private readonly Dictionary<string, string?> _outs = new()
     {
         ["react_url"] = "https://web", ["api_url"] = "https://api", ["qa_user"] = "qa@x.test", ["qa_password"] = "pw-1",
@@ -47,9 +48,10 @@ public class DeployServiceTests : CommandTestBase
         _probe.Get(default!, default).ReturnsForAnyArgs(new ProbeResult(200, "Healthy", "Kestrel"));
         _o.SigninRetrySeconds = "30";
         _telemetry.Prove(default!, default, default!, default!).ReturnsForAnyArgs(c => { c.ArgAt<List<string>?>(3)?.Add("pass in 30s"); return TelemetryOutcome.Pass; });
+        _flags.Register(default!, default!).ReturnsForAnyArgs(c => { c.ArgAt<List<string>?>(1)?.Add("flags: skipped: no flags.json"); return FlagRegisterOutcome.Skipped("no flags.json"); });
     }
 
-    private DeployService Sut => new(_gh.GitHub, _credential, _hcp, _tools, _probe, _git, Files, Paths, DotEnv, EnvSecrets.Over(DotEnv), _pause, _platform, _telemetry, Clock,
+    private DeployService Sut => new(_gh.GitHub, _credential, _hcp, _tools, _probe, _git, Files, Paths, DotEnv, EnvSecrets.Over(DotEnv), _pause, _platform, _telemetry, _flags, Clock,
         Options.Create(_o), Options.Create(new FactoryOptions { TempPath = Path.Combine(Path.GetTempPath(), "deploy-tmp") }));
 
     private static (FakeSession Session, Job Job) InDeploy(int attempts = 1)
@@ -113,6 +115,68 @@ public class DeployServiceTests : CommandTestBase
         Assert.False(r.Ok);
         Assert.Equal("## GitHub\nrun https://gh/runs/100: failure\n--- job deploy\nError: boom\n\n## HCP\nrun run-1: errored\nError: hcp says no", r.Log);
         _probe.DidNotReceiveWithAnyArgs().Get(default!, default);
+    }
+
+    // --- step 6a: flags (spec 28) ---------------------------------------------------------------
+
+    [Fact]
+    public void Flags_are_registered_in_the_clone_after_the_outputs_and_before_the_smoke_and_leave_their_lines()
+    {
+        var (s, j) = InDeploy(attempts: 2);
+
+        var r = Sut.Attempt(s, j, false, null);
+
+        Assert.True(r.Ok, r.Log);
+        Assert.Null(r.Note);
+        Received.InOrder(() =>
+        {
+            _hcp.Outputs(Arg.Any<string>(), Arg.Any<IReadOnlyList<string>>());
+            _flags.Register(Path.Combine(Work, "jobs", "J-001"), Arg.Any<List<string>>());
+            _probe.Get("https://web/api/health", Arg.Any<TimeSpan>());
+        });
+        Assert.Equal("flags: skipped: no flags.json" + Environment.NewLine, Files.Text(JobFile("J-001", "flags-2.log")));
+    }
+
+    [Fact]
+    public void Flags_with_no_store_pass_the_attempt_and_carry_the_note()
+    {
+        var (s, j) = InDeploy();
+        _flags.Register(default!, default!).ReturnsForAnyArgs(FlagRegisterOutcome.Skipped("no flags_table in IaC/envs/ephemeral.tfvars", "flags register skipped: no flag store"));
+
+        var r = Sut.Attempt(s, j, false, null);
+
+        Assert.True(r.Ok, r.Log);
+        Assert.Equal("flags register skipped: no flag store", r.Note);
+    }
+
+    [Fact]
+    public void A_failed_registration_ends_the_log_with_a_flags_section_and_nothing_is_smoked()
+    {
+        var (s, j) = InDeploy();
+        _flags.Register(default!, default!).ReturnsForAnyArgs(c =>
+        {
+            c.ArgAt<List<string>>(1).Add("flags: added preview/tags-page = true");
+            return FlagRegisterOutcome.Failed("az storage entity insert dev/tags-page failed: ERROR: denied");
+        });
+
+        var r = Sut.Attempt(s, j, false, null);
+
+        Assert.False(r.Ok);
+        Assert.Equal("## Flags\nError: flags: az storage entity insert dev/tags-page failed: ERROR: denied\nflags: added preview/tags-page = true", r.Log);
+        _probe.DidNotReceiveWithAnyArgs().Get(default!, default);
+        Assert.Null(Files.Text(JobFile("J-001", "flags-1.log")));
+    }
+
+    [Fact]
+    public void The_front_end_is_smoked_as_a_browser_navigation_and_each_request_gets_90_seconds()
+    {
+        var (s, j) = InDeploy();
+
+        Sut.Attempt(s, j, false, null);
+
+        // F1 (template B): the API answers / with the UI only for an HTML navigation, and its first request takes 35-45 s.
+        _probe.Received(1).Get("https://web", TimeSpan.FromSeconds(90), "text/html");
+        _probe.Received(1).Get("https://web/api/health", TimeSpan.FromSeconds(90), null);
     }
 
     [Fact]
