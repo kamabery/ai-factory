@@ -190,16 +190,18 @@ function ScaffoldForm({ proposal, hasTarget, sessApi }: { proposal: Partial<Scaf
   const { config } = useConfig()
   const [v, setV] = useState<Scaffold>({
     repo: proposal.repo, name: proposal.name ?? '', resource: proposal.resource ?? '', db: proposal.db ?? 'sqlite',
-    ui: proposal.ui ?? 'react', events: !!proposal.events, auth: !!proposal.auth,
+    ui: proposal.ui ?? 'react', events: !!proposal.events, auth: !!proposal.auth, hosting: proposal.hosting ?? 'containerapps',
   })
   const set = (patch: Partial<Scaffold>) => setV((x) => ({ ...x, ...patch }))
   const withRepo = proposal.repo !== undefined && !hasTarget
   const confirm = () => {
     const scaffold: Scaffold = { name: v.name.trim(), resource: v.resource.trim(), db: v.db, ui: v.ui, events: v.events, auth: v.auth }
+    // containerapps is the default, so only App Service F1 is sent (contract, "Targets").
+    if (v.hosting && v.hosting !== 'containerapps') scaffold.hosting = v.hosting
     if (withRepo) scaffold.repo = (v.repo ?? '').trim()
     sessApi('reply', { text: scaffoldText(scaffold), scaffold })
   }
-  const select = (id: string, value: string, options: string[], key: 'db' | 'ui') => (
+  const select = (id: string, value: string, options: string[], key: 'db' | 'ui' | 'hosting') => (
     <select id={id} value={value} onChange={(e) => set({ [key]: e.target.value })} className={control}>
       {options.map((o) => <option key={o}>{o}</option>)}
     </select>
@@ -213,6 +215,7 @@ function ScaffoldForm({ proposal, hasTarget, sessApi }: { proposal: Partial<Scaf
         <label htmlFor="sc-resource">Resource</label><input id="sc-resource" className={control} value={v.resource} onChange={(e) => set({ resource: e.target.value })} />
         <label htmlFor="sc-db">Data store</label>{select('sc-db', v.db, ['sqlite', 'sqlserver', 'postgres', 'none'], 'db')}
         <label htmlFor="sc-ui">Front end</label>{select('sc-ui', v.ui, ['react', 'blazor', 'blazor-maui', 'none'], 'ui')}
+        <label htmlFor="sc-hosting">Hosting</label>{select('sc-hosting', v.hosting ?? 'containerapps', ['containerapps', 'appservice-free'], 'hosting')}
         <label htmlFor="sc-events">Events</label><div><input type="checkbox" id="sc-events" checked={v.events} onChange={(e) => set({ events: e.target.checked })} /></div>
         <label htmlFor="sc-auth">Sign-in</label>
         <div><input type="checkbox" id="sc-auth" checked={v.auth} onChange={(e) => set({ auth: e.target.checked })} /> <small>Keycloak locally, Entra External ID in Azure; needs a web front end</small></div>

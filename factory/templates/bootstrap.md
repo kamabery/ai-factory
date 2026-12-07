@@ -3,7 +3,7 @@
 ## Intent
 Start the new project `{{name}}` from the `template-projects` templates, so later feature jobs work
 on a known scaffold. The human chose these options in the idea form: resource `{{resource}}`, data
-store `{{db}}`, front end `{{ui}}`, events `{{events}}`, sign-in `{{auth}}`. Nothing beyond the scaffold is built here;
+store `{{db}}`, front end `{{ui}}`, events `{{events}}`, sign-in `{{auth}}`, hosting `{{hosting}}`. Nothing beyond the scaffold is built here;
 the idea's features are specced after this job is merged.
 
 Invoke the `/aspire-starter:boot-strap-app` skill with the Skill tool (if it is not available, read
@@ -12,7 +12,8 @@ use its **answers-supplied** mode: name `{{name}}`, output directory `.` (the wo
 resource `{{resource}}`, data store `{{db}}`, events `{{events}}`, front end `{{ui}}`, sign-in
 `{{auth}}`. Do not
 interview anyone and do not install the template pack or `aspire-addon`; if either is missing, give
-up and say so. **Skip Phase 5** (graphify) and list it as a follow-up in build.md. The template
+up and say so. Hosting is not a skill answer: when AC1 lists `factory scaffold-hosting`, run it last, as listed,
+and commit its tfvars change on its own with the subject `scaffold: hosting`. **Skip Phase 5** (graphify) and list it as a follow-up in build.md. The template
 workspace is read-only. Commit each `dotnet new` and each `aspire-addon add` on its own, with a
 subject starting `scaffold: ` or `addon: ` (for example `addon: auth`), so later jobs can tell
 template code from the app's own.

@@ -1,6 +1,6 @@
 # 28: Feature flags: OpenFeature in the templates, a flag gate, and flagboard built by the factory
 
-**Status:** building (steps 1 `factory check flags`, 2 the `- Flag:` line and 3 flags in telemetry done 2026-12-04; 1b test files not scanned, found by template A5, done 2026-12-04; templates A and B merged (template-projects PRs #18, #19); 4 flags on previews and the F1 items done 2026-12-07; 5 flagboard next). **Branch:** `feature/28-feature-flags`. **Depends on:** 27, and
+**Status:** building (steps 1 `factory check flags`, 2 the `- Flag:` line and 3 flags in telemetry done 2026-12-04; 1b test files not scanned, found by template A5, done 2026-12-04; templates A and B merged (template-projects PRs #18, #19); 4 flags on previews and the F1 items done 2026-12-07; 5 flagboard: blockers 5a db none and 5b the hosting option done 2026-12-07, 5c template auth next). **Branch:** `feature/28-feature-flags`. **Depends on:** 27, and
 template-projects specs `feature-flags-openfeature.md` (A) and `appservice-free-hosting.md` (B) merged.
 Proven on the local board only (README, "Both boards at the end").
 
@@ -92,6 +92,16 @@ Contract first (`docs/FACTORY-CONTRACT.md`: "Gate", "factory commands", the spec
   is applied by hand, never by the factory.
 - Registering an app with flagboard: an app is added by a Terraform variable (app name + identity principal id), not
   through the UI. The UI lists what Terraform created.
+
+**Before the idea (Kurt, 2026-12-07).** Five blockers, each settled:
+
+| # | Blocker | Decision |
+| --- | --- | --- |
+| 5a | The factory refused `db: none` | Allowed (contract, "Targets"); refused with `events`, which has no event store to pair with it. |
+| 5b | Hosting was not a scaffold option | A **scaffold option**, `hosting` (`containerapps` / `appservice-free`), refused with `events` or `sqlite` as the template's guards refuse them. `appservice-free` adds a last scaffold command, `factory scaffold-hosting appservice-free`, which sets `hosting` and `location = "westus2"` in every `IaC/envs/*.tfvars` (the canary runs it in process). Not chosen: the bootstrap spec's agent editing the tfvars. |
+| 5c | Template auth on App Service, and a `FlagAdmin` role | A template-projects PR first: `Auth__*` wired into `appservice.tf`, plus **generic app-role support** (an `app_roles` variable on the Entra app registration and a role policy in the API), so flagboard only declares `FlagAdmin`. Not chosen: the role built by a flagboard job. |
+| 5d | The self-hosted board runs what was last published | **Republish from `feature/28-feature-flags`** before the idea; spec 28 stays one PR. Not chosen: merging steps 1-4 first. |
+| 5e | Flagboard's previews need the account its own Terraform creates | A **separate root, `IaC/flagstore`**, in flagboard's repo (the account, a table per registered app, reader and contributor RBAC), applied by hand once after the bootstrap merges. Until then flagboard's previews run manifest-only (step 4 skips with a note); then a human commit points `ephemeral.tfvars` at it, and each preview's identity gets Table Data Contributor on the account. Not chosen: an account made by hand with `az` and imported later; the previews platform owning it. |
 
 ### Out
 

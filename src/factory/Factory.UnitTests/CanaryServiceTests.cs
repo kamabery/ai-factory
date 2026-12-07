@@ -469,6 +469,31 @@ public class CanaryServiceTests : CommandTestBase
     }
 
     [Fact]
+    public void Appservice_free_hosting_is_set_in_process_not_by_running_factory()
+    {
+        _canary.Options().Returns(_ => new JsonObject { ["name"] = "canary", ["resource"] = "Item", ["db"] = "none", ["ui"] = "react", ["hosting"] = "appservice-free" });
+        string? committed = null;
+        _git.On("commit", () => { committed = Files.Text(Tfvars); return new Factory.Core.Abstractions.GitResult(0, ""); });
+
+        Sut.Run(_session, true, false);
+
+        Assert.Contains("hosting = \"appservice-free\"", committed);
+        Assert.Contains("location = \"westus2\"", committed);
+        _tools.DidNotReceive().Run(Arg.Any<string>(), "factory", Arg.Any<IReadOnlyList<string>>());
+    }
+
+    [Fact]
+    public void A_failed_hosting_step_stops_the_canary_before_anything_deploys()
+    {
+        _canary.Options().Returns(_ => new JsonObject { ["name"] = "canary", ["resource"] = "Item", ["db"] = "none", ["ui"] = "react", ["hosting"] = "appservice-free" });
+        _tools.Run(default!, default!, default!).ReturnsForAnyArgs(new ToolResult(0, ""));
+
+        Assert.Throws<FactoryException>(() => Sut.Run(_session, true, false));
+
+        Assert.Equal("scaffold: factory scaffold-hosting appservice-free: no IaC/envs/*.tfvars here; run it in the scaffold's root after dotnet new", (string?)Canary["error"]);
+    }
+
+    [Fact]
     public void Full_needs_the_tfvars_to_set_use_platform_in()
     {
         _canary.Options().Returns(new JsonObject { ["name"] = "canary", ["resource"] = "Item", ["db"] = "sqlite", ["ui"] = "none" });

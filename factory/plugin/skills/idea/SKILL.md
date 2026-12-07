@@ -48,7 +48,8 @@ Below, "the target" means that clone whenever you read files.
   features are started later, one idea each. Ask for the scaffold options in one AskUserQuestion round: `name`
   (`^[a-z][a-z0-9]*$`, default from the repo name), `resource` (PascalCase, the main thing the app
   manages), `db` (sqlite / sqlserver / postgres / none: Table Storage only, no events), `ui` (react / blazor / blazor-maui / none),
-  `events` (true / false). Take the defaults from the human's description where they gave one.
+  `events` (true / false), `hosting` (containerapps, the default / appservice-free: App Service F1 in westus2, the
+  cheapest; not with events or sqlite). Take the defaults from the human's description where they gave one.
 - **`feature=<k> from=<I-NNN>`** (from `factory idea <owner/name> --feature <k>`, which checked it): this idea
   is feature k of repo idea I-NNN. Run `F product I-NNN` for the feature's heading and text, and its `home`.
   Read `docs/PRODUCT.md` in the clone and the code first: the human already said what the app is and what

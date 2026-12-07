@@ -7,6 +7,9 @@ namespace Factory.Core;
 /// <summary>A bootstrap's (and the canary's) scaffold options (contract, "Targets"): factory.ps1's Test-Scaffold.</summary>
 public static partial class Scaffold
 {
+    /// <summary>The last command of an <c>appservice-free</c> scaffold: the factory CLI, which the canary runs in process.</summary>
+    public const string HostingCommand = "factory scaffold-hosting appservice-free";
+
     /// <summary>The <c>db</c> values, in the order the idea session offers them.</summary>
     public static readonly IReadOnlyList<string> Dbs = ["sqlite", "sqlserver", "postgres", "none"];
     private static readonly string[] Uis = ["react", "blazor", "blazor-maui", "none"];
@@ -26,12 +29,19 @@ public static partial class Scaffold
         if (o.ContainsKey("auth") && !IsBool(o["auth"])) return "scaffold auth must be true or false";
         if (o.ContainsKey("auth") && PsJsonReader.Truthy(o["auth"]) && PsJsonReader.Is(ui, "none"))
             return "scaffold auth needs a web front end (react, blazor or blazor-maui) for sign-in to redirect back to";
+        if (!o.ContainsKey("hosting")) return null;
+        if (PsJsonReader.Str(o["hosting"]) is not { } hosting || !ScaffoldHosting.Values.Contains(hosting, StringComparer.Ordinal))
+            return $"scaffold hosting '{PsJsonReader.Text(o["hosting"])}' must be containerapps or appservice-free";
+        if (hosting != ScaffoldHosting.AppServiceFree) return null;
+        // The template's IaC/guards.tf refuses these two; the factory says so before a bootstrap job is made.
+        if (PsJsonReader.Is(db, "sqlite")) return "scaffold hosting appservice-free takes db none, postgres or sqlserver: sqlite's file share mounts into Container Apps";
+        if (PsJsonReader.Truthy(o["events"])) return "scaffold hosting appservice-free hosts the API alone, and events need containerapps";
         return null;
     }
 
     /// <summary>
     /// factory.ps1's Scaffold-Commands: the commands that scaffold a project from the templates, in order. A
-    /// bootstrap job's builder and the canary run the same ones; auth comes after the front end it reads.
+    /// bootstrap job's builder and the canary run the same ones; auth comes after the front end it reads, and hosting last.
     /// </summary>
     public static IReadOnlyList<string> Commands(JsonObject sc)
     {
@@ -42,6 +52,7 @@ public static partial class Scaffold
         else if (PsJsonReader.Is(ui, "blazor-maui")) cmds.Add("aspire-addon add ui-blazor --web true --maui true");
         if (PsJsonReader.Truthy(sc["events"])) cmds.Add("aspire-addon add events");
         if (PsJsonReader.Truthy(sc["auth"])) cmds.Add("aspire-addon add auth");
+        if (PsJsonReader.Is(PsJsonReader.Str(sc["hosting"]), ScaffoldHosting.AppServiceFree)) cmds.Add(HostingCommand);
         return cmds;
     }
 

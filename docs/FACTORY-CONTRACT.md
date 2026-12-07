@@ -132,6 +132,7 @@ Scaffold options (`-Scaffold <json>` on `new-idea`, `idea.scaffold` on the board
 | `ui` | `react`, `blazor`, `blazor-maui`, `none` |
 | `events` | `true` / `false`; the event store follows `db` (fisher, polecat, marten); refused with `db: none`, which has no event store |
 | `auth` | optional, `true` / `false`: sign-in (`aspire-addon add auth`: Keycloak locally, Entra External ID in Azure); refused with `ui: none` |
+| `hosting` | optional, `containerapps` (the default) / `appservice-free` (spec 28): the template's App Service F1 hosting, the API serving the UI. `appservice-free` is refused with `events: true` (the API alone is hosted) and with `db: sqlite` (its file share mounts into Container Apps), as the template's guards refuse them, and adds a last scaffold command, [`factory scaffold-hosting appservice-free`](#factory-commands) |
 
 The template workspace is `$env:FACTORY_TEMPLATES`, else `<parent of this repo>\template-projects` in a checkout
 install and `<profile>/template-projects` in a tool install (see [Installs](#installs-a-checkout-or-the-dotnet-tool)).
@@ -1432,6 +1433,18 @@ key` or `flag '<key>' has no boolean default` (n counted from 1); `has '<key>' m
 argument that is not an option, a `--flag` with no value) prints `check refused: <reason>` and exits 2. It reads no
 state and takes no board lock.
 
+**`factory scaffold-hosting appservice-free`** (spec 28) is the last scaffold command of a target whose
+[scaffold options](#targets) say `hosting: appservice-free`: the template sets hosting in `IaC/envs/<env>.tfvars`, not
+through a `dotnet new` option. From the current directory (the scaffold's root), in every `IaC/envs/*.tfvars` it sets
+`hosting = "appservice-free"` and `location = "westus2"` (App Service F1 quota is zero in centralus, eastus and
+eastus2): each line that sets the variable is replaced, and a missing one is added at the end, after the comment
+`# App Service F1 (factory scaffold-hosting): F1 quota is zero in centralus, eastus and eastus2.` when hosting is
+added. The file keeps its line endings. It prints `scaffold-hosting: <path> set` per file (the path relative, with
+`/`) and exits 0. With no `IaC/envs/*.tfvars` it prints `scaffold-hosting refused: no IaC/envs/*.tfvars here; run it in
+the scaffold's root after dotnet new` and exits 2, as it does for any argument but `appservice-free`
+(`scaffold-hosting refused: usage: factory scaffold-hosting appservice-free`). It reads no state and takes no board
+lock; run again, it changes nothing.
+
 **`factory check telemetry <J-NNN>`** (spec 26) re-runs [deploy step 7b](#deploy), the telemetry proof, against the
 job's live preview, by hand or for an agent: it reads the workspace's outputs from HCP (the job's `deploy.workspaceId`),
 writes nothing to the board, and prints the step's lines, then `telemetry: pass`, `telemetry: miss: <why>` or
@@ -1994,7 +2007,7 @@ it is due" above) and exits 0.
 1a. Wakes the platform when it is not `awake` (phase `wake`), as `deploy` does.
 2. Scaffolds into `<work>\canary` (emptied first): `dotnet new aspire-base -n <name> -o .
    --dbProvider <db> --resource <resource>`, then `aspire-addon add ui-<ui>` (and `add auth` when
-   the options say so) - the commands a bootstrap job runs, with no agent.
+   the options say so, and `factory scaffold-hosting appservice-free`, run in process, for that hosting) - the commands a bootstrap job runs, with no agent.
 3. Creates the repo if it is missing (private, as `checkout` does) and force-pushes the scaffold to
    its `main`, where GitHub looks for `deploy.yml`.
 4. Deploys it as environment `j000` (workspace `<repo name>-j000`) through the same steps as

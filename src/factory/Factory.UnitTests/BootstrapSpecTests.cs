@@ -15,7 +15,10 @@ public class BootstrapSpecTests
         new[] { "dotnet new aspire-base -n shop -o . --dbProvider postgres --resource Product", "aspire-addon add ui-blazor --web true --maui true", "aspire-addon add events" })]
     [InlineData("""{"name":"a","resource":"B","db":"sqlserver","ui":"blazor","events":false,"auth":true}""",
         new[] { "dotnet new aspire-base -n a -o . --dbProvider sqlserver --resource B", "aspire-addon add ui-blazor --web true --maui false", "aspire-addon add auth" })]
-    public void Commands_scaffold_then_ui_then_events_then_auth(string sc, string[] expected)
+    [InlineData("""{"name":"flagboard","resource":"Flag","db":"none","ui":"react","auth":true,"hosting":"appservice-free"}""",
+        new[] { "dotnet new aspire-base -n flagboard -o . --dbProvider none --resource Flag", "aspire-addon add ui-react", "aspire-addon add auth", "factory scaffold-hosting appservice-free" })]
+    [InlineData("""{"name":"todo","resource":"Todo","db":"sqlite","ui":"none","hosting":"containerapps"}""", new[] { "dotnet new aspire-base -n todo -o . --dbProvider sqlite --resource Todo" })]
+    public void Commands_scaffold_then_ui_then_events_then_auth_then_hosting(string sc, string[] expected)
     {
         Assert.Equal(expected, Scaffold.Commands(Sc(sc)));
     }
@@ -54,6 +57,8 @@ public class BootstrapSpecTests
         var lines = BootstrapSpec.Lines(Sc("""{"name":"x","resource":"X","db":"sqlite","ui":"blazor","auth":true}"""), "o/x", "{{auth}}\r\n{{gate}}", "t");
 
         Assert.Equal("true", lines[0]);
+        Assert.Equal("containerapps", BootstrapSpec.Lines(Sc("""{"name":"x","resource":"X","db":"sqlite","ui":"none"}"""), "o/x", "{{hosting}}", "t")[0]);
+        Assert.Equal("appservice-free", BootstrapSpec.Lines(Sc("""{"name":"x","resource":"X","db":"none","ui":"none","hosting":"appservice-free"}"""), "o/x", "{{hosting}}", "t")[0]);
         Assert.DoesNotContain(lines, l => l.StartsWith("- ui", StringComparison.Ordinal));
     }
 

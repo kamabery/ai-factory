@@ -88,7 +88,7 @@ export type ToolUse = { name?: string; input?: Record<string, unknown> }
 
 type ToolInput = {
   questions?: { question: string }[]; specs?: unknown[]; k?: number; path?: string; pattern?: string
-  name?: string; resource?: string; db?: string; ui?: string; events?: boolean; auth?: boolean
+  name?: string; resource?: string; db?: string; ui?: string; events?: boolean; auth?: boolean; hosting?: string
 }
 
 export function toolLine(b: ToolUse): string {
@@ -156,7 +156,7 @@ export function answersText(questions: { question: string }[], picks: string[][]
   }).join('\n\n')
 }
 
-export type Scaffold = { repo?: string; name: string; resource: string; db: string; ui: string; events: boolean; auth: boolean }
+export type Scaffold = { repo?: string; name: string; resource: string; db: string; ui: string; events: boolean; auth: boolean; hosting?: string }
 
 export const scaffoldText = (s: Scaffold) =>
-  `Scaffold confirmed: ${s.repo ? `repo ${s.repo}, ` : ''}name ${s.name}, resource ${s.resource}, data store ${s.db}, front end ${s.ui}, ${s.events ? 'with' : 'no'} events.`
+  `Scaffold confirmed: ${s.repo ? `repo ${s.repo}, ` : ''}name ${s.name}, resource ${s.resource}, data store ${s.db}, front end ${s.ui}, ${s.events ? 'with' : 'no'} events${s.hosting ? `, hosting ${s.hosting}` : ''}.`

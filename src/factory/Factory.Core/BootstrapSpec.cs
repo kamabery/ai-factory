@@ -23,6 +23,7 @@ public static partial class BootstrapSpec
             ["ui"] = PsJsonReader.Text(sc["ui"]),
             ["events"] = Bool(sc["events"]),
             ["auth"] = Bool(sc["auth"]),
+            ["hosting"] = PsJsonReader.Str(sc["hosting"]) ?? ScaffoldHosting.ContainerApps,
             ["target"] = target,
             ["templates"] = templatesRoot,
             ["gate"] = string.Join("\n", gate),

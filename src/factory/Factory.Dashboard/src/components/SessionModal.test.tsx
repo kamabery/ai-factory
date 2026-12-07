@@ -98,13 +98,22 @@ describe('an idea session', () => {
     })
   })
 
-  it('a new target: offers db none (Table Storage only), as the scaffold check does', async () => {
-    session(() => ({ ...summary, target: undefined, pending: { id: 'p', name: 'propose_scaffold', input: { repo: 'flagboard', name: 'flagboard', resource: 'Flag', db: 'none', ui: 'react', events: false, auth: true } } }))
+  it('a new target: offers db none and appservice-free hosting, as the scaffold check does', async () => {
+    const calls = session(() => ({ ...summary, target: undefined, pending: { id: 'p', name: 'propose_scaffold', input: { repo: 'flagboard', name: 'flagboard', resource: 'Flag', db: 'none', ui: 'react', events: false, auth: true } } }))
     const { $ } = renderApp()
     await openSession()
     await waitFor(() => expect($('#sc-repo')).toHaveValue('flagboard'))
     expect([...($('#sc-db') as HTMLSelectElement).options].map((o) => o.value)).toEqual(['sqlite', 'sqlserver', 'postgres', 'none'])
     expect($('#sc-db')).toHaveValue('none')
+    expect([...($('#sc-hosting') as HTMLSelectElement).options].map((o) => o.value)).toEqual(['containerapps', 'appservice-free'])
+    expect($('#sc-hosting')).toHaveValue('containerapps')
+    fireEvent.change($('#sc-hosting')!, { target: { value: 'appservice-free' } })
+    fireEvent.click($('#s-confirm-scaffold')!)
+    await waitFor(() => expect(writes(calls)).toHaveLength(1))
+    expect(writes(calls)[0].body).toEqual({
+      text: 'Scaffold confirmed: repo flagboard, name flagboard, resource Flag, data store none, front end react, no events, hosting appservice-free.',
+      scaffold: { repo: 'flagboard', name: 'flagboard', resource: 'Flag', db: 'none', ui: 'react', events: false, auth: true, hosting: 'appservice-free' },
+    })
   })
 
   it('decides each spec, edits one, and closes the session when every spec is decided', async () => {
