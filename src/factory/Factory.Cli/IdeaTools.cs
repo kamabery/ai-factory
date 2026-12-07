@@ -55,7 +55,7 @@ public sealed partial class IdeaTools(IdeaFiles files, string session)
                 ("repo", Str("required when there is no target yet: the new GitHub repo name, lower-case (the owner is given)")),
                 ("name", Str("lower-case letters and digits, starting with a letter")),
                 ("resource", Str("PascalCase: the main thing the app manages")),
-                ("db", Obj(("type", "string"), ("enum", new JsonArray("sqlite", "sqlserver", "postgres")))),
+                ("db", Obj(("type", "string"), ("enum", new JsonArray([.. Scaffold.Dbs.Select(d => JsonValue.Create(d))])))),
                 ("ui", Obj(("type", "string"), ("enum", new JsonArray("react", "blazor", "blazor-maui", "none")))),
                 ("events", Obj(("type", "boolean"))),
                 ("auth", Obj(("type", "boolean"), ("description", "sign-in: Keycloak locally, Entra External ID in Azure; only with a web ui (not none)")))),

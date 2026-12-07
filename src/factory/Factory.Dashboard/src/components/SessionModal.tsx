@@ -211,7 +211,7 @@ function ScaffoldForm({ proposal, hasTarget, sessApi }: { proposal: Partial<Scaf
         {withRepo && <><label htmlFor="sc-repo">Repo</label><div className="flex items-center gap-1">{config.owner}/<input id="sc-repo" className={control} value={v.repo ?? ''} onChange={(e) => set({ repo: e.target.value })} /></div></>}
         <label htmlFor="sc-name">Name</label><input id="sc-name" className={control} value={v.name} onChange={(e) => set({ name: e.target.value })} />
         <label htmlFor="sc-resource">Resource</label><input id="sc-resource" className={control} value={v.resource} onChange={(e) => set({ resource: e.target.value })} />
-        <label htmlFor="sc-db">Data store</label>{select('sc-db', v.db, ['sqlite', 'sqlserver', 'postgres'], 'db')}
+        <label htmlFor="sc-db">Data store</label>{select('sc-db', v.db, ['sqlite', 'sqlserver', 'postgres', 'none'], 'db')}
         <label htmlFor="sc-ui">Front end</label>{select('sc-ui', v.ui, ['react', 'blazor', 'blazor-maui', 'none'], 'ui')}
         <label htmlFor="sc-events">Events</label><div><input type="checkbox" id="sc-events" checked={v.events} onChange={(e) => set({ events: e.target.checked })} /></div>
         <label htmlFor="sc-auth">Sign-in</label>

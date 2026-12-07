@@ -38,6 +38,16 @@ public class IdeaMcpTests : CommandTestBase
     }
 
     [Fact]
+    public void Propose_scaffold_offers_the_db_values_the_scaffold_check_accepts()
+    {
+        var r = Talk("""{"jsonrpc":"2.0","id":1,"method":"tools/list"}""");
+
+        var tool = r[0]["result"]!["tools"]!.AsArray().Single(t => (string?)t!["name"] == "propose_scaffold")!;
+        Assert.Equal(["sqlite", "sqlserver", "postgres", "none"],
+            tool["inputSchema"]!["properties"]!["db"]!["enum"]!.AsArray().Select(v => (string)v!));
+    }
+
+    [Fact]
     public void An_unknown_method_and_a_bad_line_are_errors()
     {
         var r = Talk("""{"jsonrpc":"2.0","id":1,"method":"resources/list"}""", "{not json");

@@ -98,6 +98,15 @@ describe('an idea session', () => {
     })
   })
 
+  it('a new target: offers db none (Table Storage only), as the scaffold check does', async () => {
+    session(() => ({ ...summary, target: undefined, pending: { id: 'p', name: 'propose_scaffold', input: { repo: 'flagboard', name: 'flagboard', resource: 'Flag', db: 'none', ui: 'react', events: false, auth: true } } }))
+    const { $ } = renderApp()
+    await openSession()
+    await waitFor(() => expect($('#sc-repo')).toHaveValue('flagboard'))
+    expect([...($('#sc-db') as HTMLSelectElement).options].map((o) => o.value)).toEqual(['sqlite', 'sqlserver', 'postgres', 'none'])
+    expect($('#sc-db')).toHaveValue('none')
+  })
+
   it('decides each spec, edits one, and closes the session when every spec is decided', async () => {
     const specs = (n: number) => [
       { k: 1, title: 'Tag a book', decision: n >= 1 ? 'approved' : undefined, job: n >= 1 ? 'J-2' : undefined },

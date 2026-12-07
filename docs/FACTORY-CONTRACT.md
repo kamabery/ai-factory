@@ -128,9 +128,9 @@ Scaffold options (`-Scaffold <json>` on `new-idea`, `idea.scaffold` on the board
 | --- | --- |
 | `name` | `^[a-z][a-z0-9]*$`; the templates' `-n` (gives `todo.slnx`, `src/todo.api`, `tests/todo.api.tests`) |
 | `resource` | `^[A-Z][A-Za-z0-9]*$`; the templates' `--resource` |
-| `db` | `sqlite`, `sqlserver`, `postgres` |
+| `db` | `sqlite`, `sqlserver`, `postgres`, `none` (no SQL database: the data lives in Table Storage, the templates' `--dbProvider none`) |
 | `ui` | `react`, `blazor`, `blazor-maui`, `none` |
-| `events` | `true` / `false`; the event store follows `db` (fisher, polecat, marten) |
+| `events` | `true` / `false`; the event store follows `db` (fisher, polecat, marten); refused with `db: none`, which has no event store |
 | `auth` | optional, `true` / `false`: sign-in (`aspire-addon add auth`: Keycloak locally, Entra External ID in Azure); refused with `ui: none` |
 
 The template workspace is `$env:FACTORY_TEMPLATES`, else `<parent of this repo>\template-projects` in a checkout
