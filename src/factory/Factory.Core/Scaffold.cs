@@ -22,6 +22,8 @@ public static partial class Scaffold
         var resource = PsJsonReader.Text(o["resource"]);
         if (!Name().IsMatch(name)) return $"scaffold name '{name}' must be lower-case letters and digits, starting with a letter";
         if (!Resource().IsMatch(resource)) return $"scaffold resource '{resource}' must be PascalCase";
+        // --resource renames the sample's WidgetsController; as Flag it lands on the feature-flag API's FlagsController.
+        if (resource == "Flag") return "scaffold resource 'Flag' is taken by the templates' feature-flag API (FlagsController); name the resource something else";
         if (PsJsonReader.Str(o["db"]) is not { } db || !Dbs.Contains(db, StringComparer.Ordinal)) return $"scaffold db '{PsJsonReader.Text(o["db"])}' must be sqlite, sqlserver, postgres or none";
         if (PsJsonReader.Str(o["ui"]) is not { } ui || !Uis.Contains(ui, StringComparer.Ordinal)) return $"scaffold ui '{PsJsonReader.Text(o["ui"])}' must be react, blazor, blazor-maui or none";
         if (o.ContainsKey("events") && !IsBool(o["events"])) return "scaffold events must be true or false";

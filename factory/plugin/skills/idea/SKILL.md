@@ -47,7 +47,7 @@ Below, "the target" means that clone whenever you read files.
 - **New target:** this is a **New repo** idea (contract, "Ideas"): it makes the app, and its
   features are started later, one idea each. Ask for the scaffold options in one AskUserQuestion round: `name`
   (`^[a-z][a-z0-9]*$`, default from the repo name), `resource` (PascalCase, the main thing the app
-  manages), `db` (sqlite / sqlserver / postgres / none: Table Storage only, no events), `ui` (react / blazor / blazor-maui / none),
+  manages; not `Flag`, which the templates' feature-flag API already uses), `db` (sqlite / sqlserver / postgres / none: Table Storage only, no events), `ui` (react / blazor / blazor-maui / none),
   `events` (true / false), `hosting` (containerapps, the default / appservice-free: App Service F1 in westus2, the
   cheapest; not with events or sqlite). Take the defaults from the human's description where they gave one.
 - **`feature=<k> from=<I-NNN>`** (from `factory idea <owner/name> --feature <k>`, which checked it): this idea

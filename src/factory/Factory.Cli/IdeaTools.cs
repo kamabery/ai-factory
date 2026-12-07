@@ -54,7 +54,7 @@ public sealed partial class IdeaTools(IdeaFiles files, string session)
             Tool("propose_scaffold", "New target only: propose its scaffold options; the human confirms or edits them in a form. Ends your turn.", Schema(Obj(
                 ("repo", Str("required when there is no target yet: the new GitHub repo name, lower-case (the owner is given)")),
                 ("name", Str("lower-case letters and digits, starting with a letter")),
-                ("resource", Str("PascalCase: the main thing the app manages")),
+                ("resource", Str("PascalCase: the main thing the app manages; not Flag, which the templates' feature-flag API already uses")),
                 ("db", Obj(("type", "string"), ("enum", new JsonArray([.. Scaffold.Dbs.Select(d => JsonValue.Create(d))])))),
                 ("ui", Obj(("type", "string"), ("enum", new JsonArray("react", "blazor", "blazor-maui", "none")))),
                 ("events", Obj(("type", "boolean"))),

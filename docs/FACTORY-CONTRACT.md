@@ -127,7 +127,7 @@ Scaffold options (`-Scaffold <json>` on `new-idea`, `idea.scaffold` on the board
 | Key | Values |
 | --- | --- |
 | `name` | `^[a-z][a-z0-9]*$`; the templates' `-n` (gives `todo.slnx`, `src/todo.api`, `tests/todo.api.tests`) |
-| `resource` | `^[A-Z][A-Za-z0-9]*$`; the templates' `--resource` |
+| `resource` | `^[A-Z][A-Za-z0-9]*$`; the templates' `--resource`; not `Flag`, which the templates' feature-flag API already uses (its `FlagsController`, spec 28): `scaffold resource 'Flag' is taken by the templates' feature-flag API (FlagsController); name the resource something else` |
 | `db` | `sqlite`, `sqlserver`, `postgres`, `none` (no SQL database: the data lives in Table Storage, the templates' `--dbProvider none`) |
 | `ui` | `react`, `blazor`, `blazor-maui`, `none` |
 | `events` | `true` / `false`; the event store follows `db` (fisher, polecat, marten); refused with `db: none`, which has no event store |

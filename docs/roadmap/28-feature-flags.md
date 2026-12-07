@@ -102,6 +102,7 @@ Contract first (`docs/FACTORY-CONTRACT.md`: "Gate", "factory commands", the spec
 | 5c | Template auth on App Service, and a `FlagAdmin` role | A template-projects PR first: `Auth__*` wired into `appservice.tf`, plus **generic app-role support** (an `app_roles` variable on the Entra app registration and a role policy in the API), so flagboard only declares `FlagAdmin`. Not chosen: the role built by a flagboard job. |
 | 5d | The self-hosted board runs what was last published | **Republish from `feature/28-feature-flags`** before the idea; spec 28 stays one PR. Not chosen: merging steps 1-4 first. |
 | 5e | Flagboard's previews need the account its own Terraform creates | A **separate root, `IaC/flagstore`**, in flagboard's repo (the account, a table per registered app, reader and contributor RBAC), applied by hand once after the bootstrap merges. Until then flagboard's previews run manifest-only (step 4 skips with a note); then a human commit points `ephemeral.tfvars` at it, and each preview's identity gets Table Data Contributor on the account. Not chosen: an account made by hand with `az` and imported later; the previews platform owning it. |
+| 5f | `--resource Flag` does not build (found by template-projects PR #20's matrix row): the sample's `WidgetsController` becomes a second `FlagsController` | **The factory refuses `resource: Flag`** in the scaffold check, and the grill is told. Not chosen: renaming the template's feature-flag controller. |
 
 ### Out
 
