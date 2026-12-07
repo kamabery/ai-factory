@@ -103,6 +103,7 @@ Contract first (`docs/FACTORY-CONTRACT.md`: "Gate", "factory commands", the spec
 | 5d | The self-hosted board runs what was last published | **Republish from `feature/28-feature-flags`** before the idea; spec 28 stays one PR. Not chosen: merging steps 1-4 first. |
 | 5e | Flagboard's previews need the account its own Terraform creates | A **separate root, `IaC/flagstore`**, in flagboard's repo (the account, a table per registered app, reader and contributor RBAC), applied by hand once after the bootstrap merges. Until then flagboard's previews run manifest-only (step 4 skips with a note); then a human commit points `ephemeral.tfvars` at it, and each preview's identity gets Table Data Contributor on the account. Not chosen: an account made by hand with `az` and imported later; the previews platform owning it. |
 | 5f | `--resource Flag` does not build (found by template-projects PR #20's matrix row): the sample's `WidgetsController` becomes a second `FlagsController` | **The factory refuses `resource: Flag`** in the scaffold check, and the grill is told. Not chosen: renaming the template's feature-flag controller. |
+| 5g | Flagboard shows each flag's manifest description (S-023 grill: a `Description` column on the row) | Deploy step 6a writes `Description` with the insert and merges it alone into a kept row (`az storage entity merge`), so `Enabled` is never touched. |
 
 ### Out
 

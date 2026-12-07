@@ -1771,8 +1771,12 @@ which owns that app and holds Graph's `Application.ReadWrite.OwnedBy`, so it can
    elsewhere) is added with `az storage entity insert --auth-mode login --account-name <account> --table-name <name>
    --entity PartitionKey=<env> RowKey=<key> Enabled=<true|false> Enabled@odata.type=Edm.Boolean --if-exists fail
    --only-show-errors --output none`, where `<account>` is the last segment of `storage_account_id`. An answer of
-   `EntityAlreadyExists` keeps the row as it is: a value a human set survives. These are the rows template A's
-   `FlagRegistrar` writes (a `j<NNN>` preview reads `preview`). Each row logs `flags: added <env>/<key> = <value>` or
+   `EntityAlreadyExists` keeps the row's `Enabled` as it is: a value a human set survives. A flag with a non-empty
+   string `description` in `flags.json` also carries it (flagboard shows it, spec 28 step 5g): the insert adds
+   `Description=<description>`, and a kept row gets it with `az storage entity merge --auth-mode login --account-name
+   <account> --table-name <name> --entity PartitionKey=<env> RowKey=<key> Description=<description> --only-show-errors
+   --output none`, which writes only that column, so the description follows the manifest and `Enabled` is never
+   touched. These are the rows template A's `FlagRegistrar` writes (a `j<NNN>` preview reads `preview`). Each row logs `flags: added <env>/<key> = <value>` or
    `flags: kept <env>/<key>`, then `flags: <added> added, <kept> kept in <name>`. A `flags.json` that does not parse,
    or any other `az` error, fails the attempt, and `deploy-<a>.log` ends with a `## Flags` section (`Error: flags:
    <why>` and the lines so far). A pass or a skip leaves the lines in `jobs/<id>/flags-<a>.log`.

@@ -101,6 +101,57 @@ public class FlagRegisterTests
     }
 
     [Fact]
+    public void A_description_is_inserted_with_the_row_and_merged_alone_into_a_kept_row()
+    {
+        _files.Put(Manifest, """[{ "key": "tags-page", "default": false, "description": "Tags page, with filters" }]""");
+        _files.Put(Tfvars, Store);
+        var calls = new List<IReadOnlyList<string>>();
+        _tools.Az(default!).ReturnsForAnyArgs(c =>
+        {
+            var a = c.Arg<IReadOnlyList<string>>();
+            calls.Add(a);
+            return a.Contains("insert") && a.Contains("PartitionKey=dev")
+                ? new ToolResult(1, "ERROR: The specified entity already exists.\nErrorCode:EntityAlreadyExists")
+                : new ToolResult(0, "");
+        });
+
+        Assert.Equal(FlagRegisterOutcome.Pass, Register());
+
+        Assert.Contains("Description=Tags page, with filters", calls[0]);
+        Assert.Equal(
+            "storage entity merge --auth-mode login --account-name stflags01 --table-name todo "
+            + "--entity PartitionKey=dev RowKey=tags-page Description=Tags page, with filters --only-show-errors --output none",
+            string.Join(' ', calls.Single(a => a.Contains("merge"))));
+        Assert.DoesNotContain(calls.Single(a => a.Contains("merge")), x => x.StartsWith("Enabled", StringComparison.Ordinal));
+        Assert.Contains("flags: kept dev/tags-page, description updated", _lines);
+    }
+
+    [Fact]
+    public void Without_a_description_a_kept_row_is_not_touched()
+    {
+        _files.Put(Manifest, """[{ "key": "tags-page", "default": false }]""");
+        _files.Put(Tfvars, Store);
+        _tools.Az(default!).ReturnsForAnyArgs(new ToolResult(1, "ErrorCode:EntityAlreadyExists"));
+
+        Assert.Equal(FlagRegisterOutcome.Pass, Register());
+
+        _tools.DidNotReceive().Az(Arg.Is<IReadOnlyList<string>>(a => a.Contains("merge")));
+        _tools.DidNotReceive().Az(Arg.Is<IReadOnlyList<string>>(a => a.Any(x => x.StartsWith("Description=", StringComparison.Ordinal))));
+    }
+
+    [Fact]
+    public void A_failed_description_merge_fails_the_attempt()
+    {
+        _files.Put(Manifest, """[{ "key": "tags-page", "default": false, "description": "Tags" }]""");
+        _files.Put(Tfvars, Store);
+        _tools.Az(default!).ReturnsForAnyArgs(c => c.Arg<IReadOnlyList<string>>().Contains("merge")
+            ? new ToolResult(1, "ERROR: AuthorizationPermissionMismatch")
+            : new ToolResult(1, "ErrorCode:EntityAlreadyExists"));
+
+        Assert.Equal(FlagRegisterOutcome.Failed("az storage entity merge preview/tags-page failed: ERROR: AuthorizationPermissionMismatch"), Register());
+    }
+
+    [Fact]
     public void Any_other_az_error_fails_with_its_first_line_and_stops()
     {
         _files.Put(Manifest, """[{ "key": "tags-page", "default": false }]""");

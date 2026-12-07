@@ -43,7 +43,10 @@ public static partial class FlagRegistration
             if (string.IsNullOrEmpty(key)) throw new FormatException($"{FlagCheck.Manifest} flag {n} has no key");
             if (!flag.TryGetProperty("default", out var d) || d.ValueKind is not (JsonValueKind.True or JsonValueKind.False))
                 throw new FormatException($"{FlagCheck.Manifest} flag '{key}' has no boolean default");
-            rows.AddRange(Environments.Select(env => new FlagRow(env, key, env == Preview || d.GetBoolean())));
+            var description = flag.TryGetProperty("description", out var t) && t.ValueKind == JsonValueKind.String && !string.IsNullOrWhiteSpace(t.GetString())
+                ? t.GetString()
+                : null;
+            rows.AddRange(Environments.Select(env => new FlagRow(env, key, env == Preview || d.GetBoolean(), description)));
         }
         return rows;
     }

@@ -55,6 +55,18 @@ public class FlagRegistrationTests
         ], rows);
     }
 
+    [Fact]
+    public void A_flags_description_rides_on_each_of_its_rows_and_a_blank_one_is_none()
+    {
+        var rows = FlagRegistration.Rows("""
+            [{ "key": "tags-page", "default": false, "description": "Tags page" },
+             { "key": "dark-mode", "default": true, "description": " " }, { "key": "x", "default": true, "description": 3 }]
+            """);
+
+        Assert.All(rows.Where(r => r.Key == "tags-page"), r => Assert.Equal("Tags page", r.Description));
+        Assert.All(rows.Where(r => r.Key != "tags-page"), r => Assert.Null(r.Description));
+    }
+
     [Theory]
     [InlineData("not json", "flags.json is not valid JSON")]
     [InlineData("""{ "key": "a" }""", "flags.json is not an array of flags")]
