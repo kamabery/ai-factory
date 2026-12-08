@@ -70,6 +70,31 @@ describe('the repo card', () => {
     expect(r.$('[data-session="S-1"] [data-implement]')).toBeNull()
   })
 
+  // The card's next move is its call to action: a full-width primary button on its own row, Dismiss a quiet chip.
+  it('makes the next move, Implement or the open feature session, the primary full-width action', async () => {
+    fakeServer({
+      'GET /api/sessions': [repoSession({ name: 'merged' })],
+      'GET /api/ideas/I-1/product': product(1),
+    }, board())
+    renderApp()
+    const implement = await find('[data-session="S-1"] [data-implement]')
+    expect(implement).toHaveAttribute('data-cta')
+    expect(implement).toHaveClass('w-full', 'bg-brand')
+    expect(implement).not.toHaveClass('chip')
+    expect(await find('[data-session="S-1"] [data-dismiss]')).not.toHaveAttribute('data-cta')
+  })
+
+  it('makes an open feature session the primary full-width action too', async () => {
+    fakeServer({
+      'GET /api/sessions': [repoSession({ name: 'merged' }), { id: 'S-2', from: 'I-1', feature: 'Add a todo', text: 'Add a todo', target: 'sim/todo', status: 'idle', phase: { name: 'brief' } }],
+      'GET /api/ideas/I-1/product': product(1),
+    }, board())
+    renderApp()
+    const open = await find('[data-session="S-1"] [data-feature-open]')
+    expect(open).toHaveAttribute('data-cta')
+    expect(open).toHaveClass('w-full', 'bg-brand')
+  })
+
   it('says why when PRODUCT.md cannot be read, and offers Dismiss only', async () => {
     fakeServer({
       'GET /api/sessions': [repoSession({ name: 'merged' })],
