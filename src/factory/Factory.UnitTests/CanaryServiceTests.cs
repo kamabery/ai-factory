@@ -268,6 +268,7 @@ public class CanaryServiceTests : CommandTestBase
         _tools.Received(1).Run(Path.Combine(Work, "canary"), "dotnet", Arg.Is<IReadOnlyList<string>>(a => a.SequenceEqual("new aspire-base -n canary -o . --dbProvider postgres --resource Item".Split(' '))));
         _tools.Received(1).Run(Arg.Any<string>(), "aspire-addon", Arg.Is<IReadOnlyList<string>>(a => a.SequenceEqual(new[] { "add", "auth" })));
         _tools.DidNotReceive().Run(Arg.Any<string>(), "dotnet", Arg.Is<IReadOnlyList<string>>(a => a.Contains("scaffold")));
+        _tools.DidNotReceive().Run(Arg.Any<string>(), "factory", Arg.Any<IReadOnlyList<string>>());
         Assert.Equal(string.Concat(new[] { "project_name = \"canary\"", "entra_external_tenant_id    = \"t\"", "entra_external_subdomain    = \"s\"", "entra_external_user_flow_id = \"f\"" }
             .Select(l => l + Environment.NewLine)), committed);
         Assert.False(Files.DirectoryExists(Path.Combine(Work, "canary")));

@@ -104,6 +104,16 @@ public sealed class PluginTests
         Assert.Contains("commit any file a Gate command regenerates", bootstrap);
     }
 
+    // Spec 28 step 5i (J-050): a target with auth commits the previews' External tenant at its bootstrap.
+    [Fact]
+    public void The_bootstrap_spec_says_how_to_run_and_commit_scaffold_entra()
+    {
+        var bootstrap = File.ReadAllText(GitHubStub.RepoFile("factory", "templates", "bootstrap.md"));
+
+        Assert.Contains("when AC1 lists `factory scaffold-entra`, run it right after `aspire-addon add auth`", bootstrap);
+        Assert.Contains("`scaffold: previews' External tenant`", bootstrap);
+    }
+
     // Spec 28: a feature on a repo with flags.json ships behind a flag. The grill asks, the brief and the spec template
     // carry the decision, the spec-writer adds the gate line, the idea skill checks it, the builder guards and tests
     // both states, and the approver checks it was honoured.

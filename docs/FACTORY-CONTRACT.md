@@ -133,7 +133,7 @@ Scaffold options (`-Scaffold <json>` on `new-idea`, `idea.scaffold` on the board
 | `db` | `sqlite`, `sqlserver`, `postgres`, `none` (no SQL database: the data lives in Table Storage, the templates' `--dbProvider none`) |
 | `ui` | `react`, `blazor`, `blazor-maui`, `none` |
 | `events` | `true` / `false`; the event store follows `db` (fisher, polecat, marten); refused with `db: none`, which has no event store |
-| `auth` | optional, `true` / `false`: sign-in (`aspire-addon add auth`: Keycloak locally, Entra External ID in Azure); refused with `ui: none` |
+| `auth` | optional, `true` / `false`: sign-in (`aspire-addon add auth`: Keycloak locally, Entra External ID in Azure); refused with `ui: none`. Adds the scaffold command [`factory scaffold-entra`](#factory-commands) after `aspire-addon add auth` (spec 28 step 5i, J-050), so the target commits the previews' External tenant |
 | `hosting` | optional, `containerapps` (the default) / `appservice-free` (spec 28): the template's App Service F1 hosting, the API serving the UI. `appservice-free` is refused with `events: true` (the API alone is hosted) and with `db: sqlite` (its file share mounts into Container Apps), as the template's guards refuse them, and adds a last scaffold command, [`factory scaffold-hosting appservice-free`](#factory-commands) |
 
 The template workspace is `$env:FACTORY_TEMPLATES`, else `<parent of this repo>\template-projects` in a checkout
@@ -1446,6 +1446,21 @@ added. The file keeps its line endings. It prints `scaffold-hosting: <path> set`
 the scaffold's root after dotnet new` and exits 2, as it does for any argument but `appservice-free`
 (`scaffold-hosting refused: usage: factory scaffold-hosting appservice-free`). It reads no state and takes no board
 lock; run again, it changes nothing.
+
+**`factory scaffold-entra`** (spec 28 step 5i) is the scaffold command after `aspire-addon add auth`: a target with
+auth plans its previews only with the previews' External tenant in `IaC/envs/ephemeral.tfvars` (J-050's first preview
+failed without it; before, a human committed it after the bootstrap). From the current directory (the scaffold's root)
+it sets `entra_external_tenant_id`, `entra_external_subdomain` and `entra_external_user_flow_id` in
+`IaC/envs/ephemeral.tfvars` from `.env`'s `FACTORY_ENTRA_TENANT_ID`, `FACTORY_ENTRA_SUBDOMAIN` and
+`FACTORY_ENTRA_USER_FLOW_ID` (`factory previews-env` writes them; an agent finds `.env` through `FACTORY_ENV_FILE`):
+each line that sets one is removed, and the three are added at the end, after the comment
+`# The previews' External tenant (factory scaffold-entra; factory/infra/previews: terraform output target_tfvars).`
+when it is not already there. The file keeps its line endings. It prints `scaffold-entra: IaC/envs/ephemeral.tfvars set`
+and exits 0. It exits 2 with `scaffold-entra refused: ` and `no IaC/envs/ephemeral.tfvars here; run it in the
+scaffold's root after dotnet new`, `.env lacks FACTORY_ENTRA_TENANT_ID, FACTORY_ENTRA_SUBDOMAIN or
+FACTORY_ENTRA_USER_FLOW_ID (factory previews-env writes them)`, or, for any argument, `usage: factory scaffold-entra`.
+It reads no state and takes no board lock; run again, it changes nothing. The canary skips it: it writes the same
+three ids from the same `.env` values itself, after its scaffold commands.
 
 **`factory check telemetry <J-NNN>`** (spec 26) re-runs [deploy step 7b](#deploy), the telemetry proof, against the
 job's live preview, by hand or for an agent: it reads the workspace's outputs from HCP (the job's `deploy.workspaceId`),

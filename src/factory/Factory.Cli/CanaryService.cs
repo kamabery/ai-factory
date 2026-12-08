@@ -302,6 +302,8 @@ public sealed partial class CanaryService(
                     if (ScaffoldHostingCommand.Apply(files, dir).Count == 0) return $"scaffold: {c}: {ScaffoldHostingCommand.NoTfvars}";
                     continue;
                 }
+                // The canary writes the same ids from the same .env itself, below.
+                if (c == Scaffold.EntraCommand) continue;
                 var words = c.Split(' ');
                 var r = tools.Run(dir, words[0], words[1..]);
                 if (r.Code != 0) { log.Add($"## Scaffold\n{c}\n{r.Out}"); return $"scaffold: {c} exited {r.Code}"; }

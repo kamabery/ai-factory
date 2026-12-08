@@ -210,6 +210,7 @@ public static class Composition
         services.AddSingleton<IStandaloneCommand, IdeaCommand>();
         services.AddSingleton<IStandaloneCommand, CheckCommand>();
         services.AddSingleton<IStandaloneCommand, ScaffoldHostingCommand>();
+        services.AddSingleton<IStandaloneCommand, ScaffoldEntraCommand>();
         services.AddSingleton<IStandaloneCommand, PreviewsEnvCommand>();
         services.AddSingleton<IServiceControl, WindowsServiceControl>();
         services.AddSingleton<IUserPath, UserPathRegistry>();
