@@ -86,6 +86,22 @@ public class FlagRegisterTests
         + $"--entity PartitionKey={env} RowKey=tags-page Enabled={value} Enabled@odata.type=Edm.Boolean --if-exists fail --only-show-errors --output none";
 
     [Fact]
+    public void A_row_that_exists_is_kept_on_the_az_clis_own_reply()
+    {
+        // What az storage entity insert really prints for an existing row (J-051, read live): no ErrorCode line.
+        _files.Put(Manifest, """[{ "key": "tags-page", "default": false }]""");
+        _files.Put(Tfvars, Store);
+        _tools.Az(Arg.Is<IReadOnlyList<string>>(a => a.Contains("PartitionKey=dev")))
+            .Returns(new ToolResult(1, "ERROR: The specified entity already exists."));
+
+        var r = Register();
+
+        Assert.Equal(FlagRegisterOutcome.Pass, r);
+        Assert.Contains("flags: kept dev/tags-page", _lines);
+        Assert.Equal("flags: 3 added, 1 kept in todo", _lines[^1]);
+    }
+
+    [Fact]
     public void A_row_that_exists_is_kept_as_it_is()
     {
         _files.Put(Manifest, """[{ "key": "tags-page", "default": false }]""");

@@ -7,7 +7,7 @@ namespace Factory.Cli;
 
 /// <summary>
 /// Deploy step 6a (spec 28; contract, "Deploy"). The rows are template A's FlagRegistrar's, written with
-/// <c>az storage entity insert --if-exists fail</c>: a row that exists answers <c>EntityAlreadyExists</c> and is kept, so a
+/// <c>az storage entity insert --if-exists fail</c>: a row that exists answers "The specified entity already exists" (or <c>EntityAlreadyExists</c>) and is kept, so a
 /// value a human set survives. A manifest description rides on the insert, and on a kept row it is merged in alone
 /// (<c>az storage entity merge</c>), so it follows the manifest while <c>Enabled</c> is never touched. With no store it skips and never fails; a job's feature then shows its flag's default.
 /// </summary>
@@ -38,7 +38,7 @@ public sealed class FlagRegister(IFileStore files, IToolRunner tools) : IFlagReg
                 added++;
                 lines.Add($"flags: added {row.Environment}/{row.Key} = {value}");
             }
-            else if (r.Out.Contains("EntityAlreadyExists", StringComparison.Ordinal))
+            else if (Exists(r))
             {
                 kept++;
                 if (description.Length == 0)
@@ -60,6 +60,11 @@ public sealed class FlagRegister(IFileStore files, IToolRunner tools) : IFlagReg
         lines.Add($"flags: {added} added, {kept} kept in {store.Name}");
         return FlagRegisterOutcome.Pass;
     }
+
+    // The az CLI prints only "ERROR: The specified entity already exists." (J-051, read live); the REST code is kept too.
+    private static bool Exists(ToolResult r) =>
+        r.Out.Contains("EntityAlreadyExists", StringComparison.Ordinal)
+        || r.Out.Contains("The specified entity already exists", StringComparison.OrdinalIgnoreCase);
 
     private static string First(ToolResult r) =>
         r.Out.Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries).FirstOrDefault() ?? $"exit {r.Code}";

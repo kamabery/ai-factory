@@ -1788,7 +1788,7 @@ which owns that app and holds Graph's `Application.ReadWrite.OwnedBy`, so it can
    elsewhere) is added with `az storage entity insert --auth-mode login --account-name <account> --table-name <name>
    --entity PartitionKey=<env> RowKey=<key> Enabled=<true|false> Enabled@odata.type=Edm.Boolean --if-exists fail
    --only-show-errors --output none`, where `<account>` is the last segment of `storage_account_id`. An answer of
-   `EntityAlreadyExists` keeps the row's `Enabled` as it is: a value a human set survives. A flag with a non-empty
+   `EntityAlreadyExists`, or `The specified entity already exists` (the az CLI prints only that, J-051), keeps the row's `Enabled` as it is: a value a human set survives. A flag with a non-empty
    string `description` in `flags.json` also carries it (flagboard shows it, spec 28 step 5g): the insert adds
    `Description=<description>`, and a kept row gets it with `az storage entity merge --auth-mode login --account-name
    <account> --table-name <name> --entity PartitionKey=<env> RowKey=<key> Description=<description> --only-show-errors
