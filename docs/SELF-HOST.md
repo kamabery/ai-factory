@@ -72,5 +72,7 @@ In an elevated terminal: `factory host uninstall`. It stops and deletes the serv
 - **`host start refused: the service stopped`**: Event Viewer, Windows Logs > Application, source `ai-factory`, has
   the server's error. A port another app holds is the usual one: uninstall and install with `--port`.
 - **`host publish refused: ... is in use`**: a `factory` command from the installed copy is still running (a detached
-  PR sync, say). Run the publish again in a minute.
+  PR sync, say, or a child the old copy started just before `host stop`, which `host stop` does not see). The refusal
+  names each holder, `held by PID <pid> (<name>, started <time>)`. Run the publish again in a minute; one that never
+  exits can be ended in Task Manager (Details, add the Command line column).
 - **A changed Windows password**: the service fails to log on. Uninstall, then install again.

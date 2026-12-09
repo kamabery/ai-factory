@@ -1355,7 +1355,10 @@ every `host` command is refused (`host refused: the factory host is a Windows se
   then `dotnet pack src/factory/Factory.Cli -c Release` into a temp folder; the package's tool files and the release
   `factory.exe` are put in `app.new`, which replaces `app` (`app` renamed to `app.old`, `app.new` to `app`, `app.old`
   deleted). When `app` is in use (a `factory` command from it still running), publish is refused (`host publish
-  refused: <app> is in use: <reason>`) and `app.new` deleted. A virus scanner can hold the fresh `app.new`, so its rename
+  refused: <app> is in use: <reason>`, then ` held by PID <pid> (<name>, started <HH:mm:ss>)` for each process
+  Windows' Restart Manager names as holding the app's top-level `.dll` and `.exe` files, comma-separated, or `(a
+  factory command from it may still be running)` when it names none; `host stop` sees jobs, the canary, the runner
+  and idea turns, not a child an old copy left behind) and `app.new` deleted. A virus scanner can hold the fresh `app.new`, so its rename
   is tried for up to 10 s; if it never goes, `app.old` becomes `app` again and publish is refused (`host publish refused:
   <app>.new could not become <app>: <reason> (the old app is back)`). An `app.old` with no `app` (a swap cut short) is
   renamed back to `app` before anything else. Then `host.json` records the branch, the short commit
