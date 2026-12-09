@@ -1,7 +1,7 @@
 # 32: Epics off the board, on their own page
 
 **Status:** roadmap item, drafted 2026-12-09, not grilled, not started. **Branch:** `feature/32-epics-page`.
-**Depends on:** 31 (run order only). Proven on the local board first, then the cloud board (README, "Both boards at
+**Depends on:** 28 (run order only; Kurt moved it ahead of 29, 30 and 31 on 2026-12-09). Proven on the local board first, then the cloud board (README, "Both boards at
 the end").
 
 ## Why
