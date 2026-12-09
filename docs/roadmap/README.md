@@ -55,6 +55,7 @@ are merged.
 | 33 | [Previewing a Blazor MAUI Hybrid app, on an emulator, with no app store](33-maui-previews.md) (drafted 2026-12-09, not grilled) | 5 | 32 | 2–3 sessions |
 | 30 | [New UI through the factory uses the Frontend Design skill](30-frontend-design-skill.md) (drafted 2026-12-03, not grilled) | 5 | 27 | 1 session |
 | 31 | [More than one job building at a time](31-parallel-jobs.md) (drafted 2026-12-08, not grilled) | 5 | 30 | 2 sessions |
+| 34 | [Leave HCP Terraform: state in Azure Blob Storage, runs in GitHub Actions](34-leave-hcp-terraform.md) (backlog, drafted 2026-12-09, not grilled; built only if HCP's outages continue, on Kurt's call) | 5 | 28 | not estimated |
 
 Phase 6 (hosted) is out of scope. The `TenantId` seam (03, 13) and per-job containers (18) are
 what it needs from these specs.
