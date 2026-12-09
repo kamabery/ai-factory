@@ -131,6 +131,18 @@ public sealed class PluginTests
         Assert.Contains("- Flag: <key>", File.ReadAllText(Plugin("agents", "approver.md")));
     }
 
+    // J-051: a feature took over the traced page with a list that had no /{id} route, so the telemetry proof's miss read
+    // logged nothing and the preview failed twice. The builder is told to keep that read working.
+    [Fact]
+    public void The_builder_keeps_the_telemetry_proofs_miss_read_working()
+    {
+        var builder = File.ReadAllText(Plugin("agents", "builder.md"));
+
+        Assert.Contains("trace_page_path", builder);
+        Assert.Contains("<path>/0", builder);
+        Assert.Contains("entity scope", builder);
+    }
+
     // Spec 28: on a job behind a flag the SRE agent proves the feature's read evaluated it; spec 27's follow-ups: the
     // agent writes -Read paths Git Bash leaves alone, and queries when the probe looks wrong.
     [Fact]

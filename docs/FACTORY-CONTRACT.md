@@ -1597,6 +1597,12 @@ that the builder could not run, or that `gate-check` reports red, means the buil
 on: J-022's round-10 builder shipped a `terraform test` run it could not execute, and the gate
 failed it.
 
+The builder keeps the telemetry proof's read working (deploy step 7b): when its change makes the page at
+`trace_page_path` call a different `/api/` resource (a feature that takes over the page, even behind a flag, since
+previews turn every flag on), that resource answers `<path>/0` with a 404 that logs at Information inside an entity
+scope (`entity.type`, `entity.id` the id asked for), as the template's `GET /<resource>/{id}` does. J-051 put a list
+with no `/{id}` route on `/apps`: its miss read was a routing 404 with no log, and the preview failed twice.
+
 ## Gate and merge
 
 `factory gate <id>` runs the gate commands in the job's work directory on `factory/<id>`, in
