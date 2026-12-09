@@ -53,6 +53,7 @@ are merged.
 | 28 | [Feature flags: OpenFeature in the templates, a flag gate, and flagboard built by the factory](28-feature-flags.md) (grilled 2026-12-03) | 5 | 27 (+ template-projects specs feature-flags-openfeature.md and appservice-free-hosting.md, merged) | 2–3 sessions |
 | 30 | [New UI through the factory uses the Frontend Design skill](30-frontend-design-skill.md) (drafted 2026-12-03, not grilled) | 5 | 27 | 1 session |
 | 31 | [More than one job building at a time](31-parallel-jobs.md) (drafted 2026-12-08, not grilled) | 5 | 30 | 2 sessions |
+| 32 | [Epics off the board, on their own page](32-epics-page.md) (drafted 2026-12-09, not grilled) | 5 | 31 | 1–2 sessions |
 
 Phase 6 (hosted) is out of scope. The `TenantId` seam (03, 13) and per-job containers (18) are
 what it needs from these specs.
