@@ -44,6 +44,10 @@ id (the script assigns it).
   - Give a dependency install its own line before the line that needs it, using the lock file as it
     is: ``- ui-deps: `npm --prefix src/ui/react ci --no-audit --no-fund` ``, then
     ``- ui: `npm --prefix src/ui/react run build` ``. Never `npm install`, which can rewrite the lock file.
+  - Copy a suite's command from where the target documents it, flags included. The template's IaC tests read
+    the preview's values, so its line is ``- iac: `terraform -chdir=IaC test -var-file=envs/ephemeral.tfvars` ``
+    (after ``- iac-init: `terraform -chdir=IaC init -backend=false` ``), as `IaC/README.md` says: without the
+    var-file two runs can never pass (J-053 blocked on that).
   - A step that needs a condition or a pipe is a script the target commits, named in the gate with the
     interpreter it needs (`node scripts/check-bundle.mjs`), and in the spec's Scope.
 - Every acceptance criterion is observable and names the test or command that proves it

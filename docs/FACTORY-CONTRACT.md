@@ -162,7 +162,10 @@ The spec carries the target and the gate, and the human can edit both while it w
 ```
 
 Gate lines are ``- <name>: `<command>` ``, where `<name>` is lower-case letters, digits or `-`. The human approves
-them along with the spec, and no agent can edit `jobs/<id>/spec.md`.
+them along with the spec, and no agent can edit `jobs/<id>/spec.md` (a human can, with `edit-spec`, in `backlog` or `blocked`). The
+spec-writer copies a suite's command from where the target documents it, flags included: the template's IaC tests
+are `terraform -chdir=IaC test -var-file=envs/ephemeral.tfvars`, which `IaC/README.md` gives (J-053's spec dropped
+the var-file, and two runs could never pass).
 
 **A gate command is a program and its arguments, run with no shell** in the job's work directory, so a gate reads
 and runs the same on every OS. The command is split at spaces; a `"..."` or `'...'` keeps its spaces in one argument
@@ -1536,7 +1539,7 @@ target's `/factory:idea` grills to a product (the New repo idea) and stops at th
 | `new-idea <text> -Target <path> [-Scaffold <json> [-Product <file>]] [-Base <J-NNN>] [-From <I-NNN> -Feature <heading>]` · `add-spec <ideaId> <file>` · `idea-done <ideaId> [-Failed -Reason]` · `idea-abandon <ideaId>` · `product <I-NNN>` | `/factory:idea`, the server (idea sessions, **Abandon**, the repo card) |
 | `check-target <owner/name>` (prints `new` or `existing` from the GitHub API, or refuses as `new-idea` would) · `clone-target <owner/name> <dir> [-Base <J-NNN>]` (replaces `<dir>` with a `--depth 1` clone of `main`, or of `factory/<base>`) | the server (idea sessions), idea.ps1 |
 | `list-repos` (prints a JSON array of the token user's own repos, `owner/name`, newest push first, at most 100) | the server (New idea) |
-| `edit-spec <id> -File <path>` (backlog only) | the server |
+| `edit-spec <id> -File <path>` (`backlog`, or `blocked`: a human correcting the spec of a job that blocked on it, as J-053 did on a gate line that could never pass, then **Rework**. A blocked job's spec keeps its target, `edit-spec refused: <id> is blocked; its spec must keep the target <owner/name>`, and its gate gets approve's no-shell check, `edit-spec refused: <id>'s gate runs with no shell (contract, "Gate"): ...`) | the server |
 | `approve <id>` | `/factory:idea` (on the human's yes), the server (human drag) |
 | `rework <id> <note>` · `discard <id>` (both from `ready` or `blocked`; `discard` also from `backlog` and `canary`) · `merge <id>` · `purge` | the server (human drags, the blocked card's buttons, and **Clear**) |
 | `gate-check <id> [<name>]` (runs the spec's gate commands, or the one named, in the job's work directory exactly as `gate` does, and records nothing on the board; prints the output and exits with the first non-zero code; see [Gate and merge](#gate-and-merge)) · `provenance <id>` (prints this round's template-sourced paths) | the builder, the reviewers, the approver, `/factory run` |

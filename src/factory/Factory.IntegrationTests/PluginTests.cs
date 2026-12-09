@@ -131,6 +131,13 @@ public sealed class PluginTests
         Assert.Contains("- Flag: <key>", File.ReadAllText(Plugin("agents", "approver.md")));
     }
 
+    // J-053: its spec's IaC gate line dropped -var-file, so two terraform test runs could never pass and the builder blocked.
+    [Fact]
+    public void The_spec_writer_copies_the_iac_test_gate_line_with_its_var_file()
+    {
+        Assert.Contains("terraform -chdir=IaC test -var-file=envs/ephemeral.tfvars", File.ReadAllText(Plugin("agents", "spec-writer.md")));
+    }
+
     // J-051: a feature took over the traced page with a list that had no /{id} route, so the telemetry proof's miss read
     // logged nothing and the preview failed twice. The builder is told to keep that read working.
     [Fact]

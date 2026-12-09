@@ -110,6 +110,7 @@ Contract first (`docs/FACTORY-CONTRACT.md`: "Gate", "factory commands", the spec
 | 5k | J-051's preview failed twice at step 7b: it put a list with no `/{id}` route on the traced page (`/apps`, behind `apps-list`, which previews turn on), so the miss read was a routing 404 with no log | `builder.md` and the contract's Agents section: a resource the traced page calls answers `<path>/0` with a 404 that logs at Information in an entity scope. J-051 was reworked to add `GET /registered-apps/{name}`. `4af271a`. |
 | 5l | Closing S-001 was refused ("no idea I-006"): purge had removed its idea | A close of a session whose idea is gone only closes it, as for a done or abandoned idea (contract, session endpoints). `a65da51`. |
 | 5m | `host publish` was refused twice on a locked app folder by a child the old copy started just before `host stop`, which `host stop` does not see | The refusal names each holder from Windows' Restart Manager, `held by PID <pid> (<name>, started <HH:mm:ss>)` (contract, "Host"; SELF-HOST.md). `78cea36`. |
+| 5n | J-053 blocked in build: its spec's gate line `terraform -chdir=IaC test` dropped `-var-file=envs/ephemeral.tfvars`, so two runs could never pass, and `edit-spec` took only backlog specs | `edit-spec` also takes a `blocked` job (same target, approve's no-shell check), then Rework; the spec-writer copies a suite's documented command, flags included (contract, "Gate"). |
 
 ### Out
 
