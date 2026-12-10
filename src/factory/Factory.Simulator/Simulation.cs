@@ -274,7 +274,7 @@ public sealed class Simulation(string repoRoot, string stateDir, double speed, T
         File.WriteAllLines(deployEnv, File.ReadAllLines(envFile).Concat([
             "FACTORY_DEPLOYS=on", "TF_STATE_ACCOUNT=sim", "AZURE_APPLY_CLIENT_ID=sim-apply", "TF_PLATFORM={}", "TF_DEPLOYER_OBJECT_ID=sim-deployer",
             "AZURE_GH_CLIENT_ID=sim-client", "AZURE_TENANT_ID=sim-tenant", "AZURE_SUBSCRIPTION_ID=sim-sub"]));
-        var tool = new JsonArray("dotnet", TestHostDll, "tool", "--log", Path.Combine(stateDir, "tools.jsonl"), "--state-dir", Path.Combine(new Uri(gh["FACTORY_GIT_BASE"]).LocalPath, "tfstate"), "--").ToJsonString();
+        var tool = new JsonArray("dotnet", TestHostDll, "tool", "--log", Path.Combine(stateDir, "tools.jsonl"), "--state-dir", Path.Combine(gh["FACTORY_GIT_BASE"]["file:///".Length..], "tfstate"), "--").ToJsonString();
         _f.Env["FACTORY_ENV_FILE"] = deployEnv;
         _f.Env["FACTORY_AZ_CMD"] = tool;
         _f.Env["FACTORY_SIGNIN_CMD"] = new JsonArray("dotnet", TestHostDll, "signin").ToJsonString();
