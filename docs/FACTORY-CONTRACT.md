@@ -1726,6 +1726,13 @@ platform, the HCP variable set and the budget, with its state in the HCP workspa
 local, so it runs under the human's `az login`). It adopts what an earlier setup made through `import` blocks. The HCP
 organization, its team token and the External tenant itself are made by hand.
 
+**Terraform state and the apply identity** (roadmap spec 34) are `factory/infra/tfstate`, applied by a human first, under
+their own `az login`: one storage account (Entra sign-in only, versioned, locked against deletion) with the container
+`previews` for targets' state and `roots` for the hand-applied roots' own, and the Entra app that runs previews'
+`terraform apply` and `destroy`. Azure trusts that app only from the locked workflow
+(`kamabery/ai-factory/.github/workflows/preview-terraform.yml` on `main`), called from a repo of the same GitHub owner.
+It is Contributor on the subscription, can grant and remove only the data roles the templates use, and has no role on `roots`.
+
 **`factory previews-env [--from <file>]`** copies that setup's results into `.env`. It reads the `dotenv` output of
 `terraform -chdir=<factory root>/factory/infra/previews output -json` (or of the JSON in `<file>`, in the same shape):
 a map of setting to value. Each of `AZURE_GH_CLIENT_ID`, `AZURE_TENANT_ID`, `AZURE_SUBSCRIPTION_ID`,
