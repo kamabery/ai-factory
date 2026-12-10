@@ -1,0 +1,201 @@
+# The locked workflow: the only thing that runs a preview's Terraform (docs/FACTORY-CONTRACT.md, "Deploy"; roadmap spec 34).
+#
+# A target's deploy.yml and destroy.yml call this file on main. Azure trusts the apply identity only from here: the Entra
+# credential names this file and branch (factory/infra/tfstate), so renaming or moving it locks every preview out.
+#
+# The Terraform it runs was written by agents, and so was the workflow calling it, so:
+#   - every input is checked, and none is ever written into a script;
+#   - the state file is the calling repo's own, named from GITHUB_REPOSITORY;
+#   - nothing here builds or runs the target's code, or a script of its, and Terraform that would run a program
+#     (a provisioner, an unknown provider) is refused;
+#   - only j<NNN> previews: dev, staging and prod have no route through here.
+#
+# It reads these variables from the calling repo, which the factory sets: TF_STATE_ACCOUNT, AZURE_APPLY_CLIENT_ID,
+# AZURE_TENANT_ID, AZURE_SUBSCRIPTION_ID, TF_PLATFORM, TF_DEPLOYER_OBJECT_ID and, for sign-in, ENTRA_APPLY_CLIENT_ID.
+
+name: preview-terraform
+
+on:
+  workflow_call:
+    inputs:
+      action:
+        description: registry (what the build needs first), apply, destroy, or outputs (read only)
+        type: string
+        required: true
+      environment:
+        description: j<NNN>, one factory job's preview
+        type: string
+        required: true
+      image_tag:
+        description: apply only; the images the build pushed
+        type: string
+        default: ''
+      commit:
+        description: destroy only; the commit the preview was applied at, when not the caller's own
+        type: string
+        default: ''
+    outputs:
+      outputs:
+        description: the preview's Terraform outputs as JSON, without the sensitive ones
+        value: ${{ jobs.terraform.outputs.outputs }}
+
+permissions:
+  id-token: write
+  contents: read
+
+jobs:
+  terraform:
+    runs-on: ubuntu-latest
+    outputs:
+      outputs: ${{ steps.outputs.outputs.json }}
+    defaults:
+      run:
+        shell: bash
+    env:
+      ACTION: ${{ inputs.action }}
+      TF_ENV: ${{ inputs.environment }}
+      IMAGE_TAG: ${{ inputs.image_tag }}
+      COMMIT: ${{ inputs.commit }}
+      STATE_ACCOUNT: ${{ vars.TF_STATE_ACCOUNT }}
+      TF_IN_AUTOMATION: 'true'
+      TF_INPUT: '0'
+      # The providers and the state backend ask GitHub for a fresh token whenever they need one, so a long apply does
+      # not outlive its sign-in.
+      ARM_USE_OIDC: 'true'
+      ARM_CLIENT_ID: ${{ vars.AZURE_APPLY_CLIENT_ID }}
+      ARM_TENANT_ID: ${{ vars.AZURE_TENANT_ID }}
+      ARM_SUBSCRIPTION_ID: ${{ vars.AZURE_SUBSCRIPTION_ID }}
+      # Terraform ignores a TF_VAR_ the target does not declare.
+      TF_VAR_platform: ${{ vars.TF_PLATFORM }}
+      TF_VAR_deployer_object_id: ${{ vars.TF_DEPLOYER_OBJECT_ID }}
+      TF_VAR_entra_external_client_id: ${{ vars.ENTRA_APPLY_CLIENT_ID }}
+
+    steps:
+      - name: refuse anything but a job preview
+        run: |
+          set -euo pipefail
+          refuse() { echo "::error::$1"; exit 1; }
+          [[ "$TF_ENV" =~ ^j[0-9]{1,7}$ ]] || refuse "environment must be j<NNN>, a factory job's preview"
+          case "$ACTION" in registry|apply|destroy|outputs) ;; *) refuse "action must be registry, apply, destroy or outputs" ;; esac
+          [ -z "$COMMIT" ] || { [ "$ACTION" = destroy ] && [[ "$COMMIT" =~ ^[0-9a-f]{40}$ ]]; } || refuse "commit is a full commit id, for destroy only"
+          [[ "$IMAGE_TAG" =~ ^[A-Za-z0-9._-]*$ ]] || refuse "image_tag is not an image tag"
+          for v in STATE_ACCOUNT ARM_CLIENT_ID ARM_TENANT_ID ARM_SUBSCRIPTION_ID TF_VAR_platform; do
+            [ -n "${!v}" ] || refuse "$v is empty: the factory sets this repo's variables before a deploy"
+          done
+
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.commit || github.sha }}
+          persist-credentials: false
+
+      - uses: hashicorp/setup-terraform@v3
+        with:
+          terraform_version: 1.13.4
+          terraform_wrapper: false
+
+      # Retried, because the provider registry times out now and then (J-029).
+      - name: terraform init
+        working-directory: IaC
+        run: |
+          set -euo pipefail
+          # A committed provider binary would be run in place of the registry's.
+          rm -rf .terraform terraform.d
+          for i in 1 2 3; do
+            terraform init \
+              -backend-config="storage_account_name=$STATE_ACCOUNT" \
+              -backend-config="container_name=previews" \
+              -backend-config="key=${GITHUB_REPOSITORY#*/}/$TF_ENV.tfstate" \
+              -backend-config="use_azuread_auth=true" \
+              -backend-config="use_oidc=true" && exit 0
+            echo "::warning::terraform init failed (attempt $i of 3)"
+            sleep 20
+          done
+          exit 1
+
+      # A program run here would run signed in as the apply identity. Modules are checked too: init put them in .terraform.
+      - name: refuse Terraform that runs a program
+        working-directory: IaC
+        run: |
+          set -euo pipefail
+          refuse() { echo "::error::$1"; exit 1; }
+          json=$(find .. -name '*.tf.json')
+          [ -z "$json" ] || refuse "Terraform written as JSON is not allowed: $json"
+          if grep -rwn --include='*.tf' provisioner ..; then refuse "a provisioner is not allowed"; fi
+          known='azure/azapi|hashicorp/(azuread|azurerm|random|time)|microsoft/msgraph'
+          selected=$(terraform version | grep '^+ provider ')
+          unknown=$(grep -vE "^\+ provider registry\.terraform\.io/($known) " <<< "$selected" || true)
+          [ -z "$unknown" ] || refuse "a provider that is not allowed: $unknown"
+
+      # What the build needs before it can start: a registry to push to and a database to migrate. The container apps
+      # wait for the real apply, as there is no image for them yet. This is what -target is for, and nothing else.
+      - name: terraform apply (registry and database)
+        if: inputs.action == 'registry'
+        working-directory: IaC
+        run: |
+          terraform apply -auto-approve \
+            -var-file=envs/ephemeral.tfvars \
+            -var="environment=$TF_ENV" \
+            -target=azurerm_container_registry.main \
+            -target=azurerm_linux_web_app.api \
+            -target=module.database \
+            -target=azurerm_role_assignment.kv_secrets_deployer
+
+      - name: terraform apply
+        if: inputs.action == 'apply'
+        working-directory: IaC
+        run: |
+          terraform apply -auto-approve \
+            -var-file=envs/ephemeral.tfvars \
+            -var="environment=$TF_ENV" \
+            -var="image_tag=$IMAGE_TAG"
+
+      # A Blazor WebAssembly host is cross-origin, and its Static Web App has no address until the apply above has run, so
+      # this second pass puts that address in the API's allowed origins. Under appservice-free (a web app, no Static Web
+      # Apps) the UI shares the API's origin and there is nothing to allow.
+      - name: terraform apply (Blazor CORS origin)
+        if: inputs.action == 'apply'
+        working-directory: IaC
+        run: |
+          set -euo pipefail
+          origin=$(terraform output -json | jq -r 'if .web_app_name.value then empty else .blazor_web_url.value // empty end')
+          [ -n "$origin" ] || { echo "nothing to allow"; exit 0; }
+          terraform apply -auto-approve \
+            -var-file=envs/ephemeral.tfvars \
+            -var="environment=$TF_ENV" \
+            -var="image_tag=$IMAGE_TAG" \
+            -var="cors_allowed_origins=[\"$origin\"]"
+
+      - name: outputs
+        id: outputs
+        if: inputs.action != 'destroy'
+        working-directory: IaC
+        run: |
+          set -euo pipefail
+          json=$(terraform output -json | jq -c 'with_entries(select(.value.sensitive | not))')
+          echo "json=$json" >> "$GITHUB_OUTPUT"
+
+      - name: terraform destroy
+        if: inputs.action == 'destroy'
+        working-directory: IaC
+        run: |
+          terraform destroy -auto-approve \
+            -var-file=envs/ephemeral.tfvars \
+            -var="environment=$TF_ENV"
+
+      # The state file is what says a preview exists, so it goes once everything in it has. Soft delete keeps it 30 days.
+      - uses: azure/login@v2
+        if: inputs.action == 'destroy'
+        with:
+          client-id: ${{ vars.AZURE_APPLY_CLIENT_ID }}
+          tenant-id: ${{ vars.AZURE_TENANT_ID }}
+          subscription-id: ${{ vars.AZURE_SUBSCRIPTION_ID }}
+
+      - name: delete the state file
+        if: inputs.action == 'destroy'
+        working-directory: IaC
+        run: |
+          set -euo pipefail
+          left=$(terraform state list)
+          [ -z "$left" ] || { echo "::error::the destroy left resources behind: $left"; exit 1; }
+          az storage blob delete --only-show-errors --auth-mode login --account-name "$STATE_ACCOUNT" \
+            --container-name previews --name "${GITHUB_REPOSITORY#*/}/$TF_ENV.tfstate"
