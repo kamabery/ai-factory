@@ -73,6 +73,11 @@ resource "azuread_application" "external_apply" {
 
   display_name = "factory-preview-terraform"
 
+  # An External tenant refuses an app that accepts version 1 tokens.
+  api {
+    requested_access_token_version = 2
+  }
+
   lifecycle {
     ignore_changes = [owners, tags, notes, description, api]
   }

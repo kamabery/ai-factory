@@ -139,6 +139,10 @@ run "the_external_tenant" {
     error_message = "GitHub's tokens, for the Azure token exchange"
   }
   assert {
+    condition     = azuread_application.external_apply[0].api[0].requested_access_token_version == 2
+    error_message = "an External tenant refuses an app that accepts version 1 tokens (InvalidAccessTokenVersion)"
+  }
+  assert {
     condition     = output.external_apply_client_id == "55555555-5555-5555-5555-555555555555"
     error_message = "the locked workflow signs in to the External tenant as this app"
   }

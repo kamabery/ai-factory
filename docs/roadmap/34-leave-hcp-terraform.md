@@ -1,7 +1,7 @@
 # 34: Leave HCP Terraform (state in Azure Blob Storage, runs in GitHub Actions)
 
 **Status:** **next (Kurt, 2026-12-10: a hard pivot, HCP down 20 hours with no word)**; drafted 2026-12-09, grilled
-2026-12-10 (L1-L8 below), no code yet. **Branch:** `feature/34-leave-hcp`, worktree `D:\code\ai-factory-34`, cut from spec
+2026-12-10 (L1-L8 below), steps 1 and 2 done. **Branch:** `feature/34-leave-hcp`, worktree `D:\code\ai-factory-34`, cut from spec
 28's tip (c461790).
 **Depends on:** spec 28's code (L8); 28's remaining work is paused until step 6. Proven on the local board's code.
 
@@ -45,8 +45,16 @@ A throwaway repo and Entra app, with one flexible federated credential (Graph be
 What it means for the build:
 - **The `sub` half is required.** ai-factory is public, so anyone can call its workflow; only `sub` keeps other owners out.
 - **The workflow must not trust its inputs.** An agent's branch can call it with any: take the state key from
-  `github.repository`, and refuse an environment that is not `j<NNN>` (dev and staging need their own answer).
+  `github.repository`, and refuse an environment that is not `j<NNN>` (dev and staging: not for now, Kurt 2026-12-10).
 - Not tested: an environment-scoped job (its `sub` differs, but the pattern covers it), and a caller in a different repo.
+
+## Progress
+
+- **Step 1 done** (2026-12-10): `factory/infra/tfstate` applied, its own state in `roots`.
+- **Step 2 done** (2026-12-10): all five roots re-imported, each planning with no changes. `previews` also made the External
+  ID tenant's apply app. The state files HCP holds are now unused.
+- Found: while HCP is down, each board page load waits 100 s on the canary fingerprint's HCP call and holds every other API
+  call behind it (`CanaryDue`, `ApiGate`). Step 3 takes the call out.
 
 ## Accepted risks
 
