@@ -21,7 +21,7 @@ lists about a dozen Terraform incidents from August to December 2026, five of th
 | L3 | State layout | One new storage account (Entra sign-in only, versioning, soft delete), two containers: `previews` (the apply identity; one state file per repo and environment) and `roots` (Kurt's az login only). |
 | L4 | The five roots | **Re-import all five now** from live Azure; the first preview waits. HCP's copies are not migrated. |
 | L5 | Teardown and outputs | `factory sweep` also destroys previews past their 24 hours. The factory dispatches a destroy workflow at the commit it last applied, and reads outputs from the state blob. Backup: a manual `factory shutdown` (below). |
-| L6 | Scaffolded targets | All eight: flagboard, todoapp-two, telproof, sreproof, recipebox, booklist, pantry, factory-proof. Until migrated, the deploy stage refuses a target with a message naming the fix. |
+| L6 | Scaffolded targets | **flagboard only** (Kurt, 2026-12-10; first all eight). The other seven, todoapp-two, telproof, sreproof, recipebox, booklist, pantry and factory-proof, are test repos and stay unmigrated. Until migrated, the deploy stage refuses a target with a message naming the fix. |
 | L7 | When 28 and J-053 resume | After step 6. |
 | L8 | Branch | Cut from spec 28's tip. The locked workflow goes to main first, in its own small PR. 34 merges with 28's code, or after it. |
 
@@ -78,7 +78,7 @@ What it means for the build:
 4. **A canary, up and down**, run from this worktree against a separate state folder. The board keeps its current build until
    step 6: once it runs the new code and a canary passes, the runner takes J-053, and nothing can hold a job in Approved.
 5. **flagboard** migrated.
-6. **The other seven targets**, then delete the HCP identities and their Azure grants. Spec 28 and J-053 resume.
+6. **Delete the HCP identities** and their Azure grants. Spec 28 and J-053 resume.
 
 Follow-ups: rotate the secrets HCP's state held, the shared Postgres admin password first. Rotate or revoke `HCP_TOKEN` and
 `HCP_TEAM_TOKEN` once HCP answers.
@@ -94,7 +94,7 @@ Follow-ups: rotate the secrets HCP's state held, the shared Postgres admin passw
 - The canary and one real job deploy, smoke and destroy with no call to `app.terraform.io`. The real job is J-053, after
   step 6.
 - Every long-lived root plans with no changes against its state in the new account.
-- All eight targets are migrated.
+- flagboard is migrated.
 - `factory shutdown` is tested, and its list has been checked against live Azure.
 - The HCP settings, code and Azure trusts are gone. The tokens are revoked, or noted as waiting on HCP.
 - Suites green locally (Windows; Linux in WSL), with counts in the PR.
