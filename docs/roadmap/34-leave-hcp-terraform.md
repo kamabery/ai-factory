@@ -62,6 +62,8 @@ What it means for the build:
   grant itself vault secret access: the factory's state and the cloud board's vault are reachable, as they were under HCP.
   Only a separate subscription for previews closes it (not chosen now).
 - All targets share one apply identity, so one target's Terraform can read another's preview state.
+- The locked workflow refuses Terraform that runs a program (a provisioner, an unknown provider, a committed provider
+  binary), but what Terraform alone can do with the apply identity is the point above.
 - With the factory off, an expired preview runs until it is back. The $50 budget email is the backstop.
 
 ## Build order
