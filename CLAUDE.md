@@ -18,6 +18,13 @@ The design rationale is in `D:\code\main-vault\ai-engineering\software-factories
 and `...\build-your-own-ai-software-factory-with-claude-code.md`. How to build the rest of it is in
 `docs/BUILD-GUIDE.md`.
 
+## Vault ideas
+
+When the Obsidian checkout is available, start at
+`D:/code/obsidian/main-vault/knowledge/long-horizon-ideas/ai-factory/index.md`.
+Consult the linked subject notes during roadmap reviews and spec drafting.
+Use the existing factory approval flow for specs.
+
 ## Factory rules
 
 - **`docs/FACTORY-CONTRACT.md` is the source of truth** for stages, transitions, file layout,
