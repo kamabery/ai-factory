@@ -20,7 +20,7 @@ public class PlatformTests : CommandTestBase
 
     public PlatformTests()
     {
-        DotEnv.Get("HCP_ORG").Returns("org");
+        DotEnv.Get("FACTORY_DEPLOYS").Returns("on");
         DotEnv.Get("FACTORY_PLATFORM_SERVER_ID").Returns(Id);
         _tools.Az(default!).ReturnsForAnyArgs(c =>
         {
@@ -57,7 +57,7 @@ public class PlatformTests : CommandTestBase
     [Fact]
     public void With_deploys_off_there_is_no_platform()
     {
-        DotEnv.Get("HCP_ORG").Returns((string?)null);
+        DotEnv.Get("FACTORY_DEPLOYS").Returns((string?)null);
         Assert.Equal("platform refused: deploys are off", Assert.Throws<FactoryException>(() => Platform.Status()).Message);
         Assert.False(Platform.Configured);
     }

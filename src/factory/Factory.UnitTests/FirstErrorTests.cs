@@ -2,7 +2,7 @@ using Factory.Core;
 
 namespace Factory.UnitTests;
 
-/// <summary>deploy.ps1's First-Error, case for case with factory.Tests.ps1's 'First-Error' block, plus HCP's structured log.</summary>
+/// <summary>deploy.ps1's First-Error, case for case with factory.Tests.ps1's 'First-Error' block.</summary>
 public class FirstErrorTests
 {
     private const char E = (char)27;
@@ -41,7 +41,7 @@ public class FirstErrorTests
             "2026-11-06T21:38:03.9652543Z ##[error]Process completed with exit code 1.")));
 
     [Fact]
-    public void Ignores_a_Terraform_warning_box_with_no_colour_as_HCPs_logs_print_it() =>
+    public void Ignores_a_Terraform_warning_box_with_no_colour() =>
         Assert.Equal("Plan: 3 to add", FirstError.Of(Log(
             "╷", "│ Warning: Applied changes may be incomplete", "│ Terraform specifically suggests to use it as part of an error message.", "╵", "Plan: 3 to add")));
 
@@ -100,13 +100,6 @@ public class FirstErrorTests
     [Fact]
     public void Falls_back_to_the_generic_exit_line_when_nothing_better_is_there() =>
         Assert.Equal("Process completed with exit code 1.", FirstError.Of("deploy\n2026-10-24T17:02:07.3340748Z ##[error]Process completed with exit code 1."));
-
-    [Fact]
-    public void Reads_only_the_errors_of_HCPs_structured_log_as_Terraforms_own() =>
-        Assert.Equal("Error: Invalid value for variable", FirstError.Of(Log(
-            """{"@level":"info","@message":"Terraform 1.13.4"}""",
-            """{"@level":"error","@message":"Error: Invalid value for variable"}""",
-            """{"@level":"error" not json""")));
 
     [Fact]
     public void A_step_group_with_no_error_word_gives_its_last_line() =>

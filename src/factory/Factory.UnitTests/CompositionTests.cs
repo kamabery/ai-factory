@@ -87,12 +87,12 @@ public class CompositionTests
     [Fact]
     public void Binds_the_secret_settings_and_the_secrets_the_environment_sets()
     {
-        var env = new Dictionary<string, string?> { ["FACTORY_SECRET_PREFIX"] = "p", ["FACTORY_SECRET_DIR"] = "d", ["HCP_TOKEN"] = "t" };
+        var env = new Dictionary<string, string?> { ["FACTORY_SECRET_PREFIX"] = "p", ["FACTORY_SECRET_DIR"] = "d", ["GITHUB_USER_TOKEN"] = "t" };
 
         using var provider = Composition.Build(new ServiceCollection().AddFactoryCli(Host(env)));
 
         var o = provider.GetRequiredService<IOptions<SecretOptions>>().Value;
-        Assert.Equal(("p", "d", "t", null), (o.Prefix, o.Dir, o.Environment["HCP_TOKEN"], o.Environment["GITHUB_APP_ID"]));
+        Assert.Equal(("p", "d", "t", null), (o.Prefix, o.Dir, o.Environment["GITHUB_USER_TOKEN"], o.Environment["GITHUB_APP_ID"]));
     }
 
     [Fact]

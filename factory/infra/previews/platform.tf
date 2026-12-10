@@ -138,5 +138,6 @@ locals {
     "location", "environment_id", "environment_name", "environment_domain", "log_analytics_workspace_id", "key_vault_id",
     "key_vault_name", "postgres_server_id", "postgres_server_name", "postgres_server_fqdn", "postgres_resource_group",
   ]
-  platform_hcl = join("\n", concat(["{"], [for k in local.platform_keys : "  ${k} = \"${local.platform[k]}\""], ["}"]))
+  # On one line, as a .env setting is.
+  platform_hcl = "{ ${join(", ", [for k in local.platform_keys : "${k} = \"${local.platform[k]}\""])} }"
 }

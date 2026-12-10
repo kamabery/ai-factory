@@ -1,4 +1,4 @@
-# Offline: every provider is mocked, so this needs no Azure and no HCP (terraform init -backend=false).
+# Offline: every provider is mocked, so this needs no Azure (terraform init -backend=false).
 # It pins what cloud mode relies on: keyless auth, the deployment names the factory's model pins
 # default to, Azure-hosted pinned versions, and Foundry User on the account only.
 

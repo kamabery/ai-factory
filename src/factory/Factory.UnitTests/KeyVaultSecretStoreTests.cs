@@ -44,8 +44,8 @@ public class KeyVaultSecretStoreTests
             : (HttpStatusCode.NotFound, """{"error":{"code":"SecretNotFound","message":"nope"}}"""));
 
         Assert.Equal("123", Store().Get("GITHUB_APP_ID"));
-        Assert.Null(Store().Get("HCP_TOKEN"));
-        Assert.Equal(["GET /secrets/GITHUB-APP-ID?api-version=7.4", "GET /secrets/HCP-TOKEN?api-version=7.4"], _calls);
+        Assert.Null(Store().Get("GITHUB_USER_TOKEN"));
+        Assert.Equal(["GET /secrets/GITHUB-APP-ID?api-version=7.4", "GET /secrets/GITHUB-USER-TOKEN?api-version=7.4"], _calls);
     }
 
     [Fact]
@@ -53,9 +53,9 @@ public class KeyVaultSecretStoreTests
     {
         Answer(_ => (HttpStatusCode.OK, "{}"));
 
-        Store().Set("HCP_TOKEN", "v\"1");
+        Store().Set("GITHUB_USER_TOKEN", "v\"1");
 
-        Assert.Equal(["PUT /secrets/HCP-TOKEN?api-version=7.4 " + new JsonObject { ["value"] = "v\"1" }.ToJsonString()], _calls);
+        Assert.Equal(["PUT /secrets/GITHUB-USER-TOKEN?api-version=7.4 " + new JsonObject { ["value"] = "v\"1" }.ToJsonString()], _calls);
     }
 
     [Fact]

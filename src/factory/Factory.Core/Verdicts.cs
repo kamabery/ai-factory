@@ -51,7 +51,7 @@ public static partial class Verdicts
             if (deploysOn && !targetHasInfra)
                 return [Transitions.Move(job, Stages.Approve, "orchestrator", null, null, null, now), Note(job, NothingToDeploy, now)];
             if (deploysOn) return [Transitions.Move(job, Stages.Deploy, "orchestrator", null, null, null, now)];
-            return [Transitions.Move(job, Stages.Approve, "orchestrator", null, null, null, now), Note(job, "deploy skipped: no HCP_ORG in .env", now)];
+            return [Transitions.Move(job, Stages.Approve, "orchestrator", null, null, null, now), Note(job, "deploy skipped: deploys are off (FACTORY_DEPLOYS in .env)", now)];
         }
         if (job.Round < 2)
         {

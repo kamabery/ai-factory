@@ -1,5 +1,3 @@
-using System.Text.Json;
-using System.Text.Json.Nodes;
 using System.Text.RegularExpressions;
 
 namespace Factory.Core;
@@ -22,13 +20,6 @@ public static partial class FirstError
         {
             if (Echoed().IsMatch(raw)) continue;
             var l = Stamp().Replace(Colour().Replace(raw, ""), "", 1).TrimEnd();
-            // HCP's structured log: only its errors count, and they read as Terraform's own do.
-            if (l.StartsWith("{\"@level\"", StringComparison.OrdinalIgnoreCase))
-            {
-                if (!l.StartsWith("{\"@level\":\"error\"", StringComparison.OrdinalIgnoreCase)) continue;
-                try { l = PsJsonReader.Text((JsonNode.Parse(l) as JsonObject)?["@message"]); }
-                catch (JsonException) { continue; }
-            }
             if (WarningStart().IsMatch(l)) inWarning = true;
             if (!inWarning) boxed.Add(l);
             if (BoxEnd().IsMatch(l)) inWarning = false;

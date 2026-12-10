@@ -42,7 +42,7 @@ public class DoctorChecksTests
     public void Tools_names_what_is_missing_and_how_to_install_it_and_adds_az_and_terraform_when_needed()
     {
         _llm.ChildEnvironment().Returns(new Dictionary<string, string?> { ["CLAUDE_CODE_USE_FOUNDRY"] = "1" });
-        _env.Get("HCP_ORG").Returns("org");
+        _env.Get("FACTORY_DEPLOYS").Returns("on");
         _proc.Run("git", Arg.Any<IReadOnlyList<string>>(), Arg.Any<string>()).Throws(new Win32Exception(2));
         _proc.Run(StateToken.AzProgram, Arg.Any<IReadOnlyList<string>>(), Arg.Any<string>()).Returns(new ProcessResult(1, "", "no"));
 
@@ -51,7 +51,15 @@ public class DoctorChecksTests
         Assert.Equal((DoctorStatus.Fail, "not found: git, az"), (r.Status, r.Detail));
         Assert.Equal($"{InstallHints.For("git", OperatingSystem.IsWindows())}; {InstallHints.For("az", OperatingSystem.IsWindows())}", r.Fix);
         _proc.Received(1).Run("terraform", Arg.Any<IReadOnlyList<string>>(), "");
-        _proc.Received(1).Run("gh", Arg.Is<IReadOnlyList<string>>(a => a.SequenceEqual(new[] { "--version" })), "");
+    }
+
+    [Fact]
+    public void Tools_adds_az_while_deploys_are_on_though_the_mode_is_local()
+    {
+        _env.Get("FACTORY_DEPLOYS").Returns("on");
+        _proc.Run(StateToken.AzProgram, Arg.Any<IReadOnlyList<string>>(), Arg.Any<string>()).Returns(new ProcessResult(1, "", "no"));
+
+        Assert.Equal("not found: az", new ToolsCheck(_proc, _llm, _env).Check()!.Detail);
     }
 
     [Fact]
@@ -102,8 +110,8 @@ public class DoctorChecksTests
         secrets.InEnvFile().Returns([]);
         Assert.Equal(DoctorResult.Ok("no secrets in .env"), new EnvSecretsCheck(secrets).Check());
 
-        secrets.InEnvFile().Returns(["GITHUB_APP_PRIVATE_KEY", "HCP_TOKEN"]);
-        Assert.Equal(DoctorResult.Warn("still in .env: GITHUB_APP_PRIVATE_KEY, HCP_TOKEN", "factory init --move-env-secrets"), new EnvSecretsCheck(secrets).Check());
+        secrets.InEnvFile().Returns(["GITHUB_APP_PRIVATE_KEY", "GITHUB_USER_TOKEN"]);
+        Assert.Equal(DoctorResult.Warn("still in .env: GITHUB_APP_PRIVATE_KEY, GITHUB_USER_TOKEN", "factory init --move-env-secrets"), new EnvSecretsCheck(secrets).Check());
     }
 
     // --- llm -----------------------------------------------------------------------------------------------------
@@ -153,24 +161,6 @@ public class DoctorChecksTests
         Assert.Equal(DoctorResult.Fail("cloud mode: no FACTORY_FOUNDRY_RESOURCE", "factory init --foundry <resource>"), Llm().Check());
     }
 
-    // --- hcp -----------------------------------------------------------------------------------------------------
-
-    [Fact]
-    public void Hcp_is_skipped_without_HCP_settings_and_reads_the_account_with_them()
-    {
-        var secrets = Substitute.For<ISecrets>();
-        secrets.Get(Arg.Any<string>()).Returns((string?)null);
-        var hcp = Substitute.For<IHcpClient>();
-        Assert.Null(new HcpCheck(_env, secrets, hcp).Check());
-
-        secrets.Get("HCP_TOKEN").Returns("t");
-        hcp.Account().Returns("kamabery");
-        Assert.Equal(DoctorResult.Ok("HCP Terraform as kamabery"), new HcpCheck(_env, secrets, hcp).Check());
-
-        hcp.Account().Throws(new FactoryException("HCP GET /account/details: 401"));
-        Assert.Equal(DoctorStatus.Fail, new HcpCheck(_env, secrets, hcp).Check()!.Status);
-    }
-
     [Theory]
     [InlineData(false, "clone FACTORY_TEMPLATES_REPO to the template workspace")]
     [InlineData(true, "factory init")]
@@ -198,7 +188,7 @@ public class DoctorChecksTests
         IDoctorCheck C(string name, DoctorResult? r) { var c = Substitute.For<IDoctorCheck>(); c.Name.Returns(name); c.Check().Returns(r); return c; }
         var output = new StringWriter { NewLine = "\n" };
 
-        var ok = new Doctor([C("tools", DoctorResult.Ok("git 2")), C("env-secrets", DoctorResult.Warn("still in .env: X", "move it")), C("hcp", null)]).Run(output);
+        var ok = new Doctor([C("tools", DoctorResult.Ok("git 2")), C("env-secrets", DoctorResult.Warn("still in .env: X", "move it")), C("previews", null)]).Run(output);
 
         Assert.True(ok);
         Assert.Equal("ok    tools: git 2\nwarn  env-secrets: still in .env: X\n      fix: move it\n", output.ToString());

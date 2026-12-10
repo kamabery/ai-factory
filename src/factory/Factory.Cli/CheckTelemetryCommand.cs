@@ -7,10 +7,10 @@ namespace Factory.Cli;
 
 /// <summary>
 /// <c>factory check telemetry &lt;J-NNN&gt;</c> (spec 26; contract, "factory commands"): deploy step 7b re-run against the
-/// job's live preview, by hand or for an agent. The outputs come from HCP; nothing is written to the board.
+/// job's live preview, by hand or for an agent. Nothing is written to the board.
 /// <c>check file</c> is the standalone <see cref="CheckCommand"/>, which leaves <c>telemetry</c> to this one.
 /// </summary>
-public sealed class CheckTelemetryCommand(IHcpClient hcp, ITelemetryProof telemetry, IFactoryPaths paths) : ICommand
+public sealed class CheckTelemetryCommand(IPreviewState state, ITelemetryProof telemetry, IFactoryPaths paths) : ICommand
 {
     public string Name => "check";
 
@@ -20,8 +20,7 @@ public sealed class CheckTelemetryCommand(IHcpClient hcp, ITelemetryProof teleme
             throw new FactoryException("check refused: usage: factory check telemetry <J-NNN> [-Read <path>]");
         var j = session.Board.Job(args.Arg(2));
         var d = j.Node["deploy"] as JsonObject;
-        var wsId = PsJsonReader.Str(d?["workspaceId"]);
-        if (!PsJsonReader.Is(PsJsonReader.Str(d?["status"]), "up") || string.IsNullOrEmpty(wsId))
+        if (!PsJsonReader.Is(PsJsonReader.Str(d?["status"]), "up"))
             throw new FactoryException($"check telemetry refused: {j.Id} has no live preview");
 
         var read = Page(args.Get("Read"));
@@ -31,7 +30,7 @@ public sealed class CheckTelemetryCommand(IHcpClient hcp, ITelemetryProof teleme
         // The read and the polls take minutes: the board is not held for them.
         session.Unlocked(() =>
         {
-            var outs = hcp.Outputs(wsId, ["qa_password"]);
+            var outs = state.Outputs(j.Target ?? "", Preview.Env(j.Id), ["qa_password"]) ?? throw new FactoryException($"{j.Id}'s preview has no Terraform state");
             // -Read (spec 27): the SRE agent proves the job's own page in place of the template's.
             if (read is not null) outs = new Dictionary<string, string?>(outs) { ["trace_page_path"] = read };
             outcome = telemetry.Prove(outs, Preview.Urls(outs), shots, lines);

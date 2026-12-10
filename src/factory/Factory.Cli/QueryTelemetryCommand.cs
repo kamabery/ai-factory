@@ -15,7 +15,7 @@ namespace Factory.Cli;
 /// against the job's Application Insights, the rows printed as a JSON array of objects. Read-only by construction: it
 /// only ever posts to the query API, which is why the SRE agent gets it in place of an open <c>az rest</c>.
 /// </summary>
-public sealed class QueryTelemetryCommand(IHcpClient hcp, IToolRunner tools, IFileStore files, IOptions<FactoryOptions> factory) : ICommand
+public sealed class QueryTelemetryCommand(IPreviewState state, IToolRunner tools, IFileStore files, IOptions<FactoryOptions> factory) : ICommand
 {
     private const string Api = "https://api.applicationinsights.io";
 
@@ -29,16 +29,15 @@ public sealed class QueryTelemetryCommand(IHcpClient hcp, IToolRunner tools, IFi
         var kql = files.ReadText(kqlFile) ?? throw new FactoryException($"query telemetry refused: no file {kqlFile}");
         var j = session.Board.Job(args.Arg(2));
         var d = j.Node["deploy"] as JsonObject;
-        var wsId = PsJsonReader.Str(d?["workspaceId"]);
-        if (!PsJsonReader.Is(PsJsonReader.Str(d?["status"]), "up") || string.IsNullOrEmpty(wsId))
+        if (!PsJsonReader.Is(PsJsonReader.Str(d?["status"]), "up"))
             throw new FactoryException($"query telemetry refused: {j.Id} has no live preview");
 
         CommandResult? result = null;
         session.Unlocked(() =>
         {
-            var appId = hcp.Outputs(wsId, []).GetValueOrDefault("application_insights_app_id");
+            var appId = state.Outputs(j.Target ?? "", Preview.Env(j.Id), [])?.GetValueOrDefault("application_insights_app_id");
             if (string.IsNullOrEmpty(appId))
-                throw new FactoryException($"query telemetry refused: {j.Id}'s workspace has no application_insights_app_id");
+                throw new FactoryException($"query telemetry refused: {j.Id}'s preview has no application_insights_app_id");
             var body = Path.Combine(factory.Value.TempPath, $"tmp{Guid.NewGuid():N}.tmp");
             files.EnsureDirectory(factory.Value.TempPath);
             // Through a file (@path): az on Windows is a .cmd, and cmd strips the quotes of inline JSON.

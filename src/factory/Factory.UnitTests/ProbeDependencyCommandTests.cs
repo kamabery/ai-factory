@@ -19,7 +19,7 @@ public class ProbeDependencyCommandTests : CommandTestBase
     private const string Postgres = "Host=192.0.2.1;Port=5432;Database=probe;Username=probe;Password=probe;Timeout=5";
     private const string Restore = "appdb-connection=keyvaultref:https://kv.vault.azure.net/secrets/appdb,identityref:/subs/s/rg/rg-1/id-app";
 
-    private readonly IHcpClient _hcp = Substitute.For<IHcpClient>();
+    private readonly IPreviewState _state = Substitute.For<IPreviewState>();
     private readonly IToolRunner _tools = Substitute.For<IToolRunner>();
     private readonly DeployOptions _o = new();
     private readonly Dictionary<string, string?> _outs = new()
@@ -46,7 +46,7 @@ public class ProbeDependencyCommandTests : CommandTestBase
     public ProbeDependencyCommandTests()
     {
         _pause = new FakePause(Clock);
-        _hcp.Outputs(default!, default!).ReturnsForAnyArgs(_outs);
+        _state.Outputs(default!, default!, default!).ReturnsForAnyArgs(_outs);
         _tools.Az(default!).ReturnsForAnyArgs(c =>
         {
             if (c.Arg<IReadOnlyList<string>>() is not { } args) return new ToolResult(0, "");
@@ -63,12 +63,12 @@ public class ProbeDependencyCommandTests : CommandTestBase
         });
     }
 
-    private ProbeDependencyCommand Sut => new(_hcp, _tools, Files, Paths, Clock, _pause, Options.Create(_o));
+    private ProbeDependencyCommand Sut => new(_state, _tools, Files, Paths, Clock, _pause, Options.Create(_o));
 
     private static FakeSession Up(string status = "up") =>
         FakeSession.With(Jobs.New("J-001", "sre", target: "o/todo")
             .With("round", 2)
-            .With("deploy", new JsonObject { ["workspaceId"] = "ws-1", ["status"] = status }));
+            .With("deploy", new JsonObject { ["status"] = status }));
 
     private CommandResult Probe(params string[] extra) => Sut.Run(Args(["probe", "dependency", "J-001", .. extra]), Up());
 
@@ -244,7 +244,7 @@ public class ProbeDependencyCommandTests : CommandTestBase
             (string?)j["flag"]!["detail"]);
 
         var approve = FakeSession.With(Jobs.New("J-001", "approve", target: "o/todo")
-            .With("deploy", new JsonObject { ["workspaceId"] = "ws-1", ["status"] = "up" }));
+            .With("deploy", new JsonObject { ["status"] = "up" }));
         _readResults.Clear();
         Assert.Equal(2, Sut.Run(Args("probe", "dependency", "J-001"), approve).ExitCode);
         Assert.Equal("approve", (string?)approve.Job("J-001")["stage"]);

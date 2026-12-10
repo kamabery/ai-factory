@@ -13,6 +13,8 @@ namespace Factory.TestHost;
 /// server (spec 24): <c>postgres flexible-server show</c> prints the file's state (Ready when there is none), and
 /// <c>start</c> and <c>stop</c> write Ready and Stopped. With <c>--rest &lt;json&gt;</c> (FACTORY_TOOL_REST), az's <c>rest</c>
 /// answers that JSON: the Application Insights query API for the telemetry proof (spec 26).
+/// With <c>--state-dir &lt;dir&gt;</c> (FACTORY_TOOL_STATE_DIR), <c>storage blob download</c> copies the blob from there, or says
+/// BlobNotFound: the previews' Terraform states (spec 34).
 /// </summary>
 public static class ToolFake
 {
@@ -47,6 +49,18 @@ public static class ToolFake
         {
             if (verb == "show") Console.WriteLine(File.Exists(pg) ? File.ReadAllText(pg).Trim() : "Ready");
             else if (verb is "start" or "stop") File.WriteAllText(pg, verb == "start" ? "Ready" : "Stopped");
+            return 0;
+        }
+        if (a.Get("state-dir", "FACTORY_TOOL_STATE_DIR") is { } states && a.Rest is ["storage", "blob", "download", ..])
+        {
+            string Arg(string name) => a.Rest[a.Rest.ToList().IndexOf(name) + 1];
+            var blob = Path.Combine(states, Arg("--name").Replace('/', Path.DirectorySeparatorChar));
+            if (!File.Exists(blob))
+            {
+                Console.WriteLine("ERROR: The specified blob does not exist.\nErrorCode:BlobNotFound");
+                return 1;
+            }
+            File.Copy(blob, Arg("--file"), overwrite: true);
             return 0;
         }
         if (a.Rest is ["rest", ..] && a.Get("rest", "FACTORY_TOOL_REST") is { } rest)

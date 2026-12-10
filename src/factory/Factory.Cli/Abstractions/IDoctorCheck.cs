@@ -5,6 +5,6 @@ public interface IDoctorCheck
 {
     string Name { get; }
 
-    /// <summary>The outcome, or null when the check does not apply here (hcp with no HCP settings).</summary>
+    /// <summary>The outcome, or null when the check does not apply here (previews with deploys off).</summary>
     DoctorResult? Check();
 }

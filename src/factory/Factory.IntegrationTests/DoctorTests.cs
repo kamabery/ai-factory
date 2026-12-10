@@ -31,7 +31,7 @@ public sealed class DoctorTests(GitHubStub gh) : IDisposable
     public void Reports_the_App_the_store_and_env_and_fails_on_an_installation_that_lacks_a_permission()
     {
         var envFile = _dir["app.env"];
-        File.WriteAllLines(envFile, [$"GITHUB_API_URL=http://localhost:{gh.Port}", $"GITHUB_WEB_URL=http://localhost:{gh.Port}", "GITHUB_OWNER=test", "HCP_TOKEN=in-env"]);
+        File.WriteAllLines(envFile, [$"GITHUB_API_URL=http://localhost:{gh.Port}", $"GITHUB_WEB_URL=http://localhost:{gh.Port}", "GITHUB_OWNER=test", "GITHUB_USER_TOKEN=in-env"]);
         var app = new GitHubAppClient(new HttpClient(), new DotEnvFile(envFile));
         var reg = app.ConvertManifest("sim-code");
         var store = new FileSecretStore(_dir["secrets"]);
@@ -44,14 +44,14 @@ public sealed class DoctorTests(GitHubStub gh) : IDisposable
         var env = new Dictionary<string, string?>
         {
             ["FACTORY_HOME"] = _dir["state"], ["FACTORY_ENV_FILE"] = envFile, ["FACTORY_SECRET_DIR"] = _dir["secrets"], ["FACTORY_LOCAL_DIR"] = _dir["local"],
-            ["FACTORY_SCRIPTS"] = GitHubStub.RepoFile("factory", "scripts"), ["HCP_API_URL"] = null,
+            ["FACTORY_SCRIPTS"] = GitHubStub.RepoFile("factory", "scripts"),
         };
 
         var (_, output) = Doctor(env);
 
         var lines = output.Split('\n');
         Assert.Contains($"ok    secret-store: the folder {_dir["secrets"]}", lines);
-        Assert.Contains("warn  env-secrets: still in .env: HCP_TOKEN", lines);
+        Assert.Contains("warn  env-secrets: still in .env: GITHUB_USER_TOKEN", lines);
         Assert.Contains("ok    github: the App ai-factory-sim on test (all repositories), signed in as test", lines);
 
         all.Remove("workflows");

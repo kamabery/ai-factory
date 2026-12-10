@@ -620,7 +620,7 @@ test.describe.serial('factory dashboard', () => {
 
   test('a failed canary shows a banner with its error and log, and Run canary starts one', async ({ page }) => {
     const file = path.join(simDir, 'canary.json');
-    writeFileSync(path.join(simDir, 'canary-4.log'), '## HCP\nError: exec: "az": executable file not found in $PATH');
+    writeFileSync(path.join(simDir, 'canary-4.log'), '## GitHub\nError: exec: "az": executable file not found in $PATH');
     writeFileSync(file, JSON.stringify({
       fingerprint: 'sha256:00', status: 'failed', error: 'Error: exec: "az": executable file not found in $PATH',
       repo: 'sim/factory-canary', sha: null, urls: null, log: 'canary-4.log',

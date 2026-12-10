@@ -53,6 +53,8 @@ What it means for the build:
 - **Step 1 done** (2026-12-10): `factory/infra/tfstate` applied, its own state in `roots`.
 - **Step 2 done** (2026-12-10): all five roots re-imported, each planning with no changes. `previews` also made the External
   ID tenant's apply app. The state files HCP holds are now unused.
+- **Step 3 built** (2026-12-10): the locked workflow (ai-factory PR #45), the template (template-projects PR #22), and here the
+  contract and the factory code. Deploys are now turned on by `FACTORY_DEPLOYS=on`. Nothing has run on GitHub or Azure yet.
 - Found: while HCP is down, each board page load waits 100 s on the canary fingerprint's HCP call and holds every other API
   call behind it (`CanaryDue`, `ApiGate`). Step 3 takes the call out.
 

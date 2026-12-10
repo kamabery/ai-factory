@@ -14,14 +14,14 @@ public class QueryTelemetryCommandTests : CommandTestBase
     private static readonly string Temp = Path.Combine(Path.GetTempPath(), "query-tmp");
     private const string Answer = """{"tables":[{"name":"PrimaryResult","columns":[{"name":"name"},{"name":"n"}],"rows":[["GET Items",3],["GET Items/{id}",1]]}]}""";
 
-    private readonly IHcpClient _hcp = Substitute.For<IHcpClient>();
+    private readonly IPreviewState _state = Substitute.For<IPreviewState>();
     private readonly IToolRunner _tools = Substitute.For<IToolRunner>();
     private readonly Dictionary<string, string?> _outs = new() { ["application_insights_app_id"] = "app-1" };
     private readonly List<string> _bodies = [];
 
     public QueryTelemetryCommandTests()
     {
-        _hcp.Outputs(default!, default!).ReturnsForAnyArgs(_outs);
+        _state.Outputs(default!, default!, default!).ReturnsForAnyArgs(_outs);
         Files.Put("q.kql", "requests | take 2");
         _tools.Az(default!).ReturnsForAnyArgs(c =>
         {
@@ -30,10 +30,10 @@ public class QueryTelemetryCommandTests : CommandTestBase
         });
     }
 
-    private QueryTelemetryCommand Sut => new(_hcp, _tools, Files, Options.Create(new FactoryOptions { TempPath = Temp }));
+    private QueryTelemetryCommand Sut => new(_state, _tools, Files, Options.Create(new FactoryOptions { TempPath = Temp }));
 
     private static FakeSession Up(string status = "up") =>
-        FakeSession.With(Jobs.New("J-001", "sre", target: "o/todo").With("deploy", new JsonObject { ["workspaceId"] = "ws-1", ["status"] = status }));
+        FakeSession.With(Jobs.New("J-001", "sre", target: "o/todo").With("deploy", new JsonObject { ["status"] = status }));
 
     [Fact]
     public void Posts_the_files_KQL_to_the_query_API_and_prints_the_rows_as_objects()
@@ -85,11 +85,11 @@ public class QueryTelemetryCommandTests : CommandTestBase
     }
 
     [Fact]
-    public void A_workspace_without_application_insights_is_refused()
+    public void A_preview_without_application_insights_is_refused()
     {
         _outs.Remove("application_insights_app_id");
 
-        Assert.Equal("query telemetry refused: J-001's workspace has no application_insights_app_id",
+        Assert.Equal("query telemetry refused: J-001's preview has no application_insights_app_id",
             Assert.Throws<FactoryException>(() => Sut.Run(Args("query", "telemetry", "J-001", "-File", "q.kql"), Up())).Message);
         _tools.DidNotReceiveWithAnyArgs().Az(default!);
     }

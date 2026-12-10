@@ -2,7 +2,7 @@ using Factory.Server.Abstractions;
 
 namespace Factory.Server;
 
-/// <summary>GET /api/canary: <c>canary -Due</c> for the due chip, cached for 60 s (the fingerprint reads the HCP variable set).</summary>
+/// <summary>GET /api/canary: <c>canary -Due</c> for the due chip, cached for 60 s (the fingerprint hashes the templates).</summary>
 public sealed class CanaryDue(IFactoryCalls factory, TimeProvider clock)
 {
     private static readonly TimeSpan Ttl = TimeSpan.FromSeconds(60);

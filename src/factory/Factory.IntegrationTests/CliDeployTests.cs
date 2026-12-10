@@ -4,8 +4,8 @@ using Factory.Cli;
 namespace Factory.IntegrationTests;
 
 /// <summary>
-/// deploy, deploy-log, qa-login and destroy end to end, in process, against github-stub.ps1 (which serves HCP's API too),
-/// real git, and gh, az and the sign-in smoke as Factory.TestHost's tool and signin fakes.
+/// deploy, deploy-log, qa-login and destroy end to end, in process, against the GitHub stub,
+/// real git, and az and the sign-in smoke as Factory.TestHost's tool and signin fakes.
 /// </summary>
 [Collection(GitHubStubCollection.Name)]
 public sealed class CliDeployTests(GitHubStub gh) : IDisposable
@@ -27,17 +27,17 @@ public sealed class CliDeployTests(GitHubStub gh) : IDisposable
     {
         var envFile = _dir["deploy.env"];
         File.WriteAllLines(envFile, File.ReadAllLines(gh.EnvFile(_dir)).Concat([
-            "HCP_ORG=test-org", "HCP_TOKEN=hcp-test", "HCP_TEAM_TOKEN=team", "HCP_AZURE_VARSET=varset-azure", "AZURE_GH_CLIENT_ID=gh-app",
-            "AZURE_TENANT_ID=tenant", "AZURE_SUBSCRIPTION_ID=sub", $"HCP_API_URL=http://localhost:{gh.Port}"]));
-        var tool = Fakes.Command("tool");
+            "FACTORY_DEPLOYS=on", "TF_STATE_ACCOUNT=sttf", "AZURE_APPLY_CLIENT_ID=apply", "TF_PLATFORM={ id = 1 }", "TF_DEPLOYER_OBJECT_ID=dep", "AZURE_GH_CLIENT_ID=gh-app",
+            "AZURE_TENANT_ID=tenant", "AZURE_SUBSCRIPTION_ID=sub"]));
+        var tool = Fakes.Command("tool", "--state-dir", gh.StateDir, "--");
         var env = new Dictionary<string, string?>
         {
             ["FACTORY_HOME"] = Home, ["FACTORY_ENV_FILE"] = envFile, ["FACTORY_WORK"] = _dir["work"], ["FACTORY_SECRET_DIR"] = _dir["secrets"], ["FACTORY_LOCAL_DIR"] = _dir["local"], ["FACTORY_SCRIPTS"] = GitHubStub.RepoFile("factory", "scripts"),
-            ["FACTORY_GH_CMD"] = tool, ["FACTORY_AZ_CMD"] = tool, ["FACTORY_DEPLOY_POLL_SECONDS"] = "0", ["FACTORY_SMOKE_SECONDS"] = "0",
+            ["FACTORY_AZ_CMD"] = tool, ["FACTORY_DEPLOY_POLL_SECONDS"] = "0", ["FACTORY_SMOKE_SECONDS"] = "0",
             // The password arrives on stdin; the fake proves it by printing it, and the log must show it masked.
             ["FACTORY_SIGNIN_CMD"] = Fakes.Command("signin"),
         };
-        if (_rest is not null) env["FACTORY_AZ_CMD"] = Fakes.Command("tool", "--rest", _rest, "--");
+        if (_rest is not null) env["FACTORY_AZ_CMD"] = Fakes.Command("tool", "--rest", _rest, "--state-dir", gh.StateDir, "--");
         if (_telemetrySeconds is not null) env["FACTORY_TELEMETRY_SECONDS"] = _telemetrySeconds;
         var stdout = new StringWriter { NewLine = "\n" };
         var stderr = new StringWriter { NewLine = "\n" };
@@ -55,7 +55,7 @@ public sealed class CliDeployTests(GitHubStub gh) : IDisposable
     /// A job in deploy, its work dir cloned by checkout with one commit on the branch (plus <paramref name="file"/>), and
     /// with <paramref name="infra"/> an <c>IaC/</c> folder: something to preview (contract, "Nothing to preview").
     /// </summary>
-    private void InDeploy(string? file = null, bool infra = true)
+    private void InDeploy(string? file = null, bool infra = true, bool migrated = true)
     {
         gh.NewRemote(_repo, _dir);
         Directory.CreateDirectory(Path.Combine(Home, "jobs", "J-001"));
@@ -75,6 +75,12 @@ public sealed class CliDeployTests(GitHubStub gh) : IDisposable
         {
             Directory.CreateDirectory(Path.Combine(Wt, "IaC"));
             File.WriteAllText(Path.Combine(Wt, "IaC", "main.tf"), "# preview\n");
+        }
+        if (migrated)
+        {
+            var yml = Path.Combine(Wt, ".github", "workflows", "deploy.yml");
+            Directory.CreateDirectory(Path.GetDirectoryName(yml)!);
+            File.WriteAllText(yml, "jobs:\n  terraform:\n    uses: kamabery/ai-factory/.github/workflows/preview-terraform.yml@main\n");
         }
         Git(Wt, "add", "-A");
         Git(Wt, "-c", "user.name=t", "-c", "user.email=t@t", "commit", "-q", "-m", "work");
@@ -113,7 +119,8 @@ public sealed class CliDeployTests(GitHubStub gh) : IDisposable
 
         Assert.Equal((0, "down\n", ""), Run("destroy", "J-001"));
         Assert.Equal("down", (string?)Job["deploy"]!["status"]);
-        Assert.True((bool)State["workspaces"]![(string)d["workspaceId"]!]!["deleted"]!);
+        var dispatched = State["runs"]!.AsObject().Select(r => r.Value!).Single(r => (string?)r["repo"] == _repo && (string?)r["display_title"] == "destroy j001");
+        Assert.Equal((string?)d["sha"], (string?)dispatched["inputs"]!["commit"]);
         Assert.Equal((0, "no preview for J-001\n", ""), Run("destroy", "J-001"));
     }
 
@@ -129,7 +136,26 @@ public sealed class CliDeployTests(GitHubStub gh) : IDisposable
         Assert.Equal(("deploy", "failed"), ((string?)Job["stage"], (string?)Job["deploy"]!["status"]));
         var log = Run("deploy-log", "J-001").Out;
         Assert.StartsWith("## GitHub\nrun https://github.test/", log);
-        Assert.Contains("## HCP\nrun run-", log);
+
+        // No apply reached it, so there is nothing to destroy (J-018).
+        Assert.Equal((0, "down\n", ""), Run("destroy", "J-001"));
+    }
+
+    // Spec 34: refused before a push or an attempt, naming the fix.
+    [Theory]
+    [InlineData(false, true)]
+    [InlineData(true, false)]
+    public void A_target_still_on_HCP_blocks_its_job(bool branch, bool main)
+    {
+        InDeploy(migrated: branch);
+        if (!main) File.WriteAllText(Path.Combine(gh.GitBase, _repo.Replace('/', Path.DirectorySeparatorChar) + ".unmigrated"), "");
+
+        var (code, _, err) = Run("deploy", "J-001");
+
+        Assert.Equal(1, code);
+        Assert.StartsWith($"factory: deploy refused: {_repo} still deploys through HCP Terraform: run aspire-addon infra adopt", err);
+        Assert.Equal(("blocked", "environment"), ((string?)Job["stage"], (string?)Job["flag"]!["reason"]));
+        Assert.Equal("", Git(Wt, "ls-remote", "origin", "factory/J-001"));
     }
 
     // --- the telemetry proof (spec 26) --------------------------------------------------------------------

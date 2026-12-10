@@ -1,6 +1,7 @@
 using Factory.Cli.Abstractions;
 using Factory.Core;
 using Factory.Core.Abstractions;
+using Factory.Store;
 using Factory.Store.Abstractions;
 
 namespace Factory.Cli;
@@ -23,7 +24,7 @@ public sealed class ReadReviewsCommand(IFactoryPaths paths, IFileStore files, ID
         try
         {
             events = Verdicts.ReadReviews(j, role => SpecText.FirstLine(files.ReadText(Path.Combine(dir, $"review-{role}.md"))),
-                dotEnv.Get("HCP_ORG") is not null, clock.GetUtcNow(), hasInfra);
+                Deploys.On(dotEnv), clock.GetUtcNow(), hasInfra);
         }
         catch (FactoryException e) when (e.KeepChanges)
         {

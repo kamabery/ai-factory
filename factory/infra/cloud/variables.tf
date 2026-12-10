@@ -55,9 +55,15 @@ variable "signin_user_object_ids" {
 }
 
 variable "settings" {
-  description = "More environment for both containers: HCP_ORG and the previews-env settings when previews are on."
+  description = "More environment for both containers: FACTORY_DEPLOYS and the previews-env settings when previews are on."
   type        = map(string)
   default     = {}
+}
+
+variable "tfstate_resource_group" {
+  description = "The resource group of the Terraform state account (factory/infra/tfstate), which settings' TF_STATE_ACCOUNT names."
+  type        = string
+  default     = "rg-factory-tfstate"
 }
 
 variable "monthly_budget" {

@@ -19,9 +19,10 @@ public class PreviewsEnvCommandTests
 
     private const string Outputs = """
         {"dotenv":{"sensitive":false,"type":["map","string"],"value":{
-          "AZURE_GH_CLIENT_ID":"gh-app","AZURE_TENANT_ID":"tenant","AZURE_SUBSCRIPTION_ID":"sub","HCP_AZURE_VARSET":"varset-1",
+          "AZURE_GH_CLIENT_ID":"gh-app","AZURE_TENANT_ID":"tenant","AZURE_SUBSCRIPTION_ID":"sub","TF_STATE_ACCOUNT":"sttf",
+          "AZURE_APPLY_CLIENT_ID":"apply","TF_PLATFORM":"{ id = \"x\" }","TF_DEPLOYER_OBJECT_ID":"dep","ENTRA_APPLY_CLIENT_ID":"ext-apply",
           "FACTORY_PLATFORM_SERVER_ID":"/sub/psql","FACTORY_ENTRA_TENANT_ID":"ext","FACTORY_ENTRA_SUBDOMAIN":"kamfactorypv","FACTORY_ENTRA_USER_FLOW_ID":"flow",
-          "HCP_ORG":"never-written","OTHER":"ignored"}},
+          "FACTORY_DEPLOYS":"never-written","OTHER":"ignored"}},
          "something_else":{"sensitive":false,"type":"string","value":"x"}}
         """;
 
@@ -49,9 +50,9 @@ public class PreviewsEnvCommandTests
     }
 
     [Fact]
-    public void Writes_each_setting_from_terraforms_dotenv_output_and_never_HCP_ORG()
+    public void Writes_each_setting_from_terraforms_dotenv_output_and_never_FACTORY_DEPLOYS()
     {
-        _files.Put(EnvPath, "# HCP_ORG=off\nAZURE_TENANT_ID=tenant\n# AZURE_GH_CLIENT_ID=old\nGITHUB_OWNER=me\n");
+        _files.Put(EnvPath, "# FACTORY_DEPLOYS=on\nAZURE_TENANT_ID=tenant\n# AZURE_GH_CLIENT_ID=old\nGITHUB_OWNER=me\n");
 
         var r = Run();
 
@@ -59,16 +60,20 @@ public class PreviewsEnvCommandTests
             AZURE_GH_CLIENT_ID: set
             AZURE_TENANT_ID: unchanged
             AZURE_SUBSCRIPTION_ID: set
-            HCP_AZURE_VARSET: set
+            TF_STATE_ACCOUNT: set
+            AZURE_APPLY_CLIENT_ID: set
+            TF_PLATFORM: set
+            TF_DEPLOYER_OBJECT_ID: set
             FACTORY_PLATFORM_SERVER_ID: set
+            ENTRA_APPLY_CLIENT_ID: set
             FACTORY_ENTRA_TENANT_ID: set
             FACTORY_ENTRA_SUBDOMAIN: set
             FACTORY_ENTRA_USER_FLOW_ID: set
 
             """.ReplaceLineEndings("\n"), ""), r);
         Assert.Equal(string.Join(Environment.NewLine,
-            "# HCP_ORG=off", "AZURE_TENANT_ID=tenant", "AZURE_GH_CLIENT_ID=gh-app", "GITHUB_OWNER=me", "AZURE_SUBSCRIPTION_ID=sub",
-            "HCP_AZURE_VARSET=varset-1", "FACTORY_PLATFORM_SERVER_ID=/sub/psql", "FACTORY_ENTRA_TENANT_ID=ext", "FACTORY_ENTRA_SUBDOMAIN=kamfactorypv", "FACTORY_ENTRA_USER_FLOW_ID=flow") + Environment.NewLine,
+            "# FACTORY_DEPLOYS=on", "AZURE_TENANT_ID=tenant", "AZURE_GH_CLIENT_ID=gh-app", "GITHUB_OWNER=me", "AZURE_SUBSCRIPTION_ID=sub",
+            "TF_STATE_ACCOUNT=sttf", "AZURE_APPLY_CLIENT_ID=apply", "TF_PLATFORM={ id = \"x\" }", "TF_DEPLOYER_OBJECT_ID=dep", "FACTORY_PLATFORM_SERVER_ID=/sub/psql", "ENTRA_APPLY_CLIENT_ID=ext-apply", "FACTORY_ENTRA_TENANT_ID=ext", "FACTORY_ENTRA_SUBDOMAIN=kamfactorypv", "FACTORY_ENTRA_USER_FLOW_ID=flow") + Environment.NewLine,
             _files.ReadText(EnvPath));
         _proc.Received(1).Run("terraform", Arg.Is<IReadOnlyList<string>>(a => a.SequenceEqual(new[] { $"-chdir={Infra}", "output", "-json" })), Arg.Any<string>());
     }

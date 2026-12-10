@@ -1,6 +1,7 @@
 using System.Text.Json.Nodes;
 using System.Text.RegularExpressions;
 using Factory.Core;
+using Factory.Store;
 using Factory.Core.Abstractions;
 using Factory.Server.Abstractions;
 using Factory.Store.Abstractions;
@@ -43,7 +44,7 @@ public sealed partial class ReadsApi(IFactoryCalls factory, IFactoryPaths paths,
             ["model"] = settings.IdeaModel,
             ["owner"] = settings.Env("GITHUB_OWNER"),
             ["templatesRepo"] = settings.Env("FACTORY_TEMPLATES_REPO"),
-            ["deploys"] = settings.Env("HCP_ORG") is not null,
+            ["deploys"] = Deploys.On(settings.Env(Deploys.Setting)),
         });
     }
 

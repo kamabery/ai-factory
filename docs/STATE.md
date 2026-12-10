@@ -20,27 +20,14 @@ endpoint (about $7.30/month each) and no always-on compute.
 
 ## 1. Apply the Terraform
 
-The module keeps its own state in HCP Terraform (workspace `factory-state`), not in the account it
-creates, and it runs with the factory's existing OIDC identity (`factory-hcp-terraform`, see
-`docs/DEPLOY.md`).
+The module keeps its own state in the Terraform state account's `roots` container ([DEPLOY.md](DEPLOY.md), section 1),
+not in the account it creates, and it runs under your `az login`. Write `local.auto.tfvars` (gitignored) in it:
+`subscription_id`, `principal_ids` (a list holding your object id, `az ad signed-in-user show --query id -o tsv`) and
+`ip_rules` (a list holding your public IP). Then:
 
 ```powershell
 cd factory/infra/state
-$env:TF_CLOUD_ORGANIZATION = '<HCP_ORG>'
-$env:TF_TOKEN_app_terraform_io = '<HCP_TOKEN from .env>'   # or `terraform login` once per machine
-terraform init                       # creates the factory-state workspace
-```
-
-Before the first plan, open the workspace in HCP:
-1. **Settings → Variable sets:** apply the Azure variable set (`HCP_AZURE_VARSET`).
-2. **Variables:** add
-   - `subscription_id`
-   - `principal_ids`, an HCL list holding your object id (`az ad signed-in-user show --query id -o tsv`)
-   - `ip_rules`, an HCL list holding your public IP
-
-Then:
-
-```powershell
+terraform init -backend-config="storage_account_name=<the Terraform state account>"
 terraform apply
 terraform output                     # blob_url, storage_account, resource_group
 ```
@@ -77,8 +64,8 @@ runner, one canary, and one turn per idea session.
 jobs or idea turns. Terraform is not needed.
 
 1. **Clone the repo**, and check out the branch the other machines run.
-2. **Copy `.env`** from a machine that already works. It holds the Anthropic key, the GitHub PAT and
-   the HCP token, so move it the way you would move a password (a password manager or a USB stick),
+2. **Copy `.env`** from a machine that already works. It holds the Anthropic key, the GitHub PAT,
+   so move it the way you would move a password (a password manager or a USB stick),
    never through git, chat or email. The three `FACTORY_STATE*` / `FACTORY_BLOB_URL` keys in it are
    what point this machine at the container.
 3. **Start from an empty cache.** If `.factory-runs/` already exists here (say this machine ran the
@@ -89,9 +76,9 @@ jobs or idea turns. Terraform is not needed.
    az login --tenant <tenant-id>       # as an identity in principal_ids
    az account set --subscription <subscription-id>
    ```
-   Only the object ids in the workspace's `principal_ids` variable are granted. factory-admin is
+   Only the object ids in `principal_ids` are granted. factory-admin is
    already granted. To use another identity (a second person, or a managed identity later), add its
-   object id to `principal_ids` in the HCP workspace `factory-state` and apply. Role assignments
+   object id to `principal_ids` in `factory/infra/state`'s `local.auto.tfvars` and apply. Role assignments
    can take a few minutes to take effect.
 5. **Open the firewall to this machine:**
    ```powershell

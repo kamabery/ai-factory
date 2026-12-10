@@ -13,22 +13,27 @@ public interface IDeployService
 {
     /// <summary>
     /// Deploy steps 2-7 for the job in deploy (its record already says <c>applying</c>): push, then with the lock released
-    /// GitHub and Azure preparation, HCP, the dispatch and its poll, the outputs and both smokes. Never throws: a failure
+    /// GitHub and Azure preparation, the dispatch and its poll, the outputs and both smokes. Never throws: a failure
     /// is in the result's log. <paramref name="resume"/> takes the newest run of the pushed head even when it has finished
     /// (J-023); <paramref name="since"/> is sent only when the branch's deploy.yml declares it.
     /// </summary>
     DeployAttempt Attempt(IBoardSession session, Job job, bool resume, string? since);
 
     /// <summary>
-    /// Destroys the job's preview, resources then workspace, with the lock released. Null, or why not. Uses the recorded
-    /// workspaceId, so it needs HCP_TOKEN but not HCP_ORG.
+    /// Destroys the job's preview with the lock released. Null, or why not. It works with deploys off.
     /// </summary>
     string? Destroy(IBoardSession session, Job job);
 
-    /// <summary>Destroys a workspace's resources (a 422 "Configuration version is missing" has none, J-018), then deletes it. Null, or why not.</summary>
-    string? RemovePreview(string workspaceId);
+    /// <summary>
+    /// Destroys a preview through the target's destroy.yml, at the commit it was applied at; one with no state file has
+    /// nothing to destroy. Null, or why not.
+    /// </summary>
+    string? RemovePreview(string target, string environment, string? commit);
 
-    /// <summary>Step 3: the target's <c>preview</c> environment, its variables and secret, and Azure's federated credential for it.</summary>
+    /// <summary>Step 0a: null, or why <paramref name="target"/> (cloned at <paramref name="workDir"/>) still deploys through HCP Terraform, and the fix.</summary>
+    string? NotMigrated(string target, string workDir);
+
+    /// <summary>Step 3: the target's <c>preview</c> environment, its and the repo's variables, and Azure's federated credential for it.</summary>
     void PrepareGitHub(string target);
 
     /// <summary>

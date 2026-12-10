@@ -4,7 +4,7 @@ using Factory.Core;
 namespace Factory.Cli;
 
 /// <summary>
-/// The failures a deploy or canary step can meet on the way (a refusal, GitHub, HCP, the disk, bad JSON), which become a
+/// The failures a deploy or canary step can meet on the way (a refusal, GitHub, az, the disk, bad JSON), which become a
 /// failed attempt's log, as deploy.ps1's <c>catch</c> made them. Anything else is a bug and is left to crash.
 /// </summary>
 internal static class Failures

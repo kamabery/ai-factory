@@ -2,52 +2,56 @@
 
 With deploys on, every job is deployed to a throwaway Azure environment between review and approve:
 the approver smoke-tests it, you QA it from Ready for review (**Launch**, **QA login**), and it is
-torn down when the job is merged or discarded, when you press **Tear down**, or after 24 hours by
-HCP Terraform. A rework keeps it, and the next round deploys over it. Production is never deployed. The rules are in
+torn down when the job is merged or discarded, when you press **Tear down**, or, while the job waits in Blocked or Ready
+for review, after 24 hours. A rework keeps it, and the next round deploys over it. Production is never deployed. The rules are in
 [FACTORY-CONTRACT.md](FACTORY-CONTRACT.md#deploy); this is the one-time setup.
 
-Deploys are **off** until `.env` has `HCP_ORG`. Everything else keeps working without it.
+Deploys are **off** until `.env` has `FACTORY_DEPLOYS=on`. Everything else keeps working without it.
 
-Everything in Azure, Entra and the HCP variable set is Terraform: `factory/infra/previews`, applied by you, with its
-state in the HCP workspace `factory-setup` (execution mode local, so it runs here under your `az login`). By hand: the
-HCP organization and its team token (section 1) and, for the auth add-on, the External tenant itself (section 2).
+Everything in Azure and Entra is Terraform, applied by you under your `az login`, with its state in an Azure storage
+account: `factory/infra/tfstate` (that account, and the identity previews' Terraform runs as), then
+`factory/infra/previews` (the rest). By hand: the External tenant itself, for the auth add-on (section 2).
 `factory previews-env` then copies the results into `.env`, and `factory doctor` checks them.
 
 ## Every value, and where it comes from
 
 | Value | Goes in | Where you get it | Section |
 | --- | --- | --- | --- |
-| `HCP_ORG` | `.env`, `hcp_org` | the organization name you create at app.terraform.io | 1 |
-| `HCP_TOKEN`, `HCP_TEAM_TOKEN` | the secret store | one owners team token, in both: Settings → API tokens → Team tokens | 1 |
 | External tenant ID | `external_tenant_id` | the External tenant's **Overview** page | 2 |
-| `subscription_id`, `tenant_id`, `contact_email` | `factory/infra/previews/local.auto.tfvars` (gitignored) | `az account show`, your email | 3 |
-| `AZURE_SUBSCRIPTION_ID`, `AZURE_TENANT_ID`, `AZURE_GH_CLIENT_ID`, `HCP_AZURE_VARSET`, `FACTORY_ENTRA_*` | `.env` | written by `factory previews-env` | 3 |
+| `subscription_id`, `tenant_id`, `contact_email` | `local.auto.tfvars` (gitignored) in both folders | `az account show`, your email | 1, 3 |
+| `github_owner`, `github_owner_id` | the same | your GitHub name; `gh api users/<owner> --jq .id` | 1, 3 |
+| `AZURE_*`, `TF_*`, `ENTRA_APPLY_CLIENT_ID`, `FACTORY_PLATFORM_SERVER_ID`, `FACTORY_ENTRA_*` | `.env` | written by `factory previews-env` | 3 |
 | `entra_external_*` (auth add-on only) | the target repo's `IaC/envs/*.tfvars` | `terraform output target_tfvars` | 3 |
 | GitHub App permissions | `factory/github-app.json` (unchanged) | already asked for by the App `factory init` creates | 5 |
+| `FACTORY_DEPLOYS` | `.env` | you: `on`, last | 3 |
 | `FACTORY_TEMPLATES_REPO` | `.env` | `owner/name` of your template-projects repo on GitHub | 6 |
 
-## 1. HCP Terraform: organization and tokens
+## 1. Terraform's state, and who may apply (`factory/infra/tfstate`)
 
-HCP Terraform runs each preview's Terraform and holds its state, and holds this setup's state too. `factory` drives it
-over the API; the workflow in each target queues runs.
+A preview's Terraform runs in GitHub Actions, in a **locked workflow**: `preview-terraform.yml`, in this repo, which a
+target's `deploy.yml` and `destroy.yml` call. Agents write a target's Terraform and its workflows, but not that one, and
+Azure lets the **apply identity** sign in only from it, on `main`, called from your own repos. So an agent's branch
+cannot apply anything from a workflow of its own.
 
-1. **Organization → `HCP_ORG`.** Sign in at https://app.terraform.io and create an organization. Its
-   name, as it appears in the URL `app.terraform.io/app/<org>`, is `HCP_ORG`. Azure will trust tokens
-   from this organization only (section 3).
-2. **Team token → `HCP_TOKEN` and `HCP_TEAM_TOKEN`.**
-   https://app.terraform.io/app/<org>/settings/authentication-tokens?tabIndex=1 (**Settings** →
-   **Security** → **API tokens** → **Team tokens**) → **Create a team token**: team **owners** (the only
-   team on the Free plan), description `ai-factory`, 90 days. Copy it when shown; it isn't shown
-   again, and creating another replaces it. The same token is both secrets (`factory init --move-env-secrets` moves
-   them from `.env` into the secret store).
-   - `HCP_TOKEN`: `factory` creates each target's project and workspaces, attaches the variable
-     set, and queues destroy runs.
-   - `HCP_TEAM_TOKEN`: becomes each target's `TF_API_TOKEN` secret, which its workflow uses to
-     queue runs.
-   Not an organization token: HCP's own page says those "can't perform plans and applies", so
-   tear-down would fail.
-3. **`terraform login`**, once, for this machine's Terraform (the setup's state and the `tfe` provider). Or set
-   `TF_TOKEN_app_terraform_io` (and `TFE_TOKEN`) to the team token for one shell.
+| `factory/infra/tfstate` makes | Why |
+| --- | --- |
+| Storage account `stfactorytf<hash>` (Entra sign-in only, versioned, soft delete) with containers `previews` and `roots` | One state file per preview (`previews/<repo>/<env>.tfstate`); `roots` holds the state of the folders under `factory/infra`, and only your own login reaches it |
+| App registration `factory-preview-terraform` and its flexible federated credential | The apply identity. It trusts a token only with both your owner id in its subject and the locked workflow's path in `job_workflow_ref` |
+| Its roles: **Contributor**, Storage Blob Data Contributor on `previews`, and Role Based Access Control Administrator limited to seven data roles | It creates each preview's resource group, so the grant can't be scoped to one. It can grant a preview's managed identity its registry pull, but not itself Owner |
+
+Write `factory/infra/tfstate/local.auto.tfvars` (gitignored): `subscription_id`, `tenant_id`, `github_owner`,
+`github_owner_id`, and `locked_workflow` when this repo is your fork. The account doesn't exist yet, so the first apply
+keeps its state on disk, then moves it in:
+
+```powershell
+cd factory/infra/tfstate
+Set-Content backend_override.tf 'terraform { backend "local" {} }'
+terraform init; terraform apply
+Remove-Item backend_override.tf
+terraform init -migrate-state -backend-config="storage_account_name=$(terraform output -raw storage_account)"
+```
+
+Every other folder's `terraform init` takes the same `-backend-config`.
 
 ## 2. Entra External ID: the tenant previews sign in with
 
@@ -77,7 +81,7 @@ You need the **Tenant Creator** role or higher on the subscription.
    can take a few minutes to replicate a new tenant; a sign-in refused right after creation usually works a little
    later. Then switch back: `az account set --subscription <subscription ID>`.
 
-The Terraform does the rest inside it: the user flow, the app HCP signs in as, and its permissions.
+The Terraform does the rest inside it: the user flow, the app a preview's Terraform signs in as, and its permissions.
 
 ## 3. The setup (`factory/infra/previews`)
 
@@ -96,24 +100,24 @@ Write `factory/infra/previews/local.auto.tfvars` (gitignored):
 ```hcl
 subscription_id    = "<subscription ID>"
 tenant_id          = "<its tenant ID>"
-hcp_org            = "<HCP_ORG>"
+github_owner       = "<GITHUB_OWNER>"
+github_owner_id    = <gh api users/<owner> --jq .id>
 external_tenant_id = "<External tenant ID>"   # auth add-on only; leave out otherwise
 contact_email      = "<you>"                  # the budget's alerts
 ```
 
-Then, from that folder, with `TF_CLOUD_ORGANIZATION` set to your `HCP_ORG`:
+Then, from that folder:
 
 ```powershell
-$env:TF_CLOUD_ORGANIZATION = '<HCP_ORG>'
-terraform init                 # creates the factory-setup workspace; set its Execution Mode to Local in HCP once
+terraform init -backend-config="storage_account_name=<section 1's storage_account>"
 terraform plan                 # read it: the platform is about $18 a month (below)
 terraform apply
-factory previews-env           # AZURE_*, HCP_AZURE_VARSET and FACTORY_ENTRA_* into .env
+factory previews-env           # AZURE_*, TF_*, ENTRA_APPLY_CLIENT_ID and FACTORY_* into .env
 terraform output target_tfvars # auth add-on targets commit these in IaC/envs/{dev,staging,ephemeral}.tfvars
 ```
 
-Then set `HCP_ORG` in `.env` last: it is what turns deploys on. `factory doctor` checks the variable set and the
-settings (its `previews` line). Re-applying changes nothing unless something drifted.
+Then set `FACTORY_DEPLOYS=on` in `.env` last. `factory doctor` checks the settings (its `previews` line). Re-applying
+changes nothing unless something drifted.
 
 What it creates, and why:
 
@@ -121,26 +125,22 @@ What it creates, and why:
 | --- | --- | --- |
 | Your tenant | App registration `factory-github-actions` and its service principal; appId → `AZURE_GH_CLIENT_ID` | GitHub Actions builds images into the preview's registry and runs the schema step, so it needs an Azure identity. It signs in with OIDC, so there is no secret to store or rotate |
 | Your subscription | **Contributor** for `factory-github-actions` | Each preview lives in its own resource group (`rg-<project>-j<NNN>`) that doesn't exist until the job deploys, so the grant can't be scoped to a group up front. Contributor can build and deploy but can't grant access to others |
-| Your tenant | App registration `factory-hcp-terraform` and its service principal; appId → `TFC_AZURE_RUN_CLIENT_ID` | HCP Terraform runs the preview's Terraform with dynamic credentials (OIDC), again no secret |
-| Your subscription | **Contributor** and **User Access Administrator** for `factory-hcp-terraform` | Contributor creates each preview's resource group and resources; User Access Administrator lets it grant roles inside them (managed identity → registry pull, for example), which Contributor can't |
-| Your tenant | Flexible federated credential `hcp-terraform` on `factory-hcp-terraform` | Trusts tokens from `https://app.terraform.io` for your organization only. HCP's token subject is `organization:<org>:project:<p>:workspace:<w>:run_phase:<plan\|apply>`, and every preview gets a new workspace, so it matches `organization:<org>:project:*:workspace:*:run_phase:*` rather than one exact subject |
 | Your subscription | The resource providers the templates deploy to (Microsoft.App among them) | azurerm registers only its own core set, and a new subscription then fails the Container Apps environment (canary-6) |
 | External tenant | User flow `preview-signin` (email + password, sign-up allowed) → `FACTORY_ENTRA_USER_FLOW_ID` | The sign-in experience preview apps are attached to |
-| External tenant | App registration `factory-hcp-terraform`, its service principal and federated credential → `TFC_AZURE_RUN_CLIENT_ID_EXTERNAL` | A preview's Terraform run creates its app registration, test users and sign-in wiring in the External tenant, signing in the same way |
+| External tenant | App registration `factory-preview-terraform`, its service principal and federated credential → `ENTRA_APPLY_CLIENT_ID` | A preview's Terraform run creates its app registration, test users and sign-in wiring in the External tenant, signing in from the locked workflow only, as section 1's apply identity does |
 | External tenant | Microsoft Graph **Application.ReadWrite.All**, **User.ReadWrite.All**, **EventListener.ReadWrite.All**, **DelegatedPermissionGrant.ReadWrite.All**, granted (admin consent) | Create the preview's app registration, its QA users, attach the app to the user flow, and admin-consent its delegated scopes (`azuread_service_principal_delegated_permission_grant`; without it the apply fails 403, J-022) |
 | `rg-factory-platform` | The shared platform (below) | Previews are about twice as fast to create and six times to destroy |
-| HCP | Variable set `factory-azure` → `HCP_AZURE_VARSET`: `TFC_AZURE_PROVIDER_AUTH`, `TFC_AZURE_RUN_CLIENT_ID`, `ARM_SUBSCRIPTION_ID`, `ARM_TENANT_ID`, (`TFC_*_EXTERNAL`), `deployer_object_id`, `platform` | Every preview's Terraform reads them. The factory attaches the set to each target's project. The three `entra_external_*` ids are not on it: a target commits them in its tfvars, one source (J-022) |
-| Your subscription | Budget `factory-previews` ($50 a month; email at 50, 80 and 100% actual and 100% forecast) | Previews auto-destroy after 24 hours, but a failed destroy leaves resources billing |
+| Your subscription | Budget `factory-previews` ($50 a month; email at 50, 80 and 100% actual and 100% forecast) | A preview the factory does not get to (it is switched off, or a destroy failed) keeps billing |
 
 The GitHub Actions app has no federated credential here, so it can't sign in from anywhere until a target deploys:
 `factory deploy` adds one per target repo (`repo:<owner>/<name>:environment:preview`) under **your** `az login`, so
 you need the right to update that app registration. Terraform ignores them.
 
-Contributor and User Access Administrator on a whole subscription are broad. Use a subscription that
+Contributor on a whole subscription are broad. Use a subscription that
 holds only previews, so the factory's identities can't touch anything else.
 
 Other variables (defaults in `variables.tf`): `user_flow_name`, `location` (`centralus`), `platform_resource_group`,
-`varset_name`, `monthly_budget`, `budget_start_date`, `keyvault_admin_object_id`.
+`monthly_budget`, `budget_start_date`, `keyvault_admin_object_id`.
 
 ### Adopting an existing setup
 
@@ -153,12 +153,9 @@ adopt = {
   github_app         = "/applications/<object id>"
   github_sp          = "/servicePrincipals/<object id>"
   github_contributor = "/subscriptions/<sub>/providers/Microsoft.Authorization/roleAssignments/<name>"
-  hcp_fic            = "/applications/<object id>/federatedIdentityCredentials/<credential id>"
   external_graph_user = "/servicePrincipals/<Graph's service principal in the External tenant>/appRoleAssignedTo/<assignment id>"
   external_user_flow = "/identity/authenticationEventsFlows/<flow id>"
   postgres_secret    = "https://<vault>.vault.azure.net/secrets/postgres-admin-password/<version>"
-  varset             = "varset-..."
-  var_platform       = "<HCP_ORG>/varset-.../var-..."
   # ... one per object
 }
 ```
@@ -183,8 +180,8 @@ first bill for it.
 
 | What | Done by | Why not here |
 | --- | --- | --- |
-| Each preview's Postgres login | `deploy.yml` (`psql`, from the GitHub runner) | HCP's runners sit outside Azure and the firewall keeps them out; the runner has already been let in for the schema step |
-| Dropping that login | the next `deploy.yml` run | A destroy runs in HCP too, so each deploy drops the `preview_*` roles whose databases have gone. A stale role owns nothing, and its database is already gone |
+| Each preview's Postgres login | `deploy.yml` (`psql`, from the GitHub runner) | The locked workflow runs Terraform and nothing else, and its runner is outside the server's firewall; the build's runner has already been let in for the schema step |
+| Dropping that login | the next `deploy.yml` run | A destroy is the locked workflow too, so each deploy drops the `preview_*` roles whose databases have gone. A stale role owns nothing, and its database is already gone |
 
 **What previews share:**
 - Logs, and the environment's limits.
@@ -214,8 +211,8 @@ Log Analytics cost next to nothing idle already. Azure starts a stopped server a
 - **Setup.** `factory platform` finds the server by `FACTORY_PLATFORM_SERVER_ID`, which `factory previews-env` writes
   (run it again after the spec 24 apply). Without it, deploys and canaries work as before and nothing wakes the server.
 
-To remove the platform: remove `platform.tf`'s resources and the `platform` variable from the Terraform (or
-`terraform destroy -target` them) and apply. Previews go back to full stacks.
+To remove the platform: remove `platform.tf`'s resources and the `platform` output from the Terraform (or
+`terraform destroy -target` them), apply, and set `TF_PLATFORM=null` in `.env`. Previews go back to full stacks.
 
 ### A 500 on an idle preview
 
@@ -227,10 +224,9 @@ factory's smoke and the agents' preview checks retry, so it doesn't fail a job.
 ## 5. GitHub App permissions
 
 The deploy stage pushes workflows, creates each target's `preview` environment and its variables,
-sets the `TF_API_TOKEN` secret and dispatches the workflow. The GitHub App that `factory init` creates
+sets the repo's variables and dispatches the workflows. The GitHub App that `factory init` creates
 already asks for **Workflows**, **Actions**, **Environments**, **Secrets** and **Variables** (read and write),
-so there is nothing to add. Details in [GITHUB-APP.md](GITHUB-APP.md). `gh` must be
-installed; the factory runs it with the token in its environment only.
+so there is nothing to add. Details in [GITHUB-APP.md](GITHUB-APP.md).
 
 ## 6. `.env`
 
@@ -239,19 +235,43 @@ Lessons tab proposes template fixes. From its local clone:
 `gh repo view --json nameWithOwner -q .nameWithOwner`.
 
 ```dotenv
-HCP_ORG=your-org              # section 1; set it last: it turns deploys on
-HCP_AZURE_VARSET=varset-...   # section 3, written by factory previews-env
-AZURE_GH_CLIENT_ID=...        # section 3, written by factory previews-env
-AZURE_TENANT_ID=...           # section 3, written by factory previews-env
-AZURE_SUBSCRIPTION_ID=...     # section 3, written by factory previews-env
-FACTORY_PLATFORM_SERVER_ID=...  # section 3, written by factory previews-env: the server the chip starts and stops
-FACTORY_ENTRA_TENANT_ID=...   # section 3, written by factory previews-env (auth add-on)
+FACTORY_DEPLOYS=on            # set it last: it turns deploys on
+# section 3, all written by factory previews-env:
+AZURE_GH_CLIENT_ID=...        # the build's identity
+AZURE_TENANT_ID=...
+AZURE_SUBSCRIPTION_ID=...
+TF_STATE_ACCOUNT=...          # the state account, and the identity that applies (section 1)
+AZURE_APPLY_CLIENT_ID=...
+TF_PLATFORM={ ... }           # the shared platform, as one line of HCL
+TF_DEPLOYER_OBJECT_ID=...     # the build's identity again, which each preview's vault lets read its secrets
+FACTORY_PLATFORM_SERVER_ID=...  # the server the chip starts and stops
+ENTRA_APPLY_CLIENT_ID=...     # these four: auth add-on
+FACTORY_ENTRA_TENANT_ID=...
 FACTORY_ENTRA_SUBDOMAIN=...
 FACTORY_ENTRA_USER_FLOW_ID=...
 FACTORY_TEMPLATES_REPO=you/template-projects
 ```
 
-`HCP_TOKEN` and `HCP_TEAM_TOKEN` belong in the secret store, not here (`factory doctor` warns).
+The factory sets `AZURE_*`, `TF_*` and `ENTRA_APPLY_CLIENT_ID` as variables on each target as it deploys. None is a secret.
+
+## Moving a target off HCP Terraform
+
+Until 2026-12 previews ran in HCP Terraform. A target scaffolded then is refused by the deploy stage, and its job goes to
+Blocked, until its `main` has the new workflows. In a clone of the target, on a branch:
+
+1. `aspire-addon infra adopt`, from the current templates. It rewrites `IaC/` and the workflows, `destroy.yml` among them.
+2. Put back what it overwrote in `IaC/envs/ephemeral.tfvars`: the `entra_external_*` lines, `hosting`, `include_events`,
+   whichever the target had.
+3. A target with sign-in: copy the templates' `auth.entra-external.tf` over its own.
+4. Merge it to `main`. GitHub dispatches a workflow only once it is there.
+5. Merge `main` into any job branch already under way, then **Redeploy** its job.
+
+## Turning everything off
+
+`factory shutdown` is the emergency stop, for when GitHub or Terraform can't be used. It lists every preview's resource
+group and the platform's state; `factory shutdown --yes` deletes those groups with `az` and puts the platform to sleep. It
+leaves each preview's database on the platform server, its sign-in app and its state file. Terraform should
+recreate what is gone on the next deploy of that preview; that has not been tried live.
 
 ## The canary
 
@@ -264,11 +284,11 @@ When it runs:
 
 | | |
 | --- | --- |
-| Deploys off (no `HCP_ORG`) | never |
+| Deploys off | never |
 | Run mode, or which board | no difference: it runs no LLM |
 | A bootstrap job | never waits: a bootstrap does not deploy |
 | How often | once per fingerprint: the first deployable job after a change waits, and any taken meanwhile wait on the same run |
-| The fingerprint | the deploy code (in a tool install, the package version) and the HCP variable set, which affect every target's previews; the templates (`IaC/`, `deploy.yml`, the template pack), which mostly affect targets scaffolded after the change, since a target deploys its own committed copy; and the canary's own settings |
+| The fingerprint | the deploy code (in a tool install, the package version), which affects every target's previews; the templates (`IaC/`, `deploy.yml`, the template pack), which mostly affect targets scaffolded after the change, since a target deploys its own committed copy; and the canary's own settings |
 
 On the board:
 - **The "canary due" chip** in the header says a canary will run before the next deployable job, and why:
@@ -301,7 +321,7 @@ whose browser makes no `/api/` call (server-rendered) skips the logs proof, note
 | The wait | `FACTORY_TELEMETRY_SECONDS` (default 600). Ingestion is usually 1-5 minutes, once over 10 (J-043) |
 | A miss | a failed attempt, like a failed smoke: `deploy-<a>.log` ends with `## Telemetry` (the app id, the read step's lines, each poll) |
 | A pass | the same lines in `jobs/<id>/telemetry-<a>.log` |
-| Skipped | a workspace without `application_insights_app_id` or `trace_page_path` (scaffolds from before template-projects #13), or with no front end. The deploy passes and the log says why. The canary never skips: for it, a skip is a failure |
+| Skipped | a preview without `application_insights_app_id` or `trace_page_path` (scaffolds from before template-projects #13), or with no front end. The deploy passes and the log says why. The canary never skips: for it, a skip is a failure |
 | Who reads | locally, the `az` user you signed in as; on the cloud board, its identity's Monitoring Reader on the subscription ([CLOUD.md](CLOUD.md)) |
 
 Re-run it against a live preview with `factory check telemetry <J-NNN>`: it prints the same lines, then
@@ -336,8 +356,7 @@ at the end of the roadmap).
 
 Approve a small job against a scaffolded target and watch its card: Building shows `deploy r1 · 1/3`,
 then Ready for review shows `preview: up` with Launch. A failed attempt leaves
-`.factory-runs/jobs/<id>/deploy-<n>.log` with the GitHub and HCP logs; `factory deploy-log <id>`
+`.factory-runs/jobs/<id>/deploy-<n>.log` with the run's log; `factory deploy-log <id>`
 prints the latest.
 
-Targets scaffolded before HCP deploys existed are brought forward by the devops agent
-(`aspire-addon infra adopt`) on their first job, so they need nothing by hand.
+A target scaffolded before 2026-12 is refused: see "Moving a target off HCP Terraform" above.

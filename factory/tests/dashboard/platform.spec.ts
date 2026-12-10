@@ -6,7 +6,7 @@ import path from 'node:path';
 import { cli, factoryEnv } from './playwright.config';
 
 // Spec 24: the platform chip, end to end through the CLI, against the az fake playing the platform's Postgres server.
-// The suite's own dashboard has deploys off, so this test serves a board of its own with HCP_ORG set.
+// The suite's own dashboard has deploys off, so this test serves a board of its own with deploys on.
 const port = 4322;
 const testHost = cli.replace(/Factory\.Cli([\\/]debug[\\/])factory\.dll$/, 'Factory.TestHost$1Factory.TestHost.dll');
 
@@ -17,7 +17,7 @@ test.describe.serial('the platform chip', () => {
 
   test.beforeAll(async () => {
     const env = path.join(dir, 'deploy.env');
-    writeFileSync(env, [readFileSync(factoryEnv.FACTORY_ENV_FILE, 'utf8'), 'HCP_ORG=sim-org',
+    writeFileSync(env, [readFileSync(factoryEnv.FACTORY_ENV_FILE, 'utf8'), 'FACTORY_DEPLOYS=on',
       'FACTORY_PLATFORM_SERVER_ID=/subscriptions/sim/resourceGroups/rg-factory-platform/providers/Microsoft.DBforPostgreSQL/flexibleServers/psql-factory-sim'].join('\n'));
     writeFileSync(pg, 'Stopped');
     server = spawn('dotnet', [cli, 'serve', '--port', String(port), '--state-dir', path.join(dir, 'state'), '--env-file', env], {

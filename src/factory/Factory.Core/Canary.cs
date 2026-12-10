@@ -16,7 +16,7 @@ public static class Canary
     }
 
     private static readonly (string Group, string Label)[] Groups =
-        [("deploy", "deploy code"), ("templates", "templates"), ("varset", "variable set"), ("settings", "canary settings")];
+        [("deploy", "deploy code"), ("templates", "templates"), ("settings", "canary settings")];
 
     /// <summary>Why a canary is due, against the newest pass in <c>passes</c> (contract, "Canary", "Why it is due").</summary>
     public static IReadOnlyList<string> Reasons(JsonObject? canary, IReadOnlyDictionary<string, string> inputs, string version)

@@ -26,7 +26,7 @@ public sealed class DeployOptions
     public string? DestroyStaleMinutes { get; set; }
     public string? TelemetrySeconds { get; set; }
 
-    /// <summary>FACTORY_DEPLOY_POLL_SECONDS: between looks at a GitHub or HCP run (default 15).</summary>
+    /// <summary>FACTORY_DEPLOY_POLL_SECONDS: between looks at a GitHub run (default 15).</summary>
     public int Poll => Int(PollSeconds, 15);
 
     /// <summary>FACTORY_DEPLOY_TIMEOUT_MINUTES: how long a deploy run or a destroy is waited on (default 60).</summary>

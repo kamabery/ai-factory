@@ -101,7 +101,7 @@ public static class Transitions
     public static string EscalationStage(Job job, bool deploysOn) =>
         IsDeployable(job, deploysOn) && PsJsonReader.In(job.Stage, Stages.Build, Stages.Review, Stages.Deploy, Stages.Sre) ? Stages.Blocked : Stages.Ready;
 
-    /// <summary>Deploys are on (<c>HCP_ORG</c>) and the job is not a bootstrap.</summary>
+    /// <summary>Deploys are on (<c>FACTORY_DEPLOYS</c>) and the job is not a bootstrap.</summary>
     public static bool IsDeployable(Job job, bool deploysOn) => deploysOn && !job.IsBootstrap;
 
     public static void RequireStage(Job job, string[] stages, string what)

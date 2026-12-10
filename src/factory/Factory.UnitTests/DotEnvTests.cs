@@ -13,10 +13,10 @@ public class DotEnvTests
         var paths = Substitute.For<IFactoryPaths>();
         paths.EnvFile.Returns("x.env");
         var files = Substitute.For<IFileStore>();
-        files.ReadText("x.env").Returns("HCP_ORG=org\nEMPTY=\n");
+        files.ReadText("x.env").Returns("FACTORY_DEPLOYS=org\nEMPTY=\n");
         var env = new DotEnv(paths, files);
 
-        Assert.Equal(("org", null, null), (env.Get("HCP_ORG"), env.Get("EMPTY"), env.Get("MISSING")));
+        Assert.Equal(("org", null, null), (env.Get("FACTORY_DEPLOYS"), env.Get("EMPTY"), env.Get("MISSING")));
         files.Received(1).ReadText("x.env");
     }
 
@@ -26,6 +26,6 @@ public class DotEnvTests
         var paths = Substitute.For<IFactoryPaths>();
         paths.EnvFile.Returns((string?)null);
 
-        Assert.Null(new DotEnv(paths, Substitute.For<IFileStore>()).Get("HCP_ORG"));
+        Assert.Null(new DotEnv(paths, Substitute.For<IFileStore>()).Get("FACTORY_DEPLOYS"));
     }
 }

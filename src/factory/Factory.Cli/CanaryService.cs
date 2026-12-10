@@ -13,12 +13,12 @@ namespace Factory.Cli;
 
 /// <summary>
 /// canary.ps1 (contract, "Canary"). The deploy path is tested against stubs, which encode our assumptions about GitHub,
-/// Azure and HCP; the canary tests the real thing, through the same steps as <c>deploy</c> 3-7 with the dispatch on
+/// Azure and Terraform; the canary tests the real thing, through the same steps as <c>deploy</c> 3-7 with the dispatch on
 /// <c>main</c>. A passing canary has proved the deploy, and a destroy takes as long again, so nothing waits for its
 /// teardown; a teardown that fails does not fail the canary, and <c>sweep</c> retries it.
 /// </summary>
 public sealed partial class CanaryService(
-    IDeployService deploy, IHcpClient hcp, ICanary canary, ICanaryLock canaryLock, IGitHub github, IGitClient git, IToolRunner tools,
+    IDeployService deploy, IPreviewState state, ICanary canary, ICanaryLock canaryLock, IGitHub github, IGitClient git, IToolRunner tools,
     IFileStore files, IFactoryPaths paths, IDotEnv dotEnv, IFactoryLauncher launcher, IPause pause, IPlatform platform, ITelemetryProof telemetry, TimeProvider clock,
     IOptions<DeployOptions> options) : ICanaryService
 {
@@ -29,7 +29,7 @@ public sealed partial class CanaryService(
 
     public string Run(IBoardSession session, bool force, bool full)
     {
-        if (dotEnv.Get("HCP_ORG") is null) throw new FactoryException("canary refused: deploys are off (no HCP_ORG in .env)");
+        if (!Deploys.On(dotEnv)) throw new FactoryException("canary refused: deploys are off (FACTORY_DEPLOYS in .env)");
         var fp = canary.Fingerprint();
         var last = Read();
         if (!force && !full && last is not null && PsJsonReader.Is(PsJsonReader.Str(last["fingerprint"]), fp)
@@ -112,7 +112,7 @@ public sealed partial class CanaryService(
     public JsonObject Due()
     {
         var rec = Read();
-        var on = dotEnv.Get("HCP_ORG") is not null;
+        var on = Deploys.On(dotEnv);
         var due = Core.Canary.Due(rec, canary.Fingerprint, on);
         var reasons = due ? Core.Canary.Reasons(rec, canary.Inputs(), canary.Version) : [];
         return new JsonObject
@@ -159,16 +159,15 @@ public sealed partial class CanaryService(
             t["startedAt"] = Now;
             Save(rec);
 
-            var name = Preview.RepoName(PsJsonReader.Text(rec["repo"]));
+            var repo = PsJsonReader.Text(rec["repo"]);
+            var sha = PsJsonReader.Str(rec["sha"]);
             string? down = null;
             session.Unlocked(() =>
             {
                 try
                 {
-                    var wsId = hcp.WorkspaceId($"{name}-j000");
-                    var gone = string.IsNullOrEmpty(wsId) ? null : deploy.RemovePreview(wsId);
-                    down = !string.IsNullOrEmpty(gone) ? gone
-                        : !string.IsNullOrEmpty(wsId) && !string.IsNullOrEmpty(hcp.WorkspaceId($"{name}-j000")) ? $"workspace {name}-j000 is still there" : null;
+                    down = deploy.RemovePreview(repo, "j000", sha) is { Length: > 0 } failed ? failed
+                        : state.Outputs(repo, "j000", []) is not null ? "j000's Terraform state is still there" : null;
                 }
                 catch (Exception e) when (Failures.Expected(e)) { down = e.Message; }
             });
@@ -181,7 +180,7 @@ public sealed partial class CanaryService(
             Save(rec);
             if (PsJsonReader.Str(rec["log"]) is { Length: > 0 } logName)
                 files.AppendText(Path.Combine(paths.Home, logName),
-                    $"\n\n## Destroy\n{(down is null ? $"workspace {name}-j000 destroyed and deleted" : $"Error: {down}")}{Nl}");
+                    $"\n\n## Destroy\n{(down is null ? "j000 destroyed" : $"Error: {down}")}{Nl}");
             session.AddEvent(Events.Create(clock.GetUtcNow(), ("job", "canary"), ("kind", "destroy"), ("detail", down is null ? "down" : $"failed: {down}")));
             return [PsJsonReader.Text(t["status"])];
         }
@@ -226,8 +225,6 @@ public sealed partial class CanaryService(
     private string? RunCanary(string repo, JsonObject sc, JsonObject rec, List<string> log, bool full, Action<string?> phase, Action<JsonObject> progress)
     {
         var dir = Path.Combine(paths.WorkRoot, "canary");
-        var name = Preview.RepoName(repo);
-        string? wsId = null;
         try
         {
             if (Publish(repo, sc, dir, rec, log, full) is { } failed) return failed;
@@ -235,16 +232,13 @@ public sealed partial class CanaryService(
             try
             {
                 deploy.PrepareGitHub(repo);
-                var project = hcp.EnsureProject(name);
-                wsId = hcp.EnsureWorkspace($"{name}-j000", project,
-                    clock.GetUtcNow().UtcDateTime.AddHours(24).ToString("yyyy-MM-ddTHH:mm:ssZ", CultureInfo.InvariantCulture));
                 var run = deploy.DeployRun(repo, "j000", "main", progress: progress);
                 if (!PsJsonReader.Is(PsJsonReader.Str(run["conclusion"]), "success"))
                 {
-                    log.Add($"## GitHub\n{deploy.RunLog(repo, run)}\n\n## HCP\n{hcp.RunLog(wsId)}");
+                    log.Add($"## GitHub\n{deploy.RunLog(repo, run)}");
                     return FirstError.Of(string.Join("\n", log));
                 }
-                var outs = hcp.Outputs(wsId, ["qa_password"]);
+                var outs = state.Outputs(repo, "j000", ["qa_password"]) ?? throw new FactoryException("deploy.yml passed, but j000 has no Terraform state");
                 var urls = Preview.Urls(outs);
                 rec["urls"] = urls;
                 phase("smoke");
@@ -268,10 +262,7 @@ public sealed partial class CanaryService(
             }
             catch (Exception e) when (Failures.Expected(e))
             {
-                var hcpLog = "";
-                if (wsId is not null)
-                    try { hcpLog = $"\n\n## HCP\n{hcp.RunLog(wsId)}"; } catch (Exception inner) when (Failures.Expected(inner)) { }
-                log.Add($"## Factory\nError: {e.Message}{hcpLog}");
+                log.Add($"## Factory\nError: {e.Message}");
                 return FirstError.Of(string.Join("\n", log));
             }
         }

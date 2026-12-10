@@ -9,7 +9,7 @@ no API key), or in the CLI fallback, an interactive
 `/factory:idea` session. The run mode picks the LLM: `local` (the default) runs jobs on the
 subscription, and `cloud` (`FACTORY_MODE=cloud`) runs jobs and idea turns on Claude in Microsoft
 Foundry, keyless through Entra ID (`docs/FOUNDRY.md`). Nothing picks a provider per job. Each job's branch is deployed to an ephemeral Azure preview
-through HCP Terraform before the approver (`docs/DEPLOY.md`), and jobs that go bad leave lessons
+through Terraform in GitHub Actions before the approver (`docs/DEPLOY.md`), and jobs that go bad leave lessons
 the dashboard proposes as template fixes. A deterministic .NET control plane (the `factory` CLI)
 owns state, the gate and the merge. A local dashboard is where the human works the factory:
 backlog specs edited and approved by drag and drop, and finished work reviewed, merged and cleared.
@@ -68,7 +68,8 @@ bash factory/tests/linux/run.sh test         # in WSL: the same .NET suite on Li
 factory state-migrate | allow-ip | prune     # FACTORY_STATE=azure: state in Blob storage (docs/STATE.md)
 factory canary -Full                         # after template IaC changes: the whole stack, off the platform
 cd factory/infra/llm; terraform test; terraform apply  # the Foundry account cloud mode runs on (docs/FOUNDRY.md)
-cd factory/infra/previews; terraform test; terraform apply  # one-time preview setup: identities, platform ~$18/month, varset (docs/DEPLOY.md)
+cd factory/infra/previews; terraform test; terraform apply  # one-time preview setup: identities, platform ~$18/month (docs/DEPLOY.md); factory/infra/tfstate comes first
+factory shutdown                             # the emergency stop: lists previews; --yes deletes them with az alone
 factory previews-env                         # then: the setup's outputs into .env
 cd factory/infra/cloud; terraform test; terraform apply  # a deployed factory on Container Apps (docs/CLOUD.md)
 factory init cloud                           # then: this machine's secrets into its vault

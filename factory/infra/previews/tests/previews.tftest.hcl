@@ -38,7 +38,7 @@ mock_provider "azuread" {
   }
   # The apply identity factory/infra/tfstate made, found by its name.
   mock_data "azuread_service_principal" {
-    defaults = { object_id = "12121212-1212-1212-1212-121212121212" }
+    defaults = { object_id = "12121212-1212-1212-1212-121212121212", client_id = "13131313-1313-1313-1313-131313131313" }
   }
 }
 
@@ -151,12 +151,17 @@ run "the_external_tenant" {
       AZURE_GH_CLIENT_ID         = "22222222-2222-2222-2222-222222222222"
       AZURE_TENANT_ID            = "aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa"
       AZURE_SUBSCRIPTION_ID      = "00000000-0000-0000-0000-000000000000"
+      TF_STATE_ACCOUNT           = "stfactorytf${substr(sha256("00000000-0000-0000-0000-000000000000"), 0, 8)}"
+      AZURE_APPLY_CLIENT_ID      = "13131313-1313-1313-1313-131313131313"
+      TF_PLATFORM                = output.platform
+      TF_DEPLOYER_OBJECT_ID      = "33333333-3333-3333-3333-333333333333"
       FACTORY_PLATFORM_SERVER_ID = "/subscriptions/00000000-0000-0000-0000-000000000000/resourceGroups/rg-factory-platform/providers/Microsoft.DBforPostgreSQL/flexibleServers/psql-factory-test"
+      ENTRA_APPLY_CLIENT_ID      = "55555555-5555-5555-5555-555555555555"
       FACTORY_ENTRA_TENANT_ID    = "bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb"
       FACTORY_ENTRA_SUBDOMAIN    = "factorypreviews"
       FACTORY_ENTRA_USER_FLOW_ID = "88888888-8888-8888-8888-888888888888"
     }
-    error_message = "previews-env gets exactly the contract's settings, and never HCP_ORG"
+    error_message = "previews-env gets exactly the contract's settings, and never FACTORY_DEPLOYS"
   }
 }
 
@@ -188,8 +193,8 @@ run "the_shared_platform" {
     error_message = "the admin password is 40 alphanumerics, stored in the vault as the server's"
   }
   assert {
-    condition     = startswith(output.platform, "{\n  location = \"centralus\"\n  environment_id = \"/subscriptions/") && endswith(output.platform, "\n  postgres_resource_group = \"rg-factory-platform\"\n}")
-    error_message = "platform is an HCL object, in the order previews' IaC and the canary fingerprint have always seen"
+    condition     = startswith(output.platform, "{ location = \"centralus\", environment_id = \"/subscriptions/") && endswith(output.platform, ", postgres_resource_group = \"rg-factory-platform\" }") && !strcontains(output.platform, "\n")
+    error_message = "platform is an HCL object, on the one line a .env setting has"
   }
   assert {
     condition     = output.deployer_object_id == "33333333-3333-3333-3333-333333333333"

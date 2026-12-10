@@ -36,7 +36,7 @@ resource "azurerm_user_assigned_identity" "factory" {
   tags                = local.tags
 }
 
-# The secrets (GITHUB_APP_*, GITHUB_USER_*, HCP_*), copied in by `factory init cloud`. The identity writes back the
+# The secrets (GITHUB_APP_*, GITHUB_USER_*), copied in by `factory init cloud`. The identity writes back the
 # refreshed GitHub user token, so it is Secrets Officer; whoever applies this is too, for init cloud. RBAC only, and no
 # firewall: Container Apps on Consumption has no fixed outbound address, so access is Entra alone, as state's is.
 module "vault" {

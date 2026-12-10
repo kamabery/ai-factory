@@ -25,9 +25,9 @@ const envFile = path.join(os.tmpdir(), 'factory-playwright.env');
 writeFileSync(envFile, [
   'GITHUB_OWNER=sim', `GITHUB_API_URL=http://localhost:${githubPort}`,
   `FACTORY_GIT_BASE=file:///${gitBase.replace(/\\/g, '/')}`,
-  // Previews: the HCP token and API (the GitHub stub serves both), but no HCP_ORG, so deploys stay
-  // off for the dashboard's own moves; the simulator deploys J-008 with an env of its own.
-  'HCP_TOKEN=sim-hcp', `HCP_API_URL=http://localhost:${githubPort}`,
+  // No FACTORY_DEPLOYS, so deploys stay off for the dashboard's own moves; the simulator deploys J-008 with an env of
+  // its own. QA login reads J-008's Terraform state, through the az fake below.
+  'TF_STATE_ACCOUNT=sim',
   // Lessons propose their template fix as an idea session on this repo.
   'FACTORY_TEMPLATES_REPO=sim/sandbox',
 ].join('\n'));
@@ -43,6 +43,7 @@ export const factoryEnv = {
   FACTORY_SECRET_DIR: path.join(simDir, 'secrets'),
   FACTORY_LOCAL_DIR: path.join(simDir, 'local'),
   FACTORY_GATE_CMDS: '[{"name":"build","cmd":"git --version"},{"name":"test","cmd":"git --version"},{"name":"ui","cmd":"git --version"}]',
+  FACTORY_AZ_CMD: JSON.stringify(['dotnet', testHost, 'tool', '--state-dir', path.join(gitBase, 'tfstate'), '--']),
   // A program and its leading arguments (contract, "Implementations"): the runner's pass exits 0 at once.
   FACTORY_CLAUDE_CMD: JSON.stringify(['dotnet', testHost, 'claude', '--']),
   // Idea turns: the claude fake asks the Anthropic stub for each scripted reply (spec 10).

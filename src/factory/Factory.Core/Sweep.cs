@@ -3,9 +3,9 @@ using System.Globalization;
 namespace Factory.Core;
 
 /// <summary>
-/// deploy.ps1's Destroy-Running and Sweep-Due: which previews <c>sweep</c> tears down (contract, "Deploy"). Only a
-/// finished job's preview is swept; a non-terminal job's next round applies over its preview, and a destroy there is
-/// the J-022 race. HCP's auto-destroy fires once, so it is no backstop for a destroy that errors: sweep is.
+/// deploy.ps1's Destroy-Running and Sweep-Due: which previews <c>sweep</c> tears down (contract, "Deploy"). A finished
+/// job's preview is swept, and one past its 24 hours while its job waits for a human. Any other job's next deploy
+/// applies over its preview, and a destroy there is the J-022 race.
 /// </summary>
 public static class Sweep
 {
@@ -16,6 +16,12 @@ public static class Sweep
     public static bool DestroyRunning(string? startedAt, DateTimeOffset now, int staleMinutes) =>
         !string.IsNullOrEmpty(startedAt)
         && DateTimeOffset.Parse(startedAt, CultureInfo.InvariantCulture, DateTimeStyles.AssumeLocal).AddMinutes(staleMinutes) > now;
+
+    /// <summary>Whether a job in this stage has outlived its preview: it is over, or it waits for a human past the preview's time.</summary>
+    public static bool Outlived(string? stage, string? destroyAt, DateTimeOffset now) =>
+        PsJsonReader.In(stage, Stages.Done, Stages.Discarded)
+        || (PsJsonReader.In(stage, Stages.Blocked, Stages.Ready)
+            && DateTimeOffset.TryParse(destroyAt, CultureInfo.InvariantCulture, DateTimeStyles.AssumeUniversal, out var at) && at <= now);
 
     /// <summary>Whether sweep should start a destroy for a preview in this state.</summary>
     public static bool Due(string? status, string? startedAt, int failures, DateTimeOffset now, int staleMinutes)

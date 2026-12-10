@@ -114,11 +114,11 @@ A red badge on a card says why the factory gave up or refused:
 
 ## Previews (an add-on)
 
-With HCP Terraform and an Azure subscription, each job's branch can be deployed to an ephemeral Azure preview before the
-approver, for you to QA from Ready for review. Previews are off until `.env` has `HCP_ORG`. Their one-time setup is
-Terraform (`factory/infra/previews`, applied by you under `az login`), then `factory previews-env` copies its outputs
-into `.env` and `factory doctor` checks them; the HCP organization and, for sign-in, the Entra External tenant are made
-by hand. See [docs/DEPLOY.md](docs/DEPLOY.md).
+With an Azure subscription, each job's branch can be deployed to an ephemeral Azure preview before the approver, for you
+to QA from Ready for review. Previews are off until `.env` has `FACTORY_DEPLOYS=on`. Their one-time setup is Terraform
+(`factory/infra/tfstate`, then `factory/infra/previews`, applied by you under `az login`), then `factory previews-env`
+copies its outputs into `.env` and `factory doctor` checks them; the Entra External tenant, for sign-in, is made by hand.
+See [docs/DEPLOY.md](docs/DEPLOY.md).
 
 ## Changing the factory itself
 

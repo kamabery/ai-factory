@@ -22,7 +22,7 @@ public class PreviewTests
 
         var d = Preview.Record(job);
 
-        Assert.Equal("""{"env":"j007","workspace":"todo-j007","workspaceId":null,"status":null,"attempts":0,"sha":null,"run":null,"urls":null,"appliedAt":null,"destroyAt":null}""", d.ToJsonString());
+        Assert.Equal("""{"env":"j007","status":null,"attempts":0,"sha":null,"run":null,"urls":null,"appliedAt":null,"destroyAt":null}""", d.ToJsonString());
         Assert.Same(d, job.Node["deploy"]);
         Assert.Same(d, Preview.Record(job));
     }

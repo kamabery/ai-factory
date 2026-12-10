@@ -8,11 +8,11 @@ namespace Factory.Cli;
 
 /// <summary>
 /// <see cref="IPlatform"/> through <c>az postgres flexible-server</c> (or FACTORY_AZ_CMD), under the human's az login or,
-/// in a deployed factory, the managed identity's. az where it fits better than HCP Terraform, as for Postgres roles.
+/// in a deployed factory, the managed identity's. az where it fits better than Terraform, as for Postgres roles.
 /// </summary>
 public sealed class Platform(IDotEnv dotEnv, IToolRunner tools, IPause pause, IOptions<DeployOptions> options) : IPlatform
 {
-    public bool Configured => dotEnv.Get("HCP_ORG") is not null && !string.IsNullOrWhiteSpace(dotEnv.Get("FACTORY_PLATFORM_SERVER_ID"));
+    public bool Configured => Deploys.On(dotEnv) && !string.IsNullOrWhiteSpace(dotEnv.Get("FACTORY_PLATFORM_SERVER_ID"));
 
     public string Status() => Word(State());
 
@@ -51,7 +51,7 @@ public sealed class Platform(IDotEnv dotEnv, IToolRunner tools, IPause pause, IO
 
     private string Az(string verb, params string[] more)
     {
-        if (dotEnv.Get("HCP_ORG") is null) throw new FactoryException("platform refused: deploys are off");
+        if (!Deploys.On(dotEnv)) throw new FactoryException("platform refused: deploys are off");
         var id = dotEnv.Get("FACTORY_PLATFORM_SERVER_ID");
         if (string.IsNullOrWhiteSpace(id))
             throw new FactoryException("platform refused: no FACTORY_PLATFORM_SERVER_ID in .env; run factory previews-env");

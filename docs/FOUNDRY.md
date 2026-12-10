@@ -36,37 +36,22 @@ must also be allowed to buy third-party Marketplace offers, which some credit-ba
 
 ## 1. Apply the Terraform
 
-The module keeps its state in HCP Terraform (workspace `factory-llm`) and runs with the factory's
-existing OIDC identity (`factory-hcp-terraform`, see [DEPLOY.md](DEPLOY.md)), the same as
-`factory/infra/state`.
+The module keeps its state in the Terraform state account's `roots` container ([DEPLOY.md](DEPLOY.md), section 1) and
+runs under your `az login`, which needs Owner (or Contributor and User Access Administrator) on the subscription. Write
+`local.auto.tfvars` (gitignored) in it:
+- `subscription_id`
+- `provider_organization_name`, the legal name the Marketplace attestation names (`provider_country_code` defaults to
+  `US`, `provider_industry` to `technology`)
+- `principal_ids`, a list holding the object id that will run cloud mode (`az ad signed-in-user show --query id -o tsv`,
+  signed in as that account). A deployed factory's managed identity is added here later.
 
 ```powershell
 cd factory/infra/llm
 terraform init -backend=false; terraform test   # offline, every provider mocked
-$env:TF_CLOUD_ORGANIZATION = '<HCP_ORG>'
-$env:TF_TOKEN_app_terraform_io = '<HCP_TOKEN from .env>'   # or `terraform login` once per machine
-terraform init                       # creates the factory-llm workspace
-```
-
-Before the first plan, open the workspace in HCP:
-1. **Settings → Variable sets:** apply the Azure variable set (`HCP_AZURE_VARSET`).
-2. **Variables:** add
-   - `subscription_id`
-   - `provider_organization_name`, the legal name the Marketplace attestation names
-     (`provider_country_code` defaults to `US`, `provider_industry` to `technology`)
-   - `principal_ids`, an HCL list holding the object id that will run cloud mode
-     (`az ad signed-in-user show --query id -o tsv`, signed in as that account). A deployed
-     factory's managed identity is added here later.
-
-Then:
-
-```powershell
+terraform init -reconfigure -backend-config="storage_account_name=<the Terraform state account>"
 terraform apply
 terraform output                     # resource_name, endpoint, deployments
 ```
-
-`factory-hcp-terraform` already has Contributor and User Access Administrator on the subscription
-(DEPLOY.md, section 3), which covers the account, its deployments and the role assignment.
 
 ## 2. Point the factory at it
 
