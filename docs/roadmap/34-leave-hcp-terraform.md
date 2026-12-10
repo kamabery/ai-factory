@@ -55,6 +55,8 @@ What it means for the build:
   ID tenant's apply app. The state files HCP holds are now unused.
 - **Step 3 built** (2026-12-10): the locked workflow (ai-factory PR #45), the template (template-projects PR #22), and here the
   contract and the factory code. Deploys are now turned on by `FACTORY_DEPLOYS=on`. Nothing has run on GitHub or Azure yet.
+- **Step 4 done** (2026-12-10): canary #1 passed on the new path (deploy 9m40s, smoke, sign-in, telemetry), with
+  `TF_PLATFORM` and the External ID apply app; `destroy j000` took 3m07s and left no state file and no resource group.
 - Found: while HCP is down, each board page load waits 100 s on the canary fingerprint's HCP call and holds every other API
   call behind it (`CanaryDue`, `ApiGate`). Step 3 takes the call out.
 
