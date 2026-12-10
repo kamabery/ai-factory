@@ -1,8 +1,8 @@
 # 34: Leave HCP Terraform (state in Azure Blob Storage, runs in GitHub Actions)
 
-**Status:** backlog, drafted 2026-12-09, not grilled, not started. **Build it only if HCP's outages continue, and only
-on Kurt's call** (2026-12-09); it has no place in the run order until then. **Branch:** `feature/34-leave-hcp`.
-**Depends on:** 28. Proven on the local board.
+**Status:** **next (Kurt, 2026-12-10: a hard pivot, HCP down 20 hours with no word)**; drafted 2026-12-09, not
+grilled, not started. **Branch:** `feature/34-leave-hcp`.
+**Depends on:** nothing; 28 is paused on it. Proven on the local board.
 
 ## Why
 
