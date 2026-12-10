@@ -30,6 +30,24 @@ confirmed): lists what it would remove and acts only with `--yes`. Deletes every
 az, with no GitHub or Terraform, then sleeps the platform. Leaves the roots' resources, the board's state and the cloud
 board alone; leftover databases and External ID apps are the next `sweep`'s.
 
+## The trust spike (2026-12-10): it works
+
+A throwaway repo and Entra app, with one flexible federated credential (Graph beta; `azuread` already has the resource):
+`claims['sub'] matches 'repo:kamabery@4068035/*' and claims['job_workflow_ref'] matches
+'<owner>/<repo>/.github/workflows/locked.yml@refs/heads/main'`.
+
+| Caller | Azure |
+| --- | --- |
+| The locked workflow `@main`, from main and from an agent branch | signed in |
+| Another reusable workflow on main; a job in the branch's own workflow; the branch's edited copy of the locked workflow, by path and by `@branch` | refused |
+| The locked workflow `@main`, with the credential's `sub` set to another owner id | refused |
+
+What it means for the build:
+- **The `sub` half is required.** ai-factory is public, so anyone can call its workflow; only `sub` keeps other owners out.
+- **The workflow must not trust its inputs.** An agent's branch can call it with any: take the state key from
+  `github.repository`, and refuse an environment that is not `j<NNN>` (dev and staging need their own answer).
+- Not tested: an environment-scoped job (its `sub` differs, but the pattern covers it), and a caller in a different repo.
+
 ## Accepted risks
 
 - Contributor covers the whole subscription, so agent-written Terraform can still reach storage account keys, and can
@@ -41,8 +59,7 @@ board alone; leftover databases and External ID apps are the next `sweep`'s.
 ## Build order
 
 1. **State account and apply identity**, in a small new root that depends on none of the five. Its first apply uses local
-   state, then migrates into the account. **Spike first:** Entra trusting only the reusable workflow
-   (a flexible federated credential on `job_workflow_ref`) is unproven here. If it fails, stop and ask.
+   state, then migrates into the account. The trust is proven (2026-12-10, below).
 2. **Re-import the five roots**: `factory/infra/state`, `llm`, `previews`, `cloud`, and flagboard's `IaC/flagstore`. Each must
    plan with no unexpected change before any apply. `previews` loses its HCP parts.
 3. **The locked workflow (its PR to main), the template and the factory code**, contract first.
