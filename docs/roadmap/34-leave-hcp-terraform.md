@@ -1,8 +1,9 @@
 # 34: Leave HCP Terraform (state in Azure Blob Storage, runs in GitHub Actions)
 
-**Status:** **next (Kurt, 2026-12-10: a hard pivot, HCP down 20 hours with no word)**; drafted 2026-12-09, not
-grilled, not started. **Branch:** `feature/34-leave-hcp`.
-**Depends on:** nothing; 28 is paused on it. Proven on the local board.
+**Status:** **next (Kurt, 2026-12-10: a hard pivot, HCP down 20 hours with no word)**; drafted 2026-12-09, grilled
+2026-12-10 (L1-L8 below), no code yet. **Branch:** `feature/34-leave-hcp`, worktree `D:\code\ai-factory-34`, cut from spec
+28's tip (c461790).
+**Depends on:** spec 28's code (L8); 28's remaining work is paused until step 6. Proven on the local board's code.
 
 ## Why
 
@@ -11,34 +12,47 @@ stopped, and so did the Approved queue: `next` reads the HCP variable set for th
 that Azure trusts (Contributor and User Access Administrator on the subscription) had to be disabled. HCP's status page
 lists about a dozen Terraform incidents from August to December 2026, five of them in November.
 
-## What HCP does today, and what would replace it
+## Decisions (grilled 2026-12-10)
 
-| HCP does | Replacement to grill |
-| --- | --- |
-| State and locking (`cloud {}`) | An `azurerm` backend: a container with Entra sign-in, versioning and soft delete, and blob-lease locking. Not the board's account, whose firewall keeps GitHub's runners out. |
-| Plan and apply | GitHub Actions, which already dispatches the runs, signed in through OIDC. |
-| Destroy, queued through HCP's API (`HcpClient.QueueDestroy`) | A destroy workflow the factory dispatches. |
-| The auto-destroy timer | `factory sweep`, or a scheduled workflow. |
-| The variable set (`HCP_AZURE_VARSET`) | GitHub variables or tfvars; the canary fingerprint reads those. |
-| Outputs (preview urls, QA login, App Insights id) | Read from state, or published by the workflow; secrets must not land in a log or an artifact. |
+| # | Question | Decision |
+| --- | --- | --- |
+| L1 | Where Terraform runs | GitHub Actions, for target previews. The five long-lived roots stay hand-run. |
+| L2 | Apply's permissions | **Locked apply, same subscription.** Apply and destroy run in a reusable workflow in a repo agents do not write to, with no build step, as a new identity Azure trusts only from that workflow. Contributor, plus granting only the seven data roles the templates use. A separate job alone is no guard: `deploy.yml` runs from the job's branch, so an agent could edit it. |
+| L3 | State layout | One new storage account (Entra sign-in only, versioning, soft delete), two containers: `previews` (the apply identity; one state file per repo and environment) and `roots` (Kurt's az login only). |
+| L4 | The five roots | **Re-import all five now** from live Azure; the first preview waits. HCP's copies are not migrated. |
+| L5 | Teardown and outputs | `factory sweep` also destroys previews past their 24 hours. The factory dispatches a destroy workflow at the commit it last applied, and reads outputs from the state blob. Backup: a manual `factory shutdown` (below). |
+| L6 | Scaffolded targets | All eight: flagboard, todoapp-two, telproof, sreproof, recipebox, booklist, pantry, factory-proof. Until migrated, the deploy stage refuses a target with a message naming the fix. |
+| L7 | When 28 and J-053 resume | After step 6. |
+| L8 | Branch | Cut from spec 28's tip. The locked workflow goes to main first, in its own small PR. 34 merges with 28's code, or after it. |
 
-## Scope (to settle in the grill)
+**`factory shutdown`** (Kurt asked for a script to "shut everything down"; this scope is Claude's reading, not yet
+confirmed): lists what it would remove and acts only with `--yes`. Deletes every preview and canary resource group through
+az, with no GitHub or Terraform, then sleeps the platform. Leaves the roots' resources, the board's state and the cloud
+board alone; leftover databases and External ID apps are the next `sweep`'s.
 
-- **Permissions, the main risk.** Near-Owner rights stay inside HCP's runs today. In Actions, the deploy job also runs
-  agent-written build code, so apply needs its own job and identity, with no build step in it, and role assignments
-  limited by a condition to the roles the templates grant. Agent-written Terraform still runs with that identity.
-- **Who can read state.** It holds secrets: one container per target, or one for all; each target's identity scoped to
-  its own. The External ID tenant's identity (Graph write) needs the same answer.
-- **The state account's own state**, which cannot live in the account it creates on the first apply.
-- **Moving what is there.** State can leave HCP only while HCP is up. For the long-lived roots (`factory/infra/state`,
-  `llm`, `previews`, `cloud`, and flagboard's `IaC/flagstore`): `terraform init -migrate-state`, or re-import if HCP is
-  gone. Previews: destroy them on HCP and start fresh.
-- **Who has to change:** template-projects (`IaC/backend.tf`, `deploy.yml`, its docs and checks), the factory (contract
-  first, then `HcpClient`, deploy, destroy, canary, `doctor`, `previews-env`; 31 test files mention HCP), and targets
-  already scaffolded, which carry the old backend.
-- **Settings and secrets:** `HCP_ORG` is the deploy on/off switch and needs a successor; `HCP_TOKEN` and
-  `HCP_TEAM_TOKEN` go.
-- **Cost:** Actions minutes, for applies and destroys that HCP runs free today, on private targets.
+## Accepted risks
+
+- Contributor covers the whole subscription, so agent-written Terraform can still reach storage account keys, and can
+  grant itself vault secret access: the factory's state and the cloud board's vault are reachable, as they were under HCP.
+  Only a separate subscription for previews closes it (not chosen now).
+- All targets share one apply identity, so one target's Terraform can read another's preview state.
+- With the factory off, an expired preview runs until it is back. The $50 budget email is the backstop.
+
+## Build order
+
+1. **State account and apply identity**, in a small new root that depends on none of the five. Its first apply uses local
+   state, then migrates into the account. **Spike first:** Entra trusting only the reusable workflow
+   (a flexible federated credential on `job_workflow_ref`) is unproven here. If it fails, stop and ask.
+2. **Re-import the five roots**: `factory/infra/state`, `llm`, `previews`, `cloud`, and flagboard's `IaC/flagstore`. Each must
+   plan with no unexpected change before any apply. `previews` loses its HCP parts.
+3. **The locked workflow (its PR to main), the template and the factory code**, contract first.
+4. **A canary, up and down**, run from this worktree against a separate state folder. The board keeps its current build until
+   step 6: once it runs the new code and a canary passes, the runner takes J-053, and nothing can hold a job in Approved.
+5. **flagboard** migrated.
+6. **The other seven targets**, then delete the HCP identities and their Azure grants. Spec 28 and J-053 resume.
+
+Follow-ups: rotate the secrets HCP's state held, the shared Postgres admin password first. Rotate or revoke `HCP_TOKEN` and
+`HCP_TEAM_TOKEN` once HCP answers.
 
 ## Out
 
@@ -48,7 +62,10 @@ lists about a dozen Terraform incidents from August to December 2026, five of th
 
 ## Done when
 
-- The canary and one real job deploy, smoke and destroy with no call to `app.terraform.io`.
-- Every long-lived root plans with no changes against its migrated state.
-- The HCP tokens, the variable set and the Azure trusts for HCP are gone.
+- The canary and one real job deploy, smoke and destroy with no call to `app.terraform.io`. The real job is J-053, after
+  step 6.
+- Every long-lived root plans with no changes against its state in the new account.
+- All eight targets are migrated.
+- `factory shutdown` is tested, and its list has been checked against live Azure.
+- The HCP settings, code and Azure trusts are gone. The tokens are revoked, or noted as waiting on HCP.
 - Suites green locally (Windows; Linux in WSL), with counts in the PR.
