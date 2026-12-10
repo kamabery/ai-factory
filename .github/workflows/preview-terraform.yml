@@ -6,7 +6,8 @@
 # The Terraform it runs was written by agents, and so was the workflow calling it, so:
 #   - every input is checked, and none is ever written into a script;
 #   - the state file is the calling repo's own, named from GITHUB_REPOSITORY;
-#   - nothing here builds or runs the target's code, or a script of its;
+#   - nothing here builds or runs the target's code, or a script of its, and Terraform that would run a program
+#     (a provisioner, an unknown provider) is refused;
 #   - only j<NNN> previews: dev, staging and prod have no route through here.
 #
 # It reads these variables from the calling repo, which the factory sets: TF_STATE_ACCOUNT, AZURE_APPLY_CLIENT_ID,
@@ -97,6 +98,8 @@ jobs:
         working-directory: IaC
         run: |
           set -euo pipefail
+          # A committed provider binary would be run in place of the registry's.
+          rm -rf .terraform terraform.d
           for i in 1 2 3; do
             terraform init \
               -backend-config="storage_account_name=$STATE_ACCOUNT" \
@@ -108,6 +111,20 @@ jobs:
             sleep 20
           done
           exit 1
+
+      # A program run here would run signed in as the apply identity. Modules are checked too: init put them in .terraform.
+      - name: refuse Terraform that runs a program
+        working-directory: IaC
+        run: |
+          set -euo pipefail
+          refuse() { echo "::error::$1"; exit 1; }
+          json=$(find .. -name '*.tf.json')
+          [ -z "$json" ] || refuse "Terraform written as JSON is not allowed: $json"
+          if grep -rwn --include='*.tf' provisioner ..; then refuse "a provisioner is not allowed"; fi
+          known='azure/azapi|hashicorp/(azuread|azurerm|random|time)|microsoft/msgraph'
+          selected=$(terraform version | grep '^+ provider ')
+          unknown=$(grep -vE "^\+ provider registry\.terraform\.io/($known) " <<< "$selected" || true)
+          [ -z "$unknown" ] || refuse "a provider that is not allowed: $unknown"
 
       # What the build needs before it can start: a registry to push to and a database to migrate. The container apps
       # wait for the real apply, as there is no image for them yet. This is what -target is for, and nothing else.
