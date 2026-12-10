@@ -56,11 +56,11 @@ resource "azurerm_key_vault" "platform" {
   soft_delete_retention_days = 7
 }
 
-# HCP's runs write each preview's secrets and the workflow reads them; an app gets only its own, from the preview's
+# The apply identity writes each preview's secrets and the build's identity reads them; an app gets only its own, from the preview's
 # Terraform. Whoever applies this writes the Postgres password.
 resource "azurerm_role_assignment" "vault" {
   for_each = {
-    hcp   = { principal = azuread_service_principal.hcp.object_id, type = "ServicePrincipal", role = "Key Vault Secrets Officer" }
+    apply = { principal = data.azuread_service_principal.apply.object_id, type = "ServicePrincipal", role = "Key Vault Secrets Officer" }
     gh    = { principal = azuread_service_principal.github.object_id, type = "ServicePrincipal", role = "Key Vault Secrets User" }
     admin = { principal = coalesce(var.keyvault_admin_object_id, data.azurerm_client_config.current.object_id), type = "User", role = "Key Vault Secrets Officer" }
   }
@@ -120,7 +120,7 @@ resource "azurerm_postgresql_flexible_server_firewall_rule" "azure" {
 }
 
 locals {
-  # The HCP variable `platform` every preview's IaC reads (an HCL object, in this order).
+  # The Terraform variable `platform` every preview's IaC reads (an HCL object, in this order).
   platform = {
     location                   = var.location
     environment_id             = azurerm_container_app_environment.platform.id

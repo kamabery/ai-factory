@@ -6,17 +6,18 @@
 # Deployments are named after their model ids, which is what the factory pins Claude Code's aliases
 # to by default, and is how Claude Code detects each model's context window. Versions are pinned.
 #
-# State in HCP Terraform (workspace factory-llm, the factory's OIDC variable set attached), as
-# factory/infra/state does. Pay per token: an idle account costs nothing.
+# Its Terraform state is in factory/infra/tfstate's account. Applied by hand, under your own `az login`.
+# Pay per token: an idle account costs nothing.
 
 terraform {
   required_version = ">= 1.9.0"
 
-  # Organization from TF_CLOUD_ORGANIZATION (your HCP_ORG).
-  cloud {
-    workspaces {
-      name = "factory-llm"
-    }
+  # The account's name is passed at init (factory/infra/tfstate's storage_account output):
+  # terraform init -backend-config="storage_account_name=<account>"
+  backend "azurerm" {
+    container_name   = "roots"
+    key              = "llm.tfstate"
+    use_azuread_auth = true
   }
 
   required_providers {
@@ -35,29 +36,24 @@ terraform {
   }
 }
 
-# The variable set carries two OIDC configurations, so HCP leaves the providers to opt in themselves
-# (see factory/infra/state). Outside HCP: your own `az login`.
 provider "azurerm" {
   features {}
-  subscription_id      = var.subscription_id
-  use_oidc             = local.hcp_credentials != null
-  use_cli              = local.hcp_credentials == null
-  client_id_file_path  = try(local.hcp_credentials.client_id_file_path, null)
-  oidc_token_file_path = try(local.hcp_credentials.oidc_token_file_path, null)
+  subscription_id = var.subscription_id
 }
 
 provider "azapi" {
-  subscription_id      = var.subscription_id
-  use_oidc             = local.hcp_credentials != null
-  use_cli              = local.hcp_credentials == null
-  client_id_file_path  = try(local.hcp_credentials.client_id_file_path, null)
-  oidc_token_file_path = try(local.hcp_credentials.oidc_token_file_path, null)
+  subscription_id = var.subscription_id
 }
 
 resource "random_string" "suffix" {
   length  = 6
   special = false
   upper   = false
+
+  lifecycle {
+    # The value names the account. An import reads the other settings as their defaults, which would replace it.
+    ignore_changes = all
+  }
 }
 
 resource "azurerm_resource_group" "llm" {
@@ -114,9 +110,8 @@ resource "azapi_resource" "deployment" {
 }
 
 locals {
-  name            = "fdy-factory-${random_string.suffix.result}"
-  tags            = { purpose = "ai-factory-llm" }
-  hcp_credentials = try(var.tfc_azure_dynamic_credentials.default, null)
+  name = "fdy-factory-${random_string.suffix.result}"
+  tags = { purpose = "ai-factory-llm" }
 
   deployments = {
     for model, capacity in var.deployments : model => {

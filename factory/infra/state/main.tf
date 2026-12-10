@@ -6,18 +6,18 @@
 # No private endpoint (about $7.30/month each); a deployed factory reaches it through a VNet
 # service endpoint, which is free.
 #
-# State in HCP Terraform (workspace factory-state, the factory's OIDC variable set attached), so
-# this module's own state is not stored in the account it creates. HCP's runners are outside the
-# firewall, so nothing here touches the blob data plane.
+# Its own Terraform state is in factory/infra/tfstate's account, so it is not stored in the account it
+# creates. Applied by hand, under your own `az login`.
 
 terraform {
   required_version = ">= 1.9.0"
 
-  # Organization from TF_CLOUD_ORGANIZATION (your HCP_ORG).
-  cloud {
-    workspaces {
-      name = "factory-state"
-    }
+  # The account's name is passed at init (factory/infra/tfstate's storage_account output):
+  # terraform init -backend-config="storage_account_name=<account>"
+  backend "azurerm" {
+    container_name   = "roots"
+    key              = "state.tfstate"
+    use_azuread_auth = true
   }
 
   required_providers {
@@ -35,25 +35,24 @@ terraform {
 provider "azurerm" {
   features {
     storage {
-      # Management plane only: HCP's runners cannot reach the data plane through the firewall.
+      # Management plane only: the firewall may not let this machine in yet.
       data_plane_available = false
     }
   }
   subscription_id     = var.subscription_id
   storage_use_azuread = true
 
-  # The variable set carries two OIDC configurations, so HCP leaves the provider to opt in itself
-  # (see the template's providers.tf). Outside HCP: your own `az login`.
-  use_oidc             = local.hcp_credentials != null
-  use_cli              = local.hcp_credentials == null
-  client_id_file_path  = try(local.hcp_credentials.client_id_file_path, null)
-  oidc_token_file_path = try(local.hcp_credentials.oidc_token_file_path, null)
 }
 
 resource "random_string" "suffix" {
   length  = 6
   special = false
   upper   = false
+
+  lifecycle {
+    # The value names the account. An import reads the other settings as their defaults, which would replace it.
+    ignore_changes = all
+  }
 }
 
 resource "azurerm_resource_group" "state" {
@@ -121,6 +120,5 @@ resource "azurerm_role_assignment" "firewall" {
 }
 
 locals {
-  tags            = { purpose = "ai-factory-state" }
-  hcp_credentials = try(var.tfc_azure_dynamic_credentials.default, null)
+  tags = { purpose = "ai-factory-state" }
 }
