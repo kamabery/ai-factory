@@ -3,16 +3,17 @@
 # preview platform's environment and the Foundry account factory/infra/llm made. Applied by hand, never by `factory`;
 # then `factory init cloud` copies this machine's secrets into the vault.
 #
-# State in HCP Terraform, workspace factory-cloud, execution mode local: it runs here, under your `az login` and
-# `terraform login`, as factory/infra/previews does. Organization from TF_CLOUD_ORGANIZATION.
+# Its Terraform state is in factory/infra/tfstate's account; it runs here, under your own `az login`.
 
 terraform {
   required_version = ">= 1.9.0"
 
-  cloud {
-    workspaces {
-      name = "factory-cloud"
-    }
+  # The account's name is passed at init (factory/infra/tfstate's storage_account output):
+  # terraform init -backend-config="storage_account_name=<account>"
+  backend "azurerm" {
+    container_name   = "roots"
+    key              = "cloud.tfstate"
+    use_azuread_auth = true
   }
 
   required_providers {

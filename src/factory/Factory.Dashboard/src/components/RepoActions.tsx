@@ -4,6 +4,7 @@ import { useData } from '@/app/data'
 import { useUi } from '@/app/ui'
 import { api } from '@/lib/api'
 import { cn } from '@/lib/cn'
+import { Button } from './ui/button'
 import { phaseSteps, type Phase } from '@/lib/session'
 import type { Product, Result } from '@/lib/types'
 
@@ -58,23 +59,24 @@ export function RepoActions({ idea }: { idea: string }) {
   const p = product && 'features' in product ? product : null
   const next = p?.features.find((f) => f.k === p.next)
   const first = !!p && p.features.every((f) => !f.idea)
+  // The next move is the card's call to action: a full-width primary button on its own row (Kurt, spec 28).
+  const cta = 'w-full whitespace-normal font-semibold'
   return (
-    <div data-repo-actions className="meta" onClick={stop}>
+    <div data-repo-actions className="mt-2 flex flex-col gap-1.5" onClick={stop}>
       {open ? (
-        <button type="button" data-feature-open className="chip action cursor-pointer bg-surface-raised text-content" onClick={() => openModal('session', open.id)}>
+        <Button type="button" data-feature-open data-cta className={cta} onClick={() => openModal('session', open.id)}>
           {open.id} is working on {open.feature}
-        </button>
+        </Button>
       ) : next ? (
-        <>
-          <button type="button" data-implement disabled={busy} className="chip action cursor-pointer border-brand bg-brand font-semibold text-brand-contrast"
-            onClick={() => write('implement')}>
-            {first ? 'Implement first feature' : `Implement ${next.heading}`}
-          </button>
-          <span data-next-feature className="text-xs text-content-muted">{next.heading}</span>
-        </>
-      ) : refused ? <span data-product-error className="text-xs text-intent-danger">{refused.replace(/^product refused: /, '')}</span>
-        : null}
-      <button type="button" data-dismiss disabled={busy} className="chip action cursor-pointer bg-surface-raised text-content" onClick={() => write('dismiss')}>Dismiss</button>
+        <Button type="button" data-implement data-cta disabled={busy} className={cta} onClick={() => write('implement')}>
+          {first ? 'Implement first feature' : `Implement ${next.heading}`}
+        </Button>
+      ) : null}
+      <div className="meta">
+        {!open && next && <span data-next-feature className="text-xs text-content-muted">{next.heading}</span>}
+        {!open && !next && refused && <span data-product-error className="text-xs text-intent-danger">{refused.replace(/^product refused: /, '')}</span>}
+        <button type="button" data-dismiss disabled={busy} className="chip action cursor-pointer bg-surface-raised text-content" onClick={() => write('dismiss')}>Dismiss</button>
+      </div>
     </div>
   )
 }

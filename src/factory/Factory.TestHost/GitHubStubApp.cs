@@ -6,7 +6,7 @@ using System.Text.RegularExpressions;
 namespace Factory.TestHost;
 
 /// <summary>
-/// A stand-in for the slice of the GitHub REST API the factory uses, and HCP Terraform's under /api/v2, so targets and
+/// A stand-in for the slice of the GitHub REST API the factory uses, so targets and
 /// deploys can be tested without a GitHub credential or a network (it was factory/tests/fixtures/github-stub.ps1).
 /// <para>
 /// Repos are bare git repos at &lt;GitBase&gt;/&lt;owner&gt;/&lt;name&gt;.git, which is also what the factory clones
@@ -18,17 +18,15 @@ namespace Factory.TestHost;
 /// GET / answers 200 (a liveness probe).
 /// </para>
 /// <para>
-/// Deploys: POST /repos/o/n/actions/workflows/deploy.yml/dispatches · GET /repos/o/n/actions/runs[/&lt;id&gt;[/jobs]] ·
+/// Deploys: POST /repos/o/n/actions/workflows/(deploy|destroy).yml/dispatches · GET /repos/o/n/actions/workflows/destroy.yml
+/// (404 while &lt;owner&gt;/&lt;name&gt;.unmigrated exists) and its /runs · GET /repos/o/n/actions/runs[/&lt;id&gt;[/jobs]] ·
 /// GET /repos/o/n/actions/jobs/&lt;id&gt;/logs · PUT /repos/o/n/environments/&lt;e&gt; · GET /repos/o/n/actions/oidc/customization/sub
 /// (&lt;owner&gt;/&lt;name&gt;.oidc.json, else {use_default:true}) · POST|PATCH /repos/o/n/environments/&lt;e&gt;/variables[/&lt;name&gt;] ·
 /// POST|PATCH /repos/o/n/actions/variables[/&lt;name&gt;]. A write under /actions or /environments answers 403 with
 /// X-Accepted-GitHub-Permissions when &lt;owner&gt;/&lt;name&gt;.deny lists the permission it needs. A dispatched run completes at
 /// once: <c>failure</c> when the branch head has deploy-fail.txt (its text is the error), else <c>success</c>, which writes
-/// the workspace's outputs (&lt;owner&gt;/&lt;name&gt;.slow keeps it in_progress until the file goes). HCP: projects, varset
-/// attachment, workspaces, outputs, runs (a destroy applies at once and clears the outputs; destroy-fails, destroy-hangs,
-/// destroy-nothing and destroy-no-config under &lt;GitBase&gt; change that), plans and applies with a log-read-url under
-/// /hcp-log/, safe-delete (safe-delete-busy holds how many answer 409), and a variable set's variables
-/// (&lt;GitBase&gt;/varset-vars.json, else two fixed ones). A preview's urls are under /preview/&lt;o&gt;/&lt;n&gt;/&lt;env&gt;/: web/api/health
+/// the preview's Terraform state (&lt;GitBase&gt;/tfstate/&lt;name&gt;/&lt;env&gt;.tfstate, which <see cref="ToolFake"/>'s az reads);
+/// a destroy run deletes it (&lt;owner&gt;/&lt;name&gt;.slow keeps a run in_progress until the file goes). A preview's urls are under /preview/&lt;o&gt;/&lt;n&gt;/&lt;env&gt;/: web/api/health
 /// answers 200 Healthy, or 503 while &lt;owner&gt;/&lt;name&gt;.unhealthy exists; api/health answers 401 and web 200. &lt;owner&gt;/&lt;name&gt;.telemetry adds
 /// the telemetry proof's outputs, application_insights_app_id (<c>app-&lt;env&gt;</c>) and trace_page_path (<c>/items</c>).
 /// </para>
@@ -59,12 +57,6 @@ public sealed partial class GitHubStubApp(string gitBase, string login, int port
             if (pv.Groups[3].Value == "api/health") return new(401);
             if (File.Exists(Path.Combine(GitBase, pv.Groups[1].Value, pv.Groups[2].Value + ".unhealthy"))) return new(503, Text: "Unhealthy");
             return new(200, Text: "Healthy");
-        }
-        if (path.StartsWith("/api/v2/", StringComparison.Ordinal)) return Hcp(method, path, body, q);
-        if (method == "GET" && path.StartsWith("/hcp-log/", StringComparison.Ordinal))
-        {
-            var key = path["/hcp-log/".Length..];
-            return new(200, Text: Str(State()["logs"]![key]) ?? (key.StartsWith("apply-", StringComparison.Ordinal) ? "Apply complete!" : ""));
         }
         if (App(method, path, body, auth, q) is { } app) return app;
         if (method == "GET" && path == "/user") return StubReply.Json(200, new JsonObject { ["login"] = login });
@@ -245,9 +237,12 @@ public sealed partial class GitHubStubApp(string gitBase, string login, int port
     private StubReply Actions(string method, string o, string n, string rest, JsonObject body, IQueryCollection q)
     {
         if (method == "POST" && rest == "/actions/workflows/deploy.yml/dispatches") return Dispatch(o, n, body);
+        if (method == "POST" && rest == "/actions/workflows/destroy.yml/dispatches") return DispatchDestroy(o, n, body);
+        if (method == "GET" && rest == "/actions/workflows/destroy.yml")
+            return File.Exists(Path.Combine(GitBase, o, n + ".unmigrated")) ? StubReply.Message(404, "Not Found") : StubReply.Json(200, new JsonObject { ["path"] = ".github/workflows/destroy.yml" });
         var s = State();
         var runs = s["runs"]!.AsObject();
-        if (method == "GET" && rest == "/actions/runs")
+        if (method == "GET" && rest is "/actions/runs" or "/actions/workflows/destroy.yml/runs")
         {
             var branch = q["branch"].ToString();
             var list = runs.Select(kv => kv.Value!.AsObject()).Where(r => Str(r["repo"]) == $"{o}/{n}" && (branch.Length == 0 || Str(r["head_branch"]) == branch))
@@ -331,23 +326,13 @@ public sealed partial class GitHubStubApp(string gitBase, string login, int port
         // <owner>/<name>.slow: the run stays in_progress until the file is gone (a real one takes about 60 minutes).
         if (File.Exists(Path.Combine(GitBase, o, n + ".slow"))) { run["status"] = "in_progress"; run["conclusion"] = null; run["final"] = conclusion; }
         s["runs"]![$"{id}"] = run;
-        var ws = WorkspaceByName(s, $"{n}-{env}");
         var logs = s["logs"]!.AsObject();
         if (conclusion == "failure")
         {
             logs[$"job-{id}"] = $"deploy\nRun terraform apply\nError: {fail.Out}\n##[error]Process completed with exit code 1.";
-            if (ws is not null)
-            {
-                var rid = $"run-{NextId(s)}";
-                s["hcpRuns"]![rid] = new JsonObject { ["id"] = rid, ["ws"] = Str(ws["id"]), ["status"] = "errored", ["isDestroy"] = false };
-                logs[$"plan-{rid}"] = $"Terraform v1.13.4\nError: {fail.Out}";
-            }
         }
-        else if (ws is not null)
+        else
         {
-            var rid = $"run-{NextId(s)}";
-            s["hcpRuns"]![rid] = new JsonObject { ["id"] = rid, ["ws"] = Str(ws["id"]), ["status"] = "applied", ["isDestroy"] = false };
-            logs[$"plan-{rid}"] = "Plan: 21 to add, 0 to change, 0 to destroy.";
             // Every deploy smoke-checks its urls, so they point back at this stub (see /preview).
             var outputs = new JsonObject
             {
@@ -364,210 +349,42 @@ public sealed partial class GitHubStubApp(string gitBase, string login, int port
                 outputs["application_insights_app_id"] = Output($"app-{env}", false);
                 outputs["trace_page_path"] = Output("/items", false);
             }
-            s["outputs"]![Str(ws["id"])!] = outputs;
+            Directory.CreateDirectory(Path.GetDirectoryName(TfState(n, env))!);
+            File.WriteAllText(TfState(n, env), new JsonObject { ["version"] = 4, ["outputs"] = outputs }.ToJsonString());
         }
         Save(s);
         return new(204);
     }
 
-    // --- HCP Terraform ------------------------------------------------------------------------
-
-    private StubReply Hcp(string method, string path, JsonObject body, IQueryCollection q)
+    private StubReply DispatchDestroy(string o, string n, JsonObject body)
     {
-        if (method == "GET" && path == "/api/v2/account/details")
-            return StubReply.Json(200, new JsonObject { ["data"] = new JsonObject { ["attributes"] = new JsonObject { ["username"] = "sim-hcp-user" } } });
+        var sha = Head(Bare(o, n), "main");
+        if (Str(body["ref"]) != "main" || sha.Length == 0) return StubReply.Message(422, "No ref found for: " + Str(body["ref"]));
+        var env = Str(body["inputs"]?["environment"]) ?? "";
         var s = State();
-        var projects = s["projects"]!.AsObject();
-        var workspaces = s["workspaces"]!.AsObject();
-        var outputs = s["outputs"]!.AsObject();
-        var hcpRuns = s["hcpRuns"]!.AsObject();
-        Match m;
-        if ((m = OrgProjects().Match(path)).Success)
+        var id = NextId(s);
+        s["runs"]![$"{id}"] = new JsonObject
         {
-            if (method == "GET")
-            {
-                var want = q["filter[names]"].ToString();
-                var list = projects.Select(kv => kv.Value!.AsObject()).Where(p => want.Length == 0 || Str(p["name"]) == want);
-                return Data(200, new JsonArray([.. list.Select(p => (JsonNode)new JsonObject { ["id"] = p["id"]!.DeepClone(), ["type"] = "projects", ["attributes"] = new JsonObject { ["name"] = p["name"]!.DeepClone() } })]));
-            }
-            if (method == "POST")
-            {
-                var id = $"prj-{NextId(s)}";
-                var name = Str(body["data"]?["attributes"]?["name"]);
-                projects[id] = new JsonObject { ["id"] = id, ["name"] = name };
-                Save(s);
-                return Data(201, new JsonObject { ["id"] = id, ["type"] = "projects", ["attributes"] = new JsonObject { ["name"] = name } });
-            }
-        }
-        if (method == "POST" && (m = VarsetProjects().Match(path)).Success)
-        {
-            var varsets = s["varsets"]!.AsObject();
-            var list = varsets[m.Groups[1].Value] as JsonArray ?? [];
-            varsets[m.Groups[1].Value] = list;
-            var data = body["data"] switch { JsonArray a => a.OfType<JsonObject>(), JsonObject one => [one], _ => [] };
-            foreach (var d in data)
-                if (!list.Any(x => Str(x) == Str(d["id"]))) list.Add(Str(d["id"]));
-            Save(s);
-            return new(204);
-        }
-        if (method == "GET" && (m = OrgWorkspace().Match(path)).Success)
-        {
-            if (WorkspaceByName(s, m.Groups[2].Value) is not { } ws) return Errors(404, new JsonObject { ["status"] = "404", ["title"] = "not found" });
-            return Data(200, new JsonObject { ["id"] = ws["id"]!.DeepClone(), ["type"] = "workspaces", ["attributes"] = new JsonObject { ["name"] = ws["name"]!.DeepClone(), ["auto-destroy-at"] = ws["autoDestroyAt"]?.DeepClone() } });
-        }
-        if (method == "POST" && OrgWorkspaces().IsMatch(path))
-        {
-            var a = body["data"]?["attributes"];
-            var name = Str(a?["name"]) ?? "";
-            if (WorkspaceByName(s, name) is not null) return Errors(422, new JsonObject { ["detail"] = "Name has already been taken" });
-            var id = $"ws-{NextId(s)}";
-            workspaces[id] = new JsonObject
-            {
-                ["id"] = id, ["name"] = name, ["project"] = Str(body["data"]?["relationships"]?["project"]?["data"]?["id"]),
-                ["autoDestroyAt"] = a?["auto-destroy-at"]?.DeepClone(), ["deleted"] = false,
-            };
-            Save(s);
-            return Data(201, new JsonObject { ["id"] = id, ["type"] = "workspaces", ["attributes"] = new JsonObject { ["name"] = name } });
-        }
-        if (method == "PATCH" && (m = WorkspaceById().Match(path)).Success)
-        {
-            if (workspaces[m.Groups[1].Value] is not JsonObject ws) return StubReply.Json(404, new JsonObject());
-            if (body["data"]?["attributes"] is JsonObject attrs && attrs.ContainsKey("auto-destroy-at")) ws["autoDestroyAt"] = attrs["auto-destroy-at"]?.DeepClone();
-            Save(s);
-            return Data(200, new JsonObject { ["id"] = ws["id"]!.DeepClone() });
-        }
-        if (method == "GET" && (m = CurrentOutputs().Match(path)).Success)
-        {
-            var wsId = m.Groups[1].Value;
-            var outs = outputs[wsId] as JsonObject ?? [];
-            return Data(200, new JsonArray([.. outs.Select(kv =>
-            {
-                var sensitive = kv.Value!["sensitive"]?.GetValue<bool>() == true;
-                return (JsonNode)new JsonObject
-                {
-                    ["id"] = $"wsout-{wsId}-{kv.Key}", ["type"] = "state-version-outputs",
-                    ["attributes"] = new JsonObject { ["name"] = kv.Key, ["sensitive"] = sensitive, ["value"] = sensitive ? null : kv.Value["value"]?.DeepClone() },
-                };
-            })]));
-        }
-        if (method == "GET" && (m = OneOutput().Match(path)).Success)
-        {
-            if ((outputs[m.Groups[1].Value] as JsonObject)?[m.Groups[2].Value] is not JsonObject o) return StubReply.Json(404, new JsonObject());
-            return Data(200, new JsonObject { ["attributes"] = new JsonObject { ["name"] = m.Groups[2].Value, ["sensitive"] = o["sensitive"]?.GetValue<bool>() == true, ["value"] = o["value"]?.DeepClone() } });
-        }
-        if (method == "GET" && (m = WorkspaceRuns().Match(path)).Success)
-        {
-            var wsId = m.Groups[1].Value;
-            var runs = hcpRuns.Select(kv => kv.Value!.AsObject()).Where(r => Str(r["ws"]) == wsId).OrderByDescending(r => int.Parse(Digits().Replace(Str(r["id"])!, ""))).ToList();
-            return Data(200, new JsonArray([.. runs.Select(HcpRun)]));
-        }
-        if (method == "POST" && path == "/api/v2/runs")
-        {
-            var wsId = Str(body["data"]?["relationships"]?["workspace"]?["data"]?["id"]) ?? "";
-            if (workspaces[wsId] is null) return StubReply.Json(404, new JsonObject());
-            var destroy = body["data"]?["attributes"]?["is-destroy"]?.GetValue<bool>() == true;
-            // destroy-no-config: a workspace no apply ever reached (J-018).
-            if (destroy && File.Exists(Path.Combine(GitBase, "destroy-no-config")))
-                return Errors(422, new JsonObject { ["status"] = "422", ["title"] = "invalid", ["detail"] = "Configuration version is missing" });
-            var rid = $"run-{NextId(s)}";
-            var run = new JsonObject { ["id"] = rid, ["ws"] = wsId, ["status"] = "applied", ["isDestroy"] = destroy };
-            hcpRuns[rid] = run;
-            // destroy-fails: a destroy errors as Azure's late-added alert rule made canary-8's.
-            if (destroy && File.Exists(Path.Combine(GitBase, "destroy-fails")))
-            {
-                run["status"] = "errored";
-                s["logs"]![$"apply-{rid}"] = "Error: deleting Resource Group \"rg-x\": the Resource Group still contains Resources.";
-            }
-            // destroy-hangs: the run stays applying until the file goes, as a Container Apps environment's delete does.
-            else if (destroy && File.Exists(Path.Combine(GitBase, "destroy-hangs"))) run["status"] = "applying";
-            // destroy-nothing: the workspace is already empty, so HCP has nothing to apply (J-025).
-            else if (destroy && File.Exists(Path.Combine(GitBase, "destroy-nothing"))) run["status"] = "planned_and_finished";
-            else if (destroy) outputs.Remove(wsId);
-            Save(s);
-            return Data(201, HcpRun(run));
-        }
-        if (method == "GET" && (m = RunGet().Match(path)).Success)
-        {
-            if (hcpRuns[m.Groups[1].Value] is not JsonObject r) return StubReply.Json(404, new JsonObject());
-            if (Str(r["status"]) == "applying" && !File.Exists(Path.Combine(GitBase, "destroy-hangs")))
-            {
-                r["status"] = "applied";
-                outputs.Remove(Str(r["ws"])!);
-                Save(s);
-            }
-            return Data(200, HcpRun(r));
-        }
-        if (method == "GET" && (m = PlanOrApply().Match(path)).Success)
-            return Data(200, new JsonObject { ["attributes"] = new JsonObject { ["log-read-url"] = $"http://localhost:{port}/hcp-log/{m.Groups[2].Value}" } });
-        if ((m = VarsetVars().Match(path)).Success)
-        {
-            var f = Path.Combine(GitBase, "varset-vars.json");
-            var have = File.Exists(f) ? JsonNode.Parse(File.ReadAllText(f)) as JsonArray ?? [] : null;
-            // The variable set's variables: varset-vars.json, else two fixed ones.
-            if (method == "GET")
-            {
-                var vars = have ?? [Var("TFC_AZURE_PROVIDER_AUTH", "true"), Var("TFC_AZURE_RUN_CLIENT_ID", "run-client")];
-                return Data(200, new JsonArray([.. vars.OfType<JsonObject>().Select(v => (JsonNode)new JsonObject { ["id"] = $"var-{Str(v["key"])}", ["type"] = "vars", ["attributes"] = v.DeepClone() })]));
-            }
-            // A new variable, or a change to one, kept in varset-vars.json.
-            if (method is "POST" or "PATCH")
-            {
-                var a = body["data"]?["attributes"] as JsonObject ?? [];
-                var key = Str(a["key"]);
-                var vars = new JsonArray([.. (have ?? []).OfType<JsonObject>().Where(v => Str(v["key"]) != key).Select(v => v.DeepClone()), new JsonObject
-                {
-                    ["key"] = key, ["value"] = a["value"]?.DeepClone(), ["category"] = a["category"]?.DeepClone(),
-                    ["hcl"] = a["hcl"]?.GetValue<bool>() == true, ["sensitive"] = a["sensitive"]?.GetValue<bool>() == true,
-                }]);
-                File.WriteAllText(f, vars.ToJsonString());
-                return Data(method == "POST" ? 201 : 200, new JsonObject { ["id"] = $"var-{key}", ["type"] = "vars", ["attributes"] = a.DeepClone() });
-            }
-        }
-        if (method == "POST" && (m = SafeDelete().Match(path)).Success)
-        {
-            if (workspaces[m.Groups[1].Value] is not JsonObject ws) return StubReply.Json(404, new JsonObject());
-            // safe-delete-busy holds how many more calls answer 409, as HCP does while it processes the state a destroy
-            // just wrote (J-025).
-            var busy = Path.Combine(GitBase, "safe-delete-busy");
-            if (File.Exists(busy) && int.TryParse(File.ReadAllText(busy).Trim(), out var left) && left > 0)
-            {
-                File.WriteAllText(busy, $"{left - 1}");
-                return Errors(409, new JsonObject { ["status"] = "409", ["title"] = "conflict", ["detail"] = "Latest workspace state is being processed to discover resources, please try again later" });
-            }
-            ws["deleted"] = true;
-            Save(s);
-            return new(204);
-        }
-        return Errors(404, new JsonObject { ["status"] = "404" });
+            ["id"] = id, ["repo"] = $"{o}/{n}", ["head_branch"] = "main", ["head_sha"] = sha, ["event"] = "workflow_dispatch", ["status"] = "completed",
+            ["conclusion"] = "success", ["display_title"] = $"destroy {env}", ["html_url"] = $"https://github.test/{o}/{n}/actions/runs/{id}", ["inputs"] = body["inputs"]!.DeepClone(),
+        };
+        File.Delete(TfState(n, env));
+        Save(s);
+        return new(204);
     }
 
-    private static JsonNode HcpRun(JsonObject r) => new JsonObject
-    {
-        ["id"] = r["id"]!.DeepClone(), ["type"] = "runs",
-        ["attributes"] = new JsonObject { ["status"] = r["status"]!.DeepClone(), ["is-destroy"] = r["isDestroy"]?.GetValue<bool>() == true },
-        ["relationships"] = new JsonObject
-        {
-            ["plan"] = new JsonObject { ["data"] = new JsonObject { ["id"] = $"plan-{Str(r["id"])}" } },
-            ["apply"] = new JsonObject { ["data"] = new JsonObject { ["id"] = $"apply-{Str(r["id"])}" } },
-        },
-    };
-
-    private static JsonObject Var(string key, string value) => new() { ["key"] = key, ["value"] = value, ["category"] = "env", ["sensitive"] = false };
+    private string TfState(string n, string env) => Path.Combine(GitBase, "tfstate", n, env + ".tfstate");
 
     private static JsonObject Output(string value, bool sensitive) => new() { ["value"] = value, ["sensitive"] = sensitive };
 
-    private static StubReply Data(int status, JsonNode data) => StubReply.Json(status, new JsonObject { ["data"] = data });
-
-    private static StubReply Errors(int status, JsonObject error) => StubReply.Json(status, new JsonObject { ["errors"] = new JsonArray(error) });
-
-    // --- deploy state: one JSON file for Actions and HCP together ------------------------------
+    // --- deploy state: one JSON file ------------------------------------------------------------
 
     private string StateFile => Path.Combine(GitBase, "deploy-state.json");
 
     private JsonObject State()
     {
         var s = File.Exists(StateFile) ? JsonNode.Parse(File.ReadAllText(StateFile)) as JsonObject ?? [] : [];
-        foreach (var k in new[] { "runs", "vars", "projects", "varsets", "workspaces", "hcpRuns", "outputs", "logs" })
+        foreach (var k in new[] { "runs", "vars", "logs" })
             if (s[k] is not JsonObject) s[k] = new JsonObject();
         s["seq"] ??= 0;
         return s;
@@ -581,9 +398,6 @@ public sealed partial class GitHubStubApp(string gitBase, string login, int port
         s["seq"] = next;
         return next;
     }
-
-    private static JsonObject? WorkspaceByName(JsonObject s, string name) =>
-        s["workspaces"]!.AsObject().Select(kv => kv.Value as JsonObject).FirstOrDefault(w => w is not null && Str(w["name"]) == name && w["deleted"]?.GetValue<bool>() != true);
 
     // --- helpers ------------------------------------------------------------------------------
 
@@ -619,19 +433,6 @@ public sealed partial class GitHubStubApp(string gitBase, string login, int port
     [GeneratedRegex(@"^/actions/jobs/(\d+)/logs$")] private static partial Regex JobLogs();
     [GeneratedRegex(@"^/environments/([^/]+)$")] private static partial Regex Environment();
     [GeneratedRegex(@"^/(environments/([^/]+)|actions)/variables(/([^/]+))?$")] private static partial Regex Variables();
-    [GeneratedRegex(@"^/api/v2/organizations/([^/]+)/projects$")] private static partial Regex OrgProjects();
-    [GeneratedRegex(@"^/api/v2/varsets/([^/]+)/relationships/projects$")] private static partial Regex VarsetProjects();
-    [GeneratedRegex(@"^/api/v2/organizations/([^/]+)/workspaces/([^/]+)$")] private static partial Regex OrgWorkspace();
-    [GeneratedRegex(@"^/api/v2/organizations/([^/]+)/workspaces$")] private static partial Regex OrgWorkspaces();
-    [GeneratedRegex(@"^/api/v2/workspaces/([^/]+)$")] private static partial Regex WorkspaceById();
-    [GeneratedRegex(@"^/api/v2/workspaces/([^/]+)/current-state-version-outputs$")] private static partial Regex CurrentOutputs();
-    [GeneratedRegex(@"^/api/v2/state-version-outputs/wsout-(ws-\d+)-(.+)$")] private static partial Regex OneOutput();
-    [GeneratedRegex(@"^/api/v2/workspaces/([^/]+)/runs$")] private static partial Regex WorkspaceRuns();
-    [GeneratedRegex(@"^/api/v2/runs/([^/]+)$")] private static partial Regex RunGet();
-    [GeneratedRegex(@"^/api/v2/(plans|applies)/((plan|apply)-(.+))$")] private static partial Regex PlanOrApply();
-    [GeneratedRegex(@"^/api/v2/varsets/([^/]+)/relationships/vars")] private static partial Regex VarsetVars();
-    [GeneratedRegex(@"^/api/v2/workspaces/([^/]+)/actions/safe-delete$")] private static partial Regex SafeDelete();
-    [GeneratedRegex(@"\D")] private static partial Regex Digits();
     [GeneratedRegex(@"^/app-manifests/([^/]+)/conversions$")] private static partial Regex ManifestConversion();
     [GeneratedRegex(@"^/app/installations/(\d+)/access_tokens$")] private static partial Regex AccessTokens();
     [GeneratedRegex(@"^/organizations/[^/]+/settings/apps/new$")] private static partial Regex OrgAppsNew();

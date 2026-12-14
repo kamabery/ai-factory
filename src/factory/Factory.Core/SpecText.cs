@@ -65,6 +65,18 @@ public static partial class SpecText
         return null;
     }
 
+    /// <summary>A feature's flag decision on a repo with <c>flags.json</c> (contract, "Ideas", spec 28): the key or <c>none</c> under <c>## Flag</c>, or null.</summary>
+    public static string? FlagDecision(IReadOnlyList<string> lines)
+    {
+        var inFlag = false;
+        foreach (var line in lines)
+        {
+            if (AnyHeading().Match(line) is { Success: true } h) { inFlag = string.Equals(h.Groups[1].Value, "Flag", StringComparison.OrdinalIgnoreCase); continue; }
+            if (inFlag && FlagLine().Match(line) is { Success: true } m) return m.Groups[1].Value;
+        }
+        return null;
+    }
+
     /// <summary>The ambiguous scope lines of a spec (contract, "Targets"): one message per path written after other words.</summary>
     public static IReadOnlyList<string> AmbiguousScope(IReadOnlyList<string> lines)
     {
@@ -129,6 +141,7 @@ public static partial class SpecText
     [GeneratedRegex(@"[/*]|\.[a-z0-9]+$", I)] private static partial Regex LooksLikePath();
     [GeneratedRegex(@"^#\s*Spec:\s*(.+)$", I)] private static partial Regex SpecName();
     [GeneratedRegex(@"^\s*[-*]\s+Home:\s*((?:replace|redirect|keep):\s*\S.*)$", I)] private static partial Regex HomeLine();
+    [GeneratedRegex(@"^\s*[-*]\s+(?i:flag):\s*(none|[a-z0-9]+(?:-[a-z0-9]+)*)\s*$", RegexOptions.CultureInvariant)] private static partial Regex FlagLine();
     [GeneratedRegex(@"^\s+\S", I)] private static partial Regex Indented();
     [GeneratedRegex(@"^[A-Za-z0-9-]+/[A-Za-z0-9._-]+$", I)] private static partial Regex TargetPattern();
 }

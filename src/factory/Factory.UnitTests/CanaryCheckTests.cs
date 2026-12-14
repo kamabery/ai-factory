@@ -15,7 +15,6 @@ public class CanaryCheckTests
     private static readonly string Home = Path.Combine(Root, "home");
     private readonly MemoryFiles _files = new();
     private readonly IDotEnv _env = Substitute.For<IDotEnv>();
-    private readonly IHcpClient _hcp = Substitute.For<IHcpClient>();
     private readonly CanaryCheck _sut;
     private readonly IFactoryPaths _paths = Substitute.For<IFactoryPaths>();
 
@@ -37,44 +36,41 @@ public class CanaryCheckTests
         _env.Get("FACTORY_ENTRA_TENANT_ID").Returns("t");
         _env.Get("FACTORY_ENTRA_SUBDOMAIN").Returns("s");
         _env.Get("FACTORY_ENTRA_USER_FLOW_ID").Returns("f");
-        _hcp.VarsetVars().Returns([new HcpVar("terraform", "b", "2", false), new HcpVar("env", "z", null, false), new HcpVar("terraform", "a", "secret", true)]);
-        _sut = new CanaryCheck(paths, _files, _env, _hcp);
+        _sut = new CanaryCheck(paths, _files, _env);
     }
 
     // The .NET deploy code, as the fingerprint names it: relative to the factory's own checkout.
     private static readonly string[] DeployCode =
     [
-        "src/factory/Factory.Cli/DeployService.cs", "src/factory/Factory.Cli/CanaryService.cs", "src/factory/Factory.Cli/TelemetryProof.cs",
-        "src/factory/Factory.Store/HcpClient.cs", "src/factory/Factory.Store/GitHubClient.cs", "src/factory/Factory.Store/ToolRunner.cs",
+        "src/factory/Factory.Cli/DeployService.cs", "src/factory/Factory.Cli/CanaryService.cs", "src/factory/Factory.Cli/TelemetryProof.cs", "src/factory/Factory.Cli/FlagRegister.cs",
+        "src/factory/Factory.Store/PreviewState.cs", "src/factory/Factory.Store/GitHubClient.cs", "src/factory/Factory.Store/ToolRunner.cs",
     ];
 
     private static string H(string s) => Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(s)));
 
     [Fact]
-    public void Fingerprints_the_deploy_code_with_LF_endings_templates_varset_and_canary_settings()
+    public void Fingerprints_the_deploy_code_with_LF_endings_templates_and_canary_settings()
     {
         var lines = string.Join("\n", DeployCode.Select(f => $"{f} {H(f + "\nline 2\n")}").Concat([
             $"artifacts/nupkg/T.1.0.0.nupkg {H("n")}", $"base-project/.github/workflows/deploy.yml {H("d")}",
             $"IaC/envs/a.tfvars {H("a")}", $"IaC/main.tf {H("m")}",
-            "var env z ", "var terraform a <sensitive>", "var terraform b 2",
             """canary me/factory-canary {"name":"canary","resource":"Item","db":"postgres","ui":"react","events":false,"auth":true,"entra":{"entra_external_tenant_id":"t","entra_external_subdomain":"s","entra_external_user_flow_id":"f"}}"""]));
 
         Assert.Equal("sha256:" + H(lines).ToLowerInvariant(), _sut.Fingerprint());
     }
 
     [Fact]
-    public void Inputs_hash_each_of_the_fingerprints_four_groups_of_lines()
+    public void Inputs_hash_each_of_the_fingerprints_three_groups_of_lines()
     {
         var deploy = string.Join("\n", DeployCode.Select(f => $"{f} {H(f + "\nline 2\n")}"));
         var templates = string.Join("\n", $"artifacts/nupkg/T.1.0.0.nupkg {H("n")}", $"base-project/.github/workflows/deploy.yml {H("d")}",
             $"IaC/envs/a.tfvars {H("a")}", $"IaC/main.tf {H("m")}");
-        var varset = string.Join("\n", "var env z ", "var terraform a <sensitive>", "var terraform b 2");
         var settings = """canary me/factory-canary {"name":"canary","resource":"Item","db":"postgres","ui":"react","events":false,"auth":true,"entra":{"entra_external_tenant_id":"t","entra_external_subdomain":"s","entra_external_user_flow_id":"f"}}""";
 
         var inputs = _sut.Inputs();
 
-        Assert.Equal(["deploy", "templates", "varset", "settings"], inputs.Keys);
-        Assert.Equal([H(deploy), H(templates), H(varset), H(settings)], inputs.Values.Select(v => v.ToUpperInvariant()));
+        Assert.Equal(["deploy", "templates", "settings"], inputs.Keys);
+        Assert.Equal([H(deploy), H(templates), H(settings)], inputs.Values.Select(v => v.ToUpperInvariant()));
     }
 
     [Fact]
@@ -89,7 +85,6 @@ public class CanaryCheckTests
     public void State_reads_canary_json_and_computes_the_fingerprint_only_when_there_is_one()
     {
         Assert.Equal(CanaryState.None, _sut.State());
-        _hcp.DidNotReceive().VarsetVars();
 
         _files.Put(Path.Combine(Home, "canary.json"), $$"""{"fingerprint":"{{_sut.Fingerprint()}}","status":"pass"}""");
         Assert.Equal(CanaryState.Pass, _sut.State());
@@ -125,7 +120,6 @@ public class CanaryCheckTests
         var lines = string.Join("\n", new[] { $"factory {version}",
             $"artifacts/nupkg/T.1.0.0.nupkg {H("n")}", $"base-project/.github/workflows/deploy.yml {H("d")}",
             $"IaC/envs/a.tfvars {H("a")}", $"IaC/main.tf {H("m")}",
-            "var env z ", "var terraform a <sensitive>", "var terraform b 2",
             """canary me/factory-canary {"name":"canary","resource":"Item","db":"postgres","ui":"react","events":false,"auth":true,"entra":{"entra_external_tenant_id":"t","entra_external_subdomain":"s","entra_external_user_flow_id":"f"}}""" });
 
         Assert.Equal("sha256:" + H(lines).ToLowerInvariant(), _sut.Fingerprint());

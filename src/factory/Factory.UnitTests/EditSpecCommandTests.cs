@@ -36,7 +36,7 @@ public class EditSpecCommandTests : CommandTestBase
 
         var e = Assert.Throws<FactoryException>(() => Sut.Run(Args("edit-spec", "J-001", "-File", "new.md"), s));
 
-        Assert.Equal($"edit-spec refused: J-001 is in '{stage}', needs backlog", e.Message);
+        Assert.Equal($"edit-spec refused: J-001 is in '{stage}', needs backlog|blocked", e.Message);
         Assert.Equal("old", Files.Text(JobFile("J-001", "spec.md")));
         Assert.Empty(s.Events);
     }
@@ -62,5 +62,48 @@ public class EditSpecCommandTests : CommandTestBase
 
         Assert.Equal($"spec file not found: {file}", Assert.Throws<FactoryException>(() => Sut.Run(Args(args), s)).Message);
         Assert.Equal(0, s.Saves);
+    }
+
+    // J-053 blocked on a gate line its spec got wrong (terraform test without the var-file); the human corrects the spec.
+    [Fact]
+    public void Corrects_a_blocked_jobs_spec_keeping_its_target()
+    {
+        var s = FakeSession.With(Jobs.New("J-001", "blocked"));
+        s.Job("J-001")["target"] = "o/app";
+        Files.Put(Path.Combine(Cwd, "new.md"), "# Spec: Thing\n## Target\n- Repo: o/app\n## Gate\n- iac: `terraform -chdir=IaC test -var-file=envs/ephemeral.tfvars`\n");
+
+        Sut.Run(Args("edit-spec", "J-001", "-File", "new.md"), s);
+
+        Assert.Contains("-var-file=envs/ephemeral.tfvars", Files.Text(JobFile("J-001", "spec.md")));
+        Assert.Equal(("o/app", "blocked"), ((string?)s.Job("J-001")["target"], (string?)s.Job("J-001")["stage"]));
+        Assert.Equal("spec edited", (string?)s.Events.Single()["detail"]);
+    }
+
+    [Fact]
+    public void Refuses_a_blocked_jobs_spec_that_changes_its_target()
+    {
+        var s = FakeSession.With(Jobs.New("J-001", "blocked"));
+        s.Job("J-001")["target"] = "o/app";
+        Files.Put(JobFile("J-001", "spec.md"), "old");
+        Files.Put(Path.Combine(Cwd, "new.md"), "# Spec: Thing\n## Target\n- Repo: o/other\n");
+
+        var e = Assert.Throws<FactoryException>(() => Sut.Run(Args("edit-spec", "J-001", "-File", "new.md"), s));
+
+        Assert.Equal("edit-spec refused: J-001 is blocked; its spec must keep the target o/app", e.Message);
+        Assert.Equal("old", Files.Text(JobFile("J-001", "spec.md")));
+    }
+
+    [Fact]
+    public void Refuses_a_blocked_jobs_spec_whose_gate_needs_a_shell()
+    {
+        var s = FakeSession.With(Jobs.New("J-001", "blocked"));
+        s.Job("J-001")["target"] = "o/app";
+        Files.Put(JobFile("J-001", "spec.md"), "old");
+        Files.Put(Path.Combine(Cwd, "new.md"), "# Spec: Thing\n## Target\n- Repo: o/app\n## Gate\n- iac: `cd IaC && terraform test`\n");
+
+        var e = Assert.Throws<FactoryException>(() => Sut.Run(Args("edit-spec", "J-001", "-File", "new.md"), s));
+
+        Assert.StartsWith("edit-spec refused: J-001's gate runs with no shell (contract, \"Gate\"): iac: ", e.Message);
+        Assert.Equal("old", Files.Text(JobFile("J-001", "spec.md")));
     }
 }

@@ -175,4 +175,37 @@ public sealed class IdeaToolsTests : IDisposable
         Assert.Contains("brief.md", Call("list_dir", "{}").Text);
         Assert.True(Call("read_file", """{"path":"README.md"}""").IsError);
     }
+
+    // Spec 28: a repo with flags.json ships features dark, so every spec decides its flag, and a key has its gate line.
+    private const string NoGate = "spec 2 ships behind 'tags-page', so its ## Gate needs a 'factory check flags --flag tags-page' line";
+
+    [Fact]
+    public void Every_spec_on_a_flagged_repo_decides_its_flag_and_a_key_has_its_gate_line()
+    {
+        File.WriteAllText(Path.Combine(_target, "flags.json"), "[]");
+        Session("""{"id":"S-001","target":"a/b","checkout":"CHECKOUT","idea":"I-001","scaffold":null,"specs":[]}""");
+        var none = Json("# Spec: Fix\n## Flag\n- Flag: none\n");
+        var noGate = Json("# Spec: Tags\n## Gate\n- test: `dotnet test`\n## Flag\n- Flag: tags-page\n");
+        var tags = Json("# Spec: Tags\n## Gate\n- test: `dotnet test`\n- flags: `factory check flags --flag tags-page`\n## Flag\n- Flag: tags-page\n");
+
+        Assert.Equal(new ToolAnswer("spec 2 has no flag decision: this repo has flags.json, so add '## Flag' with '- Flag: <key>' or '- Flag: none'", true),
+            Call("submit_specs", $$"""{"specs":[{"k":1,"markdown":{{none}}},{"k":2,"markdown":{{Json("# Spec: Tags\n")}}}]}"""));
+        Assert.Equal(new ToolAnswer(NoGate, true),
+            Call("submit_specs", $$"""{"specs":[{"k":1,"markdown":{{none}}},{"k":2,"markdown":{{noGate}}}]}"""));
+        Assert.Equal(new ToolAnswer("wrote 2 spec(s); the human now decides each one in the panel"),
+            Call("submit_specs", $$"""{"specs":[{"k":1,"markdown":{{none}}},{"k":2,"markdown":{{tags}}}]}"""));
+
+        // revise_spec holds the revised spec to the same rule.
+        Assert.Equal(new ToolAnswer(NoGate, true), Call("revise_spec", $$"""{"k":2,"markdown":{{noGate}}}"""));
+        Assert.Equal(new ToolAnswer("spec 2 revised"), Call("revise_spec", $$"""{"k":2,"markdown":{{none}}}"""));
+    }
+
+    [Fact]
+    public void A_repo_with_no_flags_json_needs_no_flag_decision()
+    {
+        Session("""{"id":"S-001","target":"a/b","checkout":"CHECKOUT","idea":"I-001","scaffold":null,"specs":[]}""");
+
+        Assert.Equal(new ToolAnswer("wrote 1 spec(s); the human now decides each one in the panel"),
+            Call("submit_specs", $$"""{"specs":[{"k":1,"markdown":{{Json("# Spec: Tags\n")}}}]}"""));
+    }
 }

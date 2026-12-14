@@ -107,7 +107,9 @@ the simulator at a stub.
   the project from the `template-projects` templates: the builder runs `/aspire-starter:boot-strap-app`
   with every answer supplied (no interview, no pack install, no graphify phase), so the add-ons go
   through the `aspire-addon` CLI and the gate adds `dotnet build .aspire/apphost.cs` and
-  `aspire-addon infra check`. The idea waits (`waiting`) until that job is
+  `aspire-addon infra check`. Its acceptance criteria require a clean tree after every Gate command, with any file a
+  command regenerates committed (J-049: `npm run build` re-sorted the scaffold's `routeTree.gen.ts`, and `merge`
+  refuses a dirty work dir). The idea waits (`waiting`) until that job is
   merged; the merge releases it (`drafting`), and the human resumes it with `/factory:idea I-NNN`,
   so the spec-writer specs features against real code. Since spec 22 a new target is a **New repo** idea
   (see [Ideas](#ideas)): the merge releases it to start its features one by one, from its `docs/PRODUCT.md`.
@@ -127,11 +129,12 @@ Scaffold options (`-Scaffold <json>` on `new-idea`, `idea.scaffold` on the board
 | Key | Values |
 | --- | --- |
 | `name` | `^[a-z][a-z0-9]*$`; the templates' `-n` (gives `todo.slnx`, `src/todo.api`, `tests/todo.api.tests`) |
-| `resource` | `^[A-Z][A-Za-z0-9]*$`; the templates' `--resource` |
-| `db` | `sqlite`, `sqlserver`, `postgres` |
+| `resource` | `^[A-Z][A-Za-z0-9]*$`; the templates' `--resource`; not `Flag`, which the templates' feature-flag API already uses (its `FlagsController`, spec 28): `scaffold resource 'Flag' is taken by the templates' feature-flag API (FlagsController); name the resource something else` |
+| `db` | `sqlite`, `sqlserver`, `postgres`, `none` (no SQL database: the data lives in Table Storage, the templates' `--dbProvider none`) |
 | `ui` | `react`, `blazor`, `blazor-maui`, `none` |
-| `events` | `true` / `false`; the event store follows `db` (fisher, polecat, marten) |
-| `auth` | optional, `true` / `false`: sign-in (`aspire-addon add auth`: Keycloak locally, Entra External ID in Azure); refused with `ui: none` |
+| `events` | `true` / `false`; the event store follows `db` (fisher, polecat, marten); refused with `db: none`, which has no event store |
+| `auth` | optional, `true` / `false`: sign-in (`aspire-addon add auth`: Keycloak locally, Entra External ID in Azure); refused with `ui: none`. Adds the scaffold command [`factory scaffold-entra`](#factory-commands) after `aspire-addon add auth` (spec 28 step 5i, J-050), so the target commits the previews' External tenant |
+| `hosting` | optional, `containerapps` (the default) / `appservice-free` (spec 28): the template's App Service F1 hosting, the API serving the UI. `appservice-free` is refused with `events: true` (the API alone is hosted) and with `db: sqlite` (its file share mounts into Container Apps), as the template's guards refuse them, and adds a last scaffold command, [`factory scaffold-hosting appservice-free`](#factory-commands) |
 
 The template workspace is `$env:FACTORY_TEMPLATES`, else `<parent of this repo>\template-projects` in a checkout
 install and `<profile>/template-projects` in a tool install (see [Installs](#installs-a-checkout-or-the-dotnet-tool)).
@@ -159,7 +162,10 @@ The spec carries the target and the gate, and the human can edit both while it w
 ```
 
 Gate lines are ``- <name>: `<command>` ``, where `<name>` is lower-case letters, digits or `-`. The human approves
-them along with the spec, and no agent can edit `jobs/<id>/spec.md`.
+them along with the spec, and no agent can edit `jobs/<id>/spec.md` (a human can, with `edit-spec`, in `backlog` or `blocked`). The
+spec-writer copies a suite's command from where the target documents it, flags included: the template's IaC tests
+are `terraform -chdir=IaC test -var-file=envs/ephemeral.tfvars`, which `IaC/README.md` gives (J-053's spec dropped
+the var-file, and two runs could never pass).
 
 **A gate command is a program and its arguments, run with no shell** in the job's work directory, so a gate reads
 and runs the same on every OS. The command is split at spaces; a `"..."` or `'...'` keeps its spaces in one argument
@@ -170,6 +176,8 @@ that cannot start fails the command with exit 127 (`cannot start '<program>': <r
 a shell is written instead as:
 - a check of a file the job writes: [`factory check file`](#factory-commands)
   (`factory check file docs/ADR-001.md --heading "^Decision$" --contains "Postgres"`);
+- a check of the target's feature flags: [`factory check flags`](#factory-commands) (spec 28), with a `--flag <key>`
+  for the spec's `- Flag:` line (`factory check flags --flag tags-page`);
 - a `cd`: the tool's own directory flag or path (`dotnet test src/api`, `npm --prefix src/ui run build`,
   `terraform -chdir=IaC validate`);
 - a sequence or a condition (`npm ci` only when the lock file changed): one gate line per step, or a script the target
@@ -290,8 +298,7 @@ with one; neither needs a hand edit of `.env`.
 `<prefix>` is `ai-factory`, or `FACTORY_SECRET_PREFIX`. Tests and the simulator set `FACTORY_SECRET_DIR` instead: a
 folder holding one file per secret, which nothing real uses. The secrets are `GITHUB_APP_ID`, `GITHUB_APP_SLUG`,
 `GITHUB_APP_CLIENT_ID`, `GITHUB_APP_CLIENT_SECRET`, `GITHUB_APP_PRIVATE_KEY`, `GITHUB_USER_TOKEN`,
-`GITHUB_USER_REFRESH_TOKEN`, `GITHUB_USER_TOKEN_EXPIRES`, `HCP_TOKEN` and
-`HCP_TEAM_TOKEN`. Each is read from the process environment, else the store, else `.env`; a secret still in `.env`
+`GITHUB_USER_REFRESH_TOKEN` and `GITHUB_USER_TOKEN_EXPIRES`. Each is read from the process environment, else the store, else `.env`; a secret still in `.env`
 works, and `doctor` warns about it.
 
 **The GitHub App** is defined by `factory/github-app.json`: no webhook, private, and repository permissions
@@ -318,13 +325,12 @@ line is followed by `  fix: <what to do>`. It exits 1 if any check failed, else 
 
 | Check | Passes when |
 | --- | --- |
-| `tools` | `git`, `dotnet` and `claude` run; `az` too in cloud mode, and `terraform` and `gh` while `HCP_ORG` is set; and `git config user.name` and `user.email` are set, since the builder commits (fix: `git config --global user.name "<name>"; git config --global user.email <email>`) |
+| `tools` | `git`, `dotnet` and `claude` run; `az` too in cloud mode, and `az` and `terraform` while deploys are on; and `git config user.name` and `user.email` are set, since the builder commits (fix: `git config --global user.name "<name>"; git config --global user.email <email>`) |
 | `secret-store` | a probe secret can be written, read back and deleted |
 | `env-secrets` | `.env` holds none of the secrets above (`warn` otherwise; fix: `factory init --move-env-secrets`) |
 | `github` | with an App: a JWT reads `GET /app`; an installation exists for `GITHUB_OWNER` on all repositories, with every permission `github-app.json` asks for; it mints a token; the user token reads `GET /user`. With no `GITHUB_APP_ID`: `fail`, `no GitHub App is set up` (fix: `factory init`) |
 | `llm` | local: `claude auth status`, run with the local child environment, is logged in with a claude.ai subscription; cloud: `az` is signed in and a one-token request to each pinned deployment succeeds |
-| `hcp` | only while `HCP_ORG` or `HCP_TOKEN` is set: `HCP_TOKEN` reads `GET /api/v2/account/details` |
-| `previews` | only while `HCP_ORG` is set: `.env` has every [`previews-env`](#deploy) setting, and the variable set `HCP_AZURE_VARSET` holds `TFC_AZURE_PROVIDER_AUTH`, `TFC_AZURE_RUN_CLIENT_ID`, `ARM_SUBSCRIPTION_ID`, `ARM_TENANT_ID`, `deployer_object_id` and `platform`. `fail` names what is missing (fix: `terraform apply in factory/infra/previews, then factory previews-env (docs/DEPLOY.md)`) |
+| `previews` | only while deploys are on: `.env` has every [`previews-env`](#deploy) setting. `fail` names what is missing (fix: `terraform apply in factory/infra/previews, then factory previews-env (docs/DEPLOY.md)`) |
 | `templates` | the template workspace holds `.claude-plugin/plugin.json` (`warn` otherwise; fix: `factory init` in a tool install, else clone `FACTORY_TEMPLATES_REPO` to the template workspace) |
 
 **`factory init [--org <org>] [--foundry <resource>] [--move-env-secrets] [--no-open]`** is idempotent: each step is
@@ -406,6 +412,25 @@ scaffolded its target (`idea.scaffold` is set; in a dashboard session, `session.
   '- Home: replace|redirect|keep: <detail>', from the brief's Home`. A `- Home:` line whose value starts with
   none of the three words counts as no decision. In the CLI fallback the rule is the spec-writer's
   instructions alone; nothing refuses there.
+
+**A feature on a flagged repo decides its flag (spec 28).** A repo whose root has a `flags.json` (a template-projects
+scaffold since its feature-flags spec) ships features dark: merged behind a flag, then turned on per environment by a
+human. So, when the session's clone (`session.json.checkout`) has a `flags.json` at its root:
+- The grill asks, for the idea, "Ship this behind a flag?", and the brief records the answer under `## Flag`: a new
+  key (lower-case letters, digits and `-`) or `none` and why.
+- The spec-writer gives **every** spec a `## Flag` section with one line, `- Flag: <key>` or `- Flag: none`. With a
+  key, the spec's `## Gate` has ``- flags: `factory check flags --flag <key>` `` (see [factory check flags](#factory-commands)),
+  its Scope covers `flags.json`, and its acceptance criteria cover the feature both off and on. A repo with no
+  `flags.json` has no `## Flag`.
+- `submit_specs` and `revise_spec` answer a tool error, so the model rewrites the spec: `spec <k> has no flag decision:
+  this repo has flags.json, so add '## Flag' with '- Flag: <key>' or '- Flag: none'`, or, for a key with no gate
+  line, `spec <k> ships behind '<key>', so its ## Gate needs a 'factory check flags --flag <key>' line`. A `- Flag:`
+  line outside `## Flag`, or whose value is neither `none` nor a key, counts as no decision. In the CLI fallback the
+  rule is the idea skill's check and the spec-writer's instructions; nothing refuses there.
+- The builder, given `- Flag: <key>`, adds the key to `flags.json` (`"default": false`), reads it through the
+  template's flag client on the server and in the UI, and tests the feature off and on. The approver checks the
+  line was honoured: `ESCALATE` when the feature is reachable with the flag off. Factory jobs never write a flag's
+  value in any environment (roadmap 28, F16).
 
 **A New repo idea (spec 22).** Scaffolding a repo and building a feature are two ideas. A **New repo** idea
 (`kind: "repo"`) is grilled about the repo name, its scaffold options, the app's purpose and users, its Home and
@@ -699,9 +724,8 @@ the sessions that are not `closed` and have no turn running:
 `merge` (and `sync-prs`) and `discard` also tear down the job's preview when it has one that is
 not `down`: they start `factory destroy <id>` detached and do not wait for it. A failed destroy
 is never a failed move: it is recorded on the job, shown on its card, and retried by
-`factory sweep` (see [Deploy](#deploy)). HCP's auto-destroy timer fires once, so it is no
-backstop for a run that errors. `rework`
-leaves the preview up: the next round's `deploy` applies over it on the same workspace. A destroy
+`factory sweep` (see [Deploy](#deploy)). `rework`
+leaves the preview up: the next round's `deploy` applies over it, on the same state. A destroy
 there raced that apply, which then rebuilt from nothing behind it (J-022).
 
 ### Blocked
@@ -709,8 +733,8 @@ there raced that apply, which then rebuilt from nothing behind it (J-022).
 `blocked` is where a deployable job waits for a human when the factory cannot get it deployed. It
 stays in the Building column, so Ready for review means "there is a live preview to look at". It is
 not counted as building: The runner takes the next Approved job while a job is blocked, and the
-blocked job keeps its work directory, its PR (the runner publishes it) and its preview, which HCP's
-auto-destroy timer removes after 24 hours. Its flag is one of `max-rounds`, `deploy-fix-rounds`,
+blocked job keeps its work directory, its PR (the runner publishes it) and its preview, which
+`factory sweep` removes after 24 hours. Its flag is one of `max-rounds`, `deploy-fix-rounds`,
 `deploy-failed`, `environment`, `github-permission`, `out-of-scope`, `spec-stale`, `escalated` or
 `usage-limit`.
 
@@ -742,6 +766,19 @@ dependency <id>` and reads the configuration for resilience (advisory only), and
 `read-sre <id>` moves the job: `PASS` to `approve`; `CHANGES` back to `build` while round < 2, as a review's would,
 else to `blocked` with `max-rounds`. A missing or malformed verdict line exits 2 and moves nothing. The job's `sre`
 field holds the verdict (`PASS` or `CHANGES`) for the card's chip, and is cleared when a new round starts.
+
+**A job behind a flag (spec 28).** When the spec has `- Flag: <key>` ([Ideas](#ideas)), the agent also proves the
+feature was served behind it: on the preview (which reads the shared `preview` environment, where a new flag is on),
+the read of a page the job adds leaves, under its `operation_Id`, a `traces` row for the OpenFeature evaluation event
+(`message` `feature_flag.evaluation`) whose `customDimensions` has `feature_flag.key` = `<key>` and
+`feature_flag.result.value` true, compared without regard to case: Application Insights on App Service writes it as
+`True` / `False` (template B's spike), so the KQL uses `=~`. It finds it with `query telemetry`, read-only as before. No evaluation of the key on
+the feature's read is `CHANGES` (the feature does not read its flag), with the file:line that should. An evaluation
+that is false is a Note: the flag store has not registered the key on `preview` (deploy step 6a skipped, or the
+row was turned off), which is not the job's code. `check telemetry` itself never requires a flag.
+
+**App Service's warm-up probe.** An App Service app logs `GET /robots933456.txt` answering 404 on every start: the
+platform's own warm-up request, not the app's. The agent never counts it as an application error or a failed request.
 
 ### Build checks
 
@@ -926,7 +963,7 @@ session. A human marks one `applied` once the fix has merged. `purge` never touc
     decision.md
     gate.log
     gate-check.log  gate-check.json  gate-check.lock   gate-check's last output, its cache by (sha, name), and its lock
-    deploy-<a>.log             attempt a's GitHub job log and HCP run log, written when it failed
+    deploy-<a>.log             attempt a's GitHub job logs, written when it failed
     telemetry-<a>.log          deploy step 7b's lines, when it passed or skipped
     resilience-<n>.log         probe dependency's lines for round n (spec 27)
     probe-secret.json          the Key Vault reference probe dependency is to put back; deleted once it has
@@ -1017,11 +1054,11 @@ those lines and nothing else; if one is missing or malformed, the script treats 
   has the stage it stopped in (`build`, `review`, `deploy` or `approve`) and `resumeSession`, the
   claude session to continue; the runner moves it to that stage and clears both.
 - `deploy` is `null` (or absent) until the first `deploy`, then
-  `{ "env": "j001", "workspace": "<repo>-j001", "workspaceId": "ws-...", "status": "waking|applying|up|failed|destroying|down", "attempts": 1, "sha": "<deployed head>", "run": "<GitHub run url>", "urls": { "frontend": "...", "api": "...", "health": "..." }, "appliedAt": "...", "destroyAt": "...", "destroyStartedAt": "...", "destroyError": null, "destroyFailures": 0 }`. The last three exist once a destroy has started; a successful destroy clears the error and the count.
-  `urls.frontend` is null for an API-only target. `destroyAt` is HCP's auto-destroy time; after it
-  the dashboard treats the preview as gone whatever `status` says. `destroy` and `qa-login` use
-  `workspaceId`, so they need `HCP_TOKEN` but not `HCP_ORG`: a dashboard can tear down and log in to
-  previews while its own deploys are off.
+  `{ "env": "j001", "status": "waking|applying|up|failed|destroying|down", "attempts": 1, "sha": "<the last head dispatched>", "run": "<GitHub run url>", "urls": { "frontend": "...", "api": "...", "health": "..." }, "appliedAt": "...", "destroyAt": "...", "destroyStartedAt": "...", "destroyError": null, "destroyFailures": 0 }`. The last three exist once a destroy has started; a successful destroy clears the error and the count.
+  `urls.frontend` is null for an API-only target. `destroyAt` is 24 hours after the last attempt that dispatched a run; after it
+  the dashboard treats the preview as gone whatever `status` says, and `sweep` destroys it. `destroy` and `qa-login` work
+  while deploys are off: they need only the previews settings. A record from before roadmap spec 34 also has `workspace` and
+  `workspaceId` (HCP Terraform's), which nothing reads.
 - `base` is `null` (or absent), or the id of the unmerged job this one is stacked on, copied from its
   idea by `add-spec`; see [Stacked jobs](#stacked-jobs).
 - `kind` is `feature` (from a spec-writer spec) or `bootstrap` (generated by `new-idea`); absent means `feature`.
@@ -1318,7 +1355,10 @@ every `host` command is refused (`host refused: the factory host is a Windows se
   then `dotnet pack src/factory/Factory.Cli -c Release` into a temp folder; the package's tool files and the release
   `factory.exe` are put in `app.new`, which replaces `app` (`app` renamed to `app.old`, `app.new` to `app`, `app.old`
   deleted). When `app` is in use (a `factory` command from it still running), publish is refused (`host publish
-  refused: <app> is in use: <reason>`) and `app.new` deleted. A virus scanner can hold the fresh `app.new`, so its rename
+  refused: <app> is in use: <reason>`, then ` held by PID <pid> (<name>, started <HH:mm:ss>)` for each process
+  Windows' Restart Manager names as holding the app's top-level `.dll` and `.exe` files, comma-separated, or `(a
+  factory command from it may still be running)` when it names none; `host stop` sees jobs, the canary, the runner
+  and idea turns, not a child an old copy left behind) and `app.new` deleted. A virus scanner can hold the fresh `app.new`, so its rename
   is tried for up to 10 s; if it never goes, `app.old` becomes `app` again and publish is refused (`host publish refused:
   <app>.new could not become <app>: <reason> (the old app is back)`). An `app.old` with no `app` (a swap cut short) is
   renamed back to `app` before anything else. Then `host.json` records the branch, the short commit
@@ -1339,9 +1379,9 @@ Every refusal exits 1 with its one line on stderr. The `republish` skill (`.clau
 `factory host stop`, then `dotnet run --project src/factory/Factory.Cli -- host publish`, then `factory host start`,
 and reports `factory host status`; on a refusal it reports the line and stops. It never kills a process.
 
-The CLI calls `gh`, `az`, `node` (the sign-in smoke) and the canary's scaffold commands (`dotnet`,
-`aspire-addon`) as programs from `PATH`, with no shell between. **The test overrides** (`FACTORY_GH_CMD`,
-`FACTORY_AZ_CMD`, `FACTORY_SIGNIN_CMD`, `FACTORY_CANARY_SCAFFOLD_CMD`, `FACTORY_BROWSER_CMD`, `FACTORY_IDEA_CLAUDE_CMD`
+The CLI calls `az`, `node` (the sign-in smoke) and the canary's scaffold commands (`dotnet`,
+`aspire-addon`) as programs from `PATH`, with no shell between. **The test overrides**
+(`FACTORY_AZ_CMD`, `FACTORY_SIGNIN_CMD`, `FACTORY_CANARY_SCAFFOLD_CMD`, `FACTORY_BROWSER_CMD`, `FACTORY_IDEA_CLAUDE_CMD`
 and `FACTORY_CLAUDE_CMD`) name a program and its leading arguments to run in place of the real one, with the real
 one's arguments after them and no shell between: a JSON array of strings (`["dotnet", "<dir>/Factory.TestHost.dll",
 "tool"]`), or else a path or program name, which is the program alone. The tests' fakes are Factory.TestHost's
@@ -1378,25 +1418,76 @@ and a space) whose text matches each `--heading`, contains each `--contains` tex
 unknown option, an option with no value, an invalid regex) prints `check refused: <reason>` and exits 2. It reads no
 state and takes no board lock.
 
+**`factory check flags [--flag <key>]...`** (spec 28) is a gate's check of the target's feature flags, from the
+current directory (the clone's root). The manifest is `flags.json` there: a JSON array of flags, each an object with a
+non-empty string `key` and a boolean `default` (template-projects' `description`, `owner` and `created` are not checked
+here). A key is used in code when a file under the directory, outside `.git`, `bin`, `obj`, `node_modules` and `dist`,
+with the extension `.cs`, `.razor`, `.ts` or `.tsx`, and not a test, has one of these calls with the key as a string
+literal. A test is a file under a `test` or `tests` folder or a project folder ending in `Tests` after a dot
+(`Api.Tests`, `Api.UnitTests`), or one named `*Tests.cs`, `*.test.ts(x)` or `*.spec.ts(x)`: a
+test may read a key made up for it, and a key only tests read is still unused (template-projects found both). The calls (the
+OpenFeature .NET and web SDKs, the React SDK and template-projects' `IFlagClient`):
+`GetBooleanValueAsync("<key>"`, `GetBooleanValue("<key>"`, `getBooleanValue("<key>"`, `useBooleanFlagValue("<key>"`,
+`IsEnabledAsync("<key>"` (a `'` quote too, spaces allowed after the `(`). A key built at run time is not seen, so a
+flag read only that way is an orphan. It prints nothing and exits 0, or prints one `check failed: flags.json <what>` line per failed
+check and exits 1: `is not valid JSON: <reason>` or `is not an array of flags` (then nothing else); `flag <n> has no
+key` or `flag '<key>' has no boolean default` (n counted from 1); `has '<key>' more than once`; `has no '<key>', used in
+<path>:<line>` (the first use, its path relative and with `/`); `has '<key>', used nowhere`; `has no '<key>', which
+--flag names`. With no `flags.json` it prints `flags: no flags.json, nothing to check` and exits 0, unless a
+`--flag` is given (`check failed: flags.json does not exist`, exit 1). A usage error (an unknown option, an
+argument that is not an option, a `--flag` with no value) prints `check refused: <reason>` and exits 2. It reads no
+state and takes no board lock.
+
+**`factory scaffold-hosting appservice-free`** (spec 28) is the last scaffold command of a target whose
+[scaffold options](#targets) say `hosting: appservice-free`: the template sets hosting in `IaC/envs/<env>.tfvars`, not
+through a `dotnet new` option. From the current directory (the scaffold's root), in every `IaC/envs/*.tfvars` it sets
+`hosting = "appservice-free"` and `location = "westus2"` (App Service F1 quota is zero in centralus, eastus and
+eastus2): each line that sets the variable is replaced, and a missing one is added at the end, after the comment
+`# App Service F1 (factory scaffold-hosting): F1 quota is zero in centralus, eastus and eastus2.` when hosting is
+added. The file keeps its line endings. It prints `scaffold-hosting: <path> set` per file (the path relative, with
+`/`) and exits 0. With no `IaC/envs/*.tfvars` it prints `scaffold-hosting refused: no IaC/envs/*.tfvars here; run it in
+the scaffold's root after dotnet new` and exits 2, as it does for any argument but `appservice-free`
+(`scaffold-hosting refused: usage: factory scaffold-hosting appservice-free`). It reads no state and takes no board
+lock; run again, it changes nothing.
+
+**`factory scaffold-entra`** (spec 28 step 5i) is the scaffold command after `aspire-addon add auth`: a target with
+auth plans its previews only with the previews' External tenant in `IaC/envs/ephemeral.tfvars` (J-050's first preview
+failed without it; before, a human committed it after the bootstrap). From the current directory (the scaffold's root)
+it sets `entra_external_tenant_id`, `entra_external_subdomain` and `entra_external_user_flow_id` in
+`IaC/envs/ephemeral.tfvars` from `.env`'s `FACTORY_ENTRA_TENANT_ID`, `FACTORY_ENTRA_SUBDOMAIN` and
+`FACTORY_ENTRA_USER_FLOW_ID` (`factory previews-env` writes them; an agent finds `.env` through `FACTORY_ENV_FILE`):
+each line that sets one is removed, and the three are added at the end, after the comment
+`# The previews' External tenant (factory scaffold-entra; factory/infra/previews: terraform output target_tfvars).`
+when it is not already there. The file keeps its line endings. It prints `scaffold-entra: IaC/envs/ephemeral.tfvars set`
+and exits 0. It exits 2 with `scaffold-entra refused: ` and `no IaC/envs/ephemeral.tfvars here; run it in the
+scaffold's root after dotnet new`, `.env lacks FACTORY_ENTRA_TENANT_ID, FACTORY_ENTRA_SUBDOMAIN or
+FACTORY_ENTRA_USER_FLOW_ID (factory previews-env writes them)`, or, for any argument, `usage: factory scaffold-entra`.
+It reads no state and takes no board lock; run again, it changes nothing. The canary skips it: it writes the same
+three ids from the same `.env` values itself, after its scaffold commands.
+
 **`factory check telemetry <J-NNN>`** (spec 26) re-runs [deploy step 7b](#deploy), the telemetry proof, against the
-job's live preview, by hand or for an agent: it reads the workspace's outputs from HCP (the job's `deploy.workspaceId`),
+job's live preview, by hand or for an agent: it reads the [preview's outputs](#deploy),
 writes nothing to the board, and prints the step's lines, then `telemetry: pass`, `telemetry: miss: <why>` or
 `telemetry: skipped: <reason>`. It exits 0 on a pass or a skip and 1 on a miss. A job with no preview (`deploy.status`
 not `up`) is refused. `-Read <path>` (spec 27) proves a page the caller names instead of `trace_page_path`, with its
-own resource and miss read: how the SRE agent reads the job's own pages.
+own resource and miss read: how the SRE agent reads the job's own pages. A path without its leading `/` gets one
+(`-Read notes` reads `/notes`), which is how an agent writes it: Git Bash rewrites an argument starting with `/` into a
+Windows path before the CLI sees it. A path that is a drive path (`C:/Program Files/Git/notes`) is refused: `check
+telemetry refused: -Read '<path>' is a file path, not a page (Git Bash rewrites a leading /): write it without the
+/, as -Read notes`.
 
 **`factory query telemetry <J-NNN> -File <kql>`** (spec 27) runs the KQL in the file once against the job's
-Application Insights (`application_insights_app_id` from HCP), through the same `az rest` post to `/v1/apps/<id>/query`
+Application Insights (the preview's `application_insights_app_id` output), through the same `az rest` post to `/v1/apps/<id>/query`
 as step 7b, and prints the rows as a JSON array of objects, one per row, keyed by column. It is read-only by
 construction: it only ever posts to the query API. It writes nothing to the board. It exits 1 with `query failed:
 <az's first line>` when `az` fails, and is refused (`query telemetry refused: ...`) for a job with no live preview, a
-workspace without `application_insights_app_id`, or a missing file.
+preview without `application_insights_app_id`, or a missing file.
 
 **`factory probe dependency <J-NNN> [-Restore]`** (spec 27) is the SRE stage's advisory resiliency probe: how the
 job's API behaves with its database gone. It is the only command an agent runs that writes to Azure, and it always puts
 back what it changed. Against the job's live preview (refused otherwise, as `check telemetry` is), it:
 
-1. finds the container app in the workspace's `resource_group_name` whose secrets (`az containerapp secret list`)
+1. finds the container app in the preview's `resource_group_name` whose secrets (`az containerapp secret list`)
    include `appdb-connection`, and saves that secret's `keyVaultUrl` and `identity` to `jobs/<id>/probe-secret.json`.
    With nothing changed, it prints `probe: skipped: <reason>` and exits 0 when `database_provider` is not `postgres` or
    `sqlserver` (a SQLite preview has no server to lose), no app has the secret, or the secret is not a Key Vault
@@ -1445,7 +1536,7 @@ target's `/factory:idea` grills to a product (the New repo idea) and stops at th
 | `new-idea <text> -Target <path> [-Scaffold <json> [-Product <file>]] [-Base <J-NNN>] [-From <I-NNN> -Feature <heading>]` · `add-spec <ideaId> <file>` · `idea-done <ideaId> [-Failed -Reason]` · `idea-abandon <ideaId>` · `product <I-NNN>` | `/factory:idea`, the server (idea sessions, **Abandon**, the repo card) |
 | `check-target <owner/name>` (prints `new` or `existing` from the GitHub API, or refuses as `new-idea` would) · `clone-target <owner/name> <dir> [-Base <J-NNN>]` (replaces `<dir>` with a `--depth 1` clone of `main`, or of `factory/<base>`) | the server (idea sessions), idea.ps1 |
 | `list-repos` (prints a JSON array of the token user's own repos, `owner/name`, newest push first, at most 100) | the server (New idea) |
-| `edit-spec <id> -File <path>` (backlog only) | the server |
+| `edit-spec <id> -File <path>` (`backlog`, or `blocked`: a human correcting the spec of a job that blocked on it, as J-053 did on a gate line that could never pass, then **Rework**. A blocked job's spec keeps its target, `edit-spec refused: <id> is blocked; its spec must keep the target <owner/name>`, and its gate gets approve's no-shell check, `edit-spec refused: <id>'s gate runs with no shell (contract, "Gate"): ...`) | the server |
 | `approve <id>` | `/factory:idea` (on the human's yes), the server (human drag) |
 | `rework <id> <note>` · `discard <id>` (both from `ready` or `blocked`; `discard` also from `backlog` and `canary`) · `merge <id>` · `purge` | the server (human drags, the blocked card's buttons, and **Clear**) |
 | `gate-check <id> [<name>]` (runs the spec's gate commands, or the one named, in the job's work directory exactly as `gate` does, and records nothing on the board; prints the output and exits with the first non-zero code; see [Gate and merge](#gate-and-merge)) · `provenance <id>` (prints this round's template-sourced paths) | the builder, the reviewers, the approver, `/factory run` |
@@ -1477,8 +1568,8 @@ does not move. `set-stage` only performs `approved → build`, `build → review
 Overrides, for tests: `$env:FACTORY_GATE_CMDS` (JSON `[{ "name", "cmd" }]`; wins over the spec's
 `## Gate` and runs by the same rule, so tests can use `git --version` to pass and `git no-such-command` to fail),
 `$env:FACTORY_WORK` (the work root), `$env:FACTORY_ENV_FILE` (the `.env` holding the GitHub settings) and
-`$env:FACTORY_REPO` (this repo's main checkout). For [Deploy](#deploy): `$env:FACTORY_GH_CMD` and
-`$env:FACTORY_AZ_CMD` (a program and its leading arguments in place of `gh` / `az`; see
+`$env:FACTORY_REPO` (this repo's main checkout). For [Deploy](#deploy):
+`$env:FACTORY_AZ_CMD` (a program and its leading arguments in place of `az`; see
 [Implementations](#implementations)), `$env:FACTORY_DEPLOY_POLL_SECONDS` (default 15) and
 `$env:FACTORY_DEPLOY_TIMEOUT_MINUTES` (default 60).
 
@@ -1493,7 +1584,7 @@ Overrides, for tests: `$env:FACTORY_GATE_CMDS` (JSON `[{ "name", "cmd" }]`; wins
 | ux-reviewer | sonnet | same | round-n/review-ux.md |
 | ui-reviewer | sonnet | same + the target's docs/DESIGN.md, if any | round-n/review-ui.md |
 | devops | sonnet | spec.md, the diff, build.md, `deploy-<a>.log`; loads the template workspace's `aspire-starter:deploy-app` skill | `IaC/` and `.github/workflows/` on the job branch, round-n/deploy.md, round-n/deploy-fix.md (the diagnosis it hands `deploy-fix`) |
-| sre | sonnet | spec.md, the round's build.md, the diff, `deploy-<a>.log` and `telemetry-<a>.log`; reads the job's own pages live with `check telemetry -Read`, queries with `query telemetry`, runs `probe dependency`; Bash limited to those and read-only `az containerapp show` / `logs show` | round-n/sre.md |
+| sre | sonnet | spec.md, the round's build.md, the diff, `deploy-<a>.log`, `telemetry-<a>.log` and `flags-<a>.log`; reads the job's own pages live with `check telemetry -Read`, queries with `query telemetry` (and, behind a `- Flag:`, finds the flag's evaluation; spec 28), runs `probe dependency`; Bash limited to those and read-only `az containerapp show` / `logs show` | round-n/sre.md |
 | approver | opus | spec.md, every build.md, review, deploy.md and sre.md in the job; smoke-tests the preview | decision.md |
 
 Every agent works in the job's work directory and follows the target's `CLAUDE.md`, if it has one.
@@ -1508,6 +1599,12 @@ claims as claims, not as evidence. The builder runs `gate-check` before it hands
 that the builder could not run, or that `gate-check` reports red, means the builder must not hand
 on: J-022's round-10 builder shipped a `terraform test` run it could not execute, and the gate
 failed it.
+
+The builder keeps the telemetry proof's read working (deploy step 7b): when its change makes the page at
+`trace_page_path` call a different `/api/` resource (a feature that takes over the page, even behind a flag, since
+previews turn every flag on), that resource answers `<path>/0` with a 404 that logs at Information inside an entity
+scope (`entity.type`, `entity.id` the id asked for), as the template's `GET /<resource>/{id}` does. J-051 put a list
+with no `/{id}` route on `/apps`: its miss read was a routing 404 with no log, and the preview failed twice.
 
 ## Gate and merge
 
@@ -1591,15 +1688,16 @@ are **stacked** on it (`base` on the idea and on each job).
 ## Deploy
 
 Between review and approve, every job's branch is deployed to an **ephemeral preview** in Azure:
-environment `j<NNN>` (the job id, e.g. `j012`), resource group `rg-<project>-j012`, HCP Terraform
-workspace `<repo name>-j012` in the HCP project named after the repo. The approver smoke-tests it,
+environment `j<NNN>` (the job id, e.g. `j012`), resource group `rg-<project>-j012`, Terraform state
+`<repo name>/j012.tfstate` in the state account's `previews` container. The approver smoke-tests it,
 and the human QAs it from Ready for review. Production is never deployed: the target's
-`IaC/guards.tf` refuses it and the workflow accepts only `dev`, `staging` and `j<NNN>`.
+`IaC/guards.tf` refuses it, and the locked workflow accepts only `j<NNN>` (dev and staging have no route
+yet, roadmap spec 34).
 
-**On or off.** Deploys are on when `.env` has `HCP_ORG`. Off, `read-reviews` moves an all-PASS job
-straight to `approve` and appends a `note` event "deploy skipped: no HCP_ORG in .env". On, every job
-deploys; a target without HCP-ready infrastructure gets it from the devops agent's author pass. A
-job is **deployable** when deploys are on and it is not a bootstrap.
+**On or off.** Deploys are on when `.env` has `FACTORY_DEPLOYS=on` (any other value, or none, is off). Off, `read-reviews`
+moves an all-PASS job straight to `approve` and appends a `note` event "deploy skipped: deploys are off (FACTORY_DEPLOYS in
+.env)". On, every job deploys; a target with no `IaC/` gets it from the devops agent's author pass. A job is **deployable**
+when deploys are on and it is not a bootstrap.
 
 **Nothing to preview.** A target whose job clone has neither `IaC/` nor `.aspirestarter.json` (a plain
 console app or library) has nothing the author pass can deploy. With deploys on, `read-reviews` moves
@@ -1612,27 +1710,44 @@ anything but the one child process that needs it, never logged):
 
 | Key | What |
 | --- | --- |
-| `HCP_ORG` | the HCP Terraform organization |
-| `HCP_TOKEN` | a team token (the owners team) for `factory`: projects, workspaces, runs, state outputs. Not an organization token: those can't queue runs, and `destroy` queues one |
-| `HCP_TEAM_TOKEN` | a team token scoped to the factory's projects, set as each target's `TF_API_TOKEN` GitHub secret |
-| `HCP_AZURE_VARSET` | id of the variable set holding Azure (and Entra External) dynamic credentials, attached to every project |
+| `FACTORY_DEPLOYS` | `on` turns deploys on |
 | `AZURE_GH_CLIENT_ID` · `AZURE_TENANT_ID` · `AZURE_SUBSCRIPTION_ID` | the app registration GitHub Actions signs in as (OIDC), for image builds and schema steps |
-| `HCP_API_URL` | default `https://app.terraform.io`; tests point it at a stub |
+| `TF_STATE_ACCOUNT` | the storage account that holds previews' Terraform state (container `previews`) |
+| `AZURE_APPLY_CLIENT_ID` | the apply identity, which the locked workflow signs in as |
+| `TF_PLATFORM` · `TF_DEPLOYER_OBJECT_ID` | the Terraform variables `platform` (an HCL object, on one line) and `deployer_object_id`, given to every preview |
+| `ENTRA_APPLY_CLIENT_ID` | the app a preview's Terraform signs in to the External ID tenant as |
 | `FACTORY_PLATFORM_SERVER_ID` | the resource id of the shared platform's Postgres server (`psql-factory-<suffix>` in `rg-factory-platform`), which [`platform`](#the-platform) starts and stops; `previews-env` writes it (spec 24) |
 
 **One-time setup** is Terraform, applied by a human (`docs/DEPLOY.md`), never by `factory`: `factory/infra/previews`
 holds the Azure identities, their roles and federated credentials, the External tenant's user flow and app, the shared
-platform, the HCP variable set and the budget, with its state in the HCP workspace `factory-setup` (execution mode
-local, so it runs under the human's `az login`). It adopts what an earlier setup made through `import` blocks. The HCP
-organization, its team token and the External tenant itself are made by hand.
+platform and the budget, with its state in the state account's `roots` container. It runs under the human's `az login`, and
+adopts what an earlier setup made through `import` blocks. The External tenant itself is made by hand.
+
+**Terraform state and the apply identity** (roadmap spec 34) are `factory/infra/tfstate`, applied by a human first, under
+their own `az login`: one storage account (Entra sign-in only, versioned, locked against deletion) with the container
+`previews` for targets' state and `roots` for the hand-applied roots' own, and the Entra app that runs previews'
+`terraform apply` and `destroy`. Azure trusts that app only from the locked workflow
+(`kamabery/ai-factory/.github/workflows/preview-terraform.yml` on `main`), called from a repo of the same GitHub owner.
+It is Contributor on the subscription, can grant and remove only the data roles the templates use, and has no role on `roots`.
+
+**The locked workflow** runs every `terraform` command a preview needs, for a target's `deploy.yml` (`registry`, `apply`,
+`outputs`) and `destroy.yml` (`destroy`). It takes nothing from its caller on trust: the state file's name comes from the calling
+repo, the environment must be `j<NNN>`, and Terraform that would run a program is refused. It reads the calling repo's own
+variables (deploy step 3). After a clean destroy it deletes the state file.
+
+**A preview's outputs** are read from its state file, `<repo name>/<env>.tfstate` in `previews`, with `az storage blob download
+--auth-mode login`. No such file means the preview does not exist. A sensitive output is read only when it is the one asked
+for (`qa_password`). The reader needs Storage Blob Data Reader on that container: locally the human's `az login` has it, and
+a deployed factory's managed identity is granted it (`factory/infra/cloud`).
 
 **`factory previews-env [--from <file>]`** copies that setup's results into `.env`. It reads the `dotenv` output of
 `terraform -chdir=<factory root>/factory/infra/previews output -json` (or of the JSON in `<file>`, in the same shape):
 a map of setting to value. Each of `AZURE_GH_CLIENT_ID`, `AZURE_TENANT_ID`, `AZURE_SUBSCRIPTION_ID`,
-`HCP_AZURE_VARSET`, `FACTORY_PLATFORM_SERVER_ID`, `FACTORY_ENTRA_TENANT_ID`, `FACTORY_ENTRA_SUBDOMAIN` and
+`TF_STATE_ACCOUNT`, `AZURE_APPLY_CLIENT_ID`, `TF_PLATFORM`, `TF_DEPLOYER_OBJECT_ID`, `FACTORY_PLATFORM_SERVER_ID`,
+`ENTRA_APPLY_CLIENT_ID`, `FACTORY_ENTRA_TENANT_ID`, `FACTORY_ENTRA_SUBDOMAIN` and
 `FACTORY_ENTRA_USER_FLOW_ID` in the map is
 written by init's rule (the live line, else a commented-out one, else appended) and printed `<NAME>: set` or
-`<NAME>: unchanged`; any other name is ignored. It never writes `HCP_ORG`, so it never turns deploys on. With no
+`<NAME>: unchanged`; any other name is ignored. It never writes `FACTORY_DEPLOYS`, so it never turns deploys on. With no
 `dotenv` output, or output that is not JSON, it refuses with `previews-env refused: <why>; run terraform apply in
 factory/infra/previews first` and exits 1, changing nothing.
 
@@ -1643,6 +1758,13 @@ factory/infra/previews first` and exits 1, changing nothing.
    its attempts, and does nothing else, except that a `deploy` record left by earlier attempts is
    set to `status: down` (no preview), so the card stops showing a stale failure. Its first feature
    job is the first preview.
+0a. A target still on HCP Terraform is not deployed. When the clone's `deploy.yml` does not call the locked workflow
+   (`preview-terraform.yml@`), or GitHub answers 404 for the target's `destroy.yml` (`GET
+   /repos/<t>/actions/workflows/destroy.yml`: it dispatches only what is on the default branch), `deploy` uses up no attempt,
+   moves the job to `blocked` with flag `environment` and the detail `<target> still deploys through HCP Terraform: run
+   aspire-addon infra adopt in it and merge that to main (docs/DEPLOY.md, "Moving a target off HCP Terraform")`, and exits 1.
+0b. When the preview is `destroying` and that destroy started less than 90 minutes ago, `deploy` waits for it, with the board
+   lock released: `sweep` may have just taken an expired preview.
 1. Refuses when `deploy.attempts` is already 5. Increments `attempts`, sets `status: applying`.
    **Wake (spec 24):** when [`platform status`](#the-platform) is not `awake`, it sets `status: waking` instead,
    runs `platform start` within the attempt, and then sets `status: applying`. A start that fails is a failed attempt (step 9). A `status` of `waking`, like
@@ -1653,10 +1775,12 @@ factory/infra/previews first` and exits 1, changing nothing.
    pushed head even when that run has finished (it finished after the process waiting on it died,
    J-023), and dispatches a run only when there is none.
 2. Pushes `factory/<id>` (as `publish` does, without the PR).
-3. GitHub, first, so a missing permission fails before anything is created in HCP: ensures the
-   environment `preview`, its variables `AZURE_CLIENT_ID`, `AZURE_TENANT_ID`,
-   `AZURE_SUBSCRIPTION_ID`, the repo variable `TF_CLOUD_ORGANIZATION`, and the secret
-   `TF_API_TOKEN` (`gh secret set`, the App's installation token in `gh`'s environment only, the value on stdin).
+3. GitHub, first, so a missing permission fails before anything is dispatched: ensures the
+   environment `preview` and its variables `AZURE_CLIENT_ID` (`AZURE_GH_CLIENT_ID`), `AZURE_TENANT_ID` and
+   `AZURE_SUBSCRIPTION_ID`, which the build signs in with; and the repo variables `TF_STATE_ACCOUNT`,
+   `AZURE_APPLY_CLIENT_ID`, `AZURE_TENANT_ID`, `AZURE_SUBSCRIPTION_ID`, `TF_PLATFORM`, `TF_DEPLOYER_OBJECT_ID` and, when
+   `.env` has it, `ENTRA_APPLY_CLIENT_ID`, which the locked workflow reads. (They are the repo's and not the environment's,
+   because a job that calls a reusable workflow cannot name an environment.) Any other missing one is a failed attempt, naming it.
    Azure: ensures the federated credential `preview-<owner>-<name>` on `AZURE_GH_CLIENT_ID`
    (`az ad app federated-credential`, under the human's own `az login`; in a deployed factory, the managed identity's,
 which owns that app and holds Graph's `Application.ReadWrite.OwnedBy`, so it can change that app and no other) for the subject GitHub
@@ -1664,37 +1788,65 @@ which owns that app and holds Graph's `Application.ReadWrite.OwnedBy`, so it can
    `GET /repos/<t>/actions/oidc/customization/sub` when it has `use_immutable_subject` (the
    default for new repos: `repo:<owner>@<id>/<name>@<id>`), else `repo:<owner>/<name>`. A
    credential of that name with another subject is updated in place.
-4. HCP: ensures the project (`<repo name>`), attaches `HCP_AZURE_VARSET` to it, ensures the
-   workspaces `<repo>-dev` and `<repo>-staging` (idle - "ready to deploy once Done"), and ensures
-   `<repo>-j<NNN>` with `auto-destroy-at` 24 hours ahead.
+4. Records `destroyAt`, 24 hours ahead, whether the attempt then passes or fails: `sweep` destroys the preview after it.
 5. Dispatches `.github/workflows/deploy.yml` on `factory/<id>` with `environment = j<NNN>`, finds
    that run (the first newer than every run the branch listed before the dispatch), and polls it until it completes or
    the timeout passes. A list before the dispatch that does not answer 200 fails the attempt, and nothing is
    dispatched: read as no runs, it made an old finished run "that run" (canary 45, which then looked for outputs of a
-   workspace that had never applied). A run on that branch for the
+   preview that had never applied). A run on that branch for the
    same head sha that has not completed is polled instead, and nothing is dispatched.
    When the preview was `up` before this attempt and the branch's `deploy.yml` declares a `since`
    input, the dispatch also passes `since = <deploy.sha>`, the head that preview was applied at.
    The workflow uses it to deploy only the front end when nothing outside `src/ui/` changed since
    then (Phase 6, J-022 lessons plan). Otherwise `since` is not sent: GitHub refuses a dispatch
    with an input the workflow does not declare.
-6. Applied: reads the workspace's outputs - `react_url` or `blazor_web_url` as `urls.frontend`,
+6. Applied: reads the preview's outputs - `react_url` or `blazor_web_url` as `urls.frontend`,
    `api_url` as `urls.api`, and as `urls.health` the address a browser reaches `/health` by:
    `<react_url>/api/health` when there is a React front end, else `<api_url>/health`. React's Static
    Web App links the API as its backend, which puts the API behind the Static Web App's own auth, so
    `<api_url>` itself answers 401 to anything else.
-   When the workspace has a `telemetry_workbook_url` output, it is kept as `urls.workbook`, the
+   When the preview has a `telemetry_workbook_url` output, it is kept as `urls.workbook`, the
    dashboard's Open observability button.
+   Under the template's `appservice-free` hosting (App Service F1, set in `IaC/envs/<env>.tfvars`), `react_url` and
+   `blazor_web_url` equal `api_url`: the API serves the UI from its `wwwroot`, so `urls.frontend` is the API's root.
+6a. Flags (spec 28): the factory registers the job's flags in the preview's flag store. **The factory writes the rows
+   itself**, with `az`, and never runs the job's own `flags register` verb: that is the job's code, and it would run
+   with the factory's Azure credential. When the clone has no `flags.json`, the step does nothing and logs `flags:
+   skipped: no flags.json`. The store is the `flags_table` object in the clone's `IaC/envs/ephemeral.tfvars` (its
+   `storage_account_id` and `name`), the file the preview's own apply reads, so the API reads the table registered here.
+   With no `flags_table` there (absent, `null` or commented out), the step logs `flags: skipped: no flags_table in
+   IaC/envs/ephemeral.tfvars` and passes, and the attempt's pass appends a `note` event, `flags register skipped: no
+   flag store (no flags_table in IaC/envs/ephemeral.tfvars)`. It never fails the attempt.
+   With a store, for each flag in `flags.json` and each environment of `preview`, `dev`, `staging` and `prod`, the row
+   (`PartitionKey` the environment, `RowKey` the key, `Enabled` a boolean: `true` on `preview`, the flag's `default`
+   elsewhere) is added with `az storage entity insert --auth-mode login --account-name <account> --table-name <name>
+   --entity PartitionKey=<env> RowKey=<key> Enabled=<true|false> Enabled@odata.type=Edm.Boolean --if-exists fail
+   --only-show-errors --output none`, where `<account>` is the last segment of `storage_account_id`. An answer of
+   `EntityAlreadyExists`, or `The specified entity already exists` (the az CLI prints only that, J-051), keeps the row's `Enabled` as it is: a value a human set survives. A flag with a non-empty
+   string `description` in `flags.json` also carries it (flagboard shows it, spec 28 step 5g): the insert adds
+   `Description=<description>`, and a kept row gets it with `az storage entity merge --auth-mode login --account-name
+   <account> --table-name <name> --entity PartitionKey=<env> RowKey=<key> Description=<description> --only-show-errors
+   --output none`, which writes only that column, so the description follows the manifest and `Enabled` is never
+   touched. These are the rows template A's `FlagRegistrar` writes (a `j<NNN>` preview reads `preview`). Each row logs `flags: added <env>/<key> = <value>` or
+   `flags: kept <env>/<key>`, then `flags: <added> added, <kept> kept in <name>`. A `flags.json` that does not parse,
+   or any other `az` error, fails the attempt, and `deploy-<a>.log` ends with a `## Flags` section (`Error: flags:
+   <why>` and the lines so far). A pass or a skip leaves the lines in `jobs/<id>/flags-<a>.log`.
+   `az` runs as the factory's own identity (locally the human's `az login`, in a deployed factory its managed
+   identity), which needs Storage Table Data Contributor on that table; flagboard's Terraform grants it (spec 28 step
+   5). No agent holds that credential.
 7. Smoke: `GET <urls.health>` and, when there is one, `GET <urls.frontend>` must both answer
    200. A freshly started container can take a while, so each is retried every 10 seconds for up to
-   `$env:FACTORY_SMOKE_SECONDS` (default 300). A probe that never answers 200 is a failed attempt,
+   `$env:FACTORY_SMOKE_SECONDS` (default 300), and each request is allowed 90 seconds: an App Service F1 app's first
+   request after a start takes 35-45 s (template B's spike). The front end is requested with `Accept: text/html`, as a
+   browser's navigation is: under `appservice-free` the API answers its root with the UI only for an HTML navigation,
+   and 404 otherwise. A probe that never answers 200 is a failed attempt,
    and `deploy-<a>.log` ends with a `## Smoke` section: each url, its last status, how long it took,
    its `Server` header and the start of its body. A pass leaves the same lines in
    `jobs/<id>/smoke-<a>.log`. (The templates map `/health` in every environment, not only in
    Development, and serve every route with and without the `/api` prefix.) An idle preview scales to
    zero, and the first request through its Static Web App then answers 500 `Backend call failure`
    after about 45 s, so an agent checking a preview retries too.
-7a. Sign-in smoke, when the workspace outputs `qa_user` and `qa_password` (the auth add-on's, the
+7a. Sign-in smoke, when the preview outputs `qa_user` and `qa_password` (the auth add-on's, the
    ones `qa-login` reads) and there is a front end. `factory/scripts/signin-smoke.mjs` (Playwright,
    headless Chromium) opens `<urls.frontend>`, clicks **Sign in**, completes the identity
    provider's form as the QA user (Entra External ID: email, then password; Keycloak: username and
@@ -1712,7 +1864,7 @@ which owns that app and holds Graph's `Application.ReadWrite.OwnedBy`, so it can
    The smoke runs on every apply, not only when auth changed: J-022's sign-in worked on the round-8
    preview and broke on a later apply, which cleared the app's identifier URI. `$env:FACTORY_SIGNIN_CMD`
    replaces the script in tests.
-7b. Telemetry proof (spec 26), when the workspace outputs `application_insights_app_id` and `trace_page_path` and
+7b. Telemetry proof (spec 26), when the preview outputs `application_insights_app_id` and `trace_page_path` and
    there is a front end; otherwise `## Telemetry` says `skipped: no <output>` (or `skipped: no front end`) and the
    step passes. It proves the Azure wiring only (the connection string, the exporter and ingestion; the template's
    AppHost test proves the spans at build time): the read step runs `signin-smoke.mjs` with `--read <trace_page_path>`,
@@ -1721,7 +1873,8 @@ which owns that app and holds Graph's `Application.ReadWrite.OwnedBy`, so it can
    `trace_page_path`, without case) to answer 200; other `/api/` calls (`/api/auth/config`, `/api/me`) do not count. A
    server-rendered front end, whose browser asks for no `/api/` call at all, passes on the page's own 200. A call asked
    for but not yet answered is waited for, up to the sign-in seconds, never taken for none: an API scaling from zero can
-   take longer than 15 seconds to answer (J-046). A read step that fails is a miss, with no query. Then the CLI polls the preview's Application
+   take longer than 15 seconds to answer (J-046). The page load itself is also allowed what is left of the sign-in
+   seconds (default 120), so an App Service F1 app's first request (35-45 s) fits. A read step that fails is a miss, with no query. Then the CLI polls the preview's Application
    Insights every 30 seconds, for up to `$env:FACTORY_TELEMETRY_SECONDS` (default 600; ingestion is usually 1-5 minutes,
    once over 10 on J-043), with `az rest --method post --resource https://api.applicationinsights.io --url
    https://api.applicationinsights.io/v1/apps/<application_insights_app_id>/query --body @<file>` and this KQL, where
@@ -1773,11 +1926,11 @@ which owns that app and holds Graph's `Application.ReadWrite.OwnedBy`, so it can
    `deploy-<a>.log` then ends with a `## Telemetry` section: the app id, the read step's lines, each poll's result and
    the elapsed time. A pass or a skip leaves the same lines in `jobs/<id>/telemetry-<a>.log`. Locally `az` runs as the
    signed-in user; the cloud board's identity has `Monitoring Reader` on the subscription (`factory/infra/cloud`).
-8. Success: records `status: up`, the head `sha`, `appliedAt`, `destroyAt`, appends a `deploy`
+8. Success: records `status: up`, the head `sha`, `appliedAt`, appends a `deploy`
    event, **moves the job to `sre`** when it qualifies for [the SRE stage](#the-sre-stage), else **to `approve`** with
    a `note` (`sre skipped: <why>`), and prints the urls.
-9. Failure: writes `deploy-<a>.log` (the failed GitHub jobs' logs, then the workspace's latest HCP
-   run's plan and apply logs, then the smoke results if it got that far), records `status: failed`,
+9. Failure: writes `deploy-<a>.log` (the failed GitHub jobs' logs, Terraform's among them, then the smoke results if it got that far), records
+   `status: failed`, keeps the last `sha` that was pushed (a `destroy` needs it),
    appends a `deploy` event, and exits 1 - or, when that was attempt 5, moves the job to `blocked`
    with flag `deploy-failed`. The preview is left up either way, for diagnosis.
 
@@ -1800,8 +1953,7 @@ an agent cannot skip the deploy. A deploy-fix round is like a rework round: one 
 pass, and a `CHANGES` verdict then blocks the job `max-rounds`.
 
 **A missing GitHub App permission is not a failed attempt.** When GitHub answers 403 with an
-`X-Accepted-GitHub-Permissions` header (or `gh` reports HTTP 403 setting the secret, which needs
-`secrets=write`), the error reads `the GitHub App needs <permission> (add it in the App's settings, then accept it on the installation)`. `deploy` then gives the
+`X-Accepted-GitHub-Permissions` header, the error reads `the GitHub App needs <permission> (add it in the App's settings, then accept it on the installation)`. `deploy` then gives the
 attempt back, writes `deploy-<a>.log` as usual, and moves the job to `blocked` with flag
 `github-permission` and that sentence as the detail. No agent can widen the App's permissions: a human adds the
 permission (GitHub requires their 2FA for it) and clicks **Retry deploy** (`redeploy <id>`), which
@@ -1810,23 +1962,32 @@ queues the job in Approved to resume at `deploy`. The factory never grants itsel
 Every new round starts with `attempts` back at 0. A rework or a deploy-fix round leaves the old
 preview up, and the next `deploy` applies over it.
 
-**`factory destroy <id>`** queues a destroy run on the workspace (auto-applied), waits for it,
-safe-deletes the workspace, and records `status: down` and a `destroy` event. Without a `deploy`, or
-when it is already `down`, it does nothing. It never moves the job.
-- HCP answers a safe-delete `409` while it processes the state a destroy just wrote (J-025); that is
-  retried for up to 5 minutes.
-- A workspace no apply ever reached answers the destroy run `422 Configuration version is missing`
-  (J-018). It has nothing to destroy, so the workspace is simply deleted.
+**`factory destroy <id>`** takes the job's preview down, and records `status: down` and a `destroy` event. Without a `deploy`,
+or when it is already `down`, it does nothing. It never moves the job.
+- With no state file there is nothing to destroy, so nothing is dispatched.
+- Otherwise it dispatches the target's `destroy.yml` on its default branch, with `environment = j<NNN>` and `commit = <deploy.sha>`,
+  finds that run and waits for it as step 5 does. The run is told from other jobs' by its name, `destroy j<NNN>`; one of that
+  name still going is waited on, and nothing is dispatched. Any conclusion but `success` is a failure, with the first error in
+  its log.
 - A failure puts `status` back as it was (or `failed`, when it was `destroying`), records
   `destroyError`, adds one to `destroyFailures`, and appends a `destroy` event.
 
-**`factory sweep`** reconciles the previews that outlived their work. It starts a detached
-`destroy` for each job in `done` or `discarded` whose preview is not `down`, and a detached
-`canary-destroy` for a canary whose teardown failed. It skips anything on its fifth failure, which
+**`factory sweep`** reconciles the previews that outlived their work. It starts a detached `destroy` for:
+- each job in `done` or `discarded` whose preview is not `down`;
+- each job in `blocked` or `ready` whose preview is past its `destroyAt`.
+
+It also starts a detached `canary-destroy` for a canary whose teardown failed. It skips anything on its fifth failure, which
 waits for the human, and a destroy that started less than 90 minutes ago, which may still be running.
 It prints what it started and does nothing with deploys off. The server runs it at startup and the
-runner when it drains. Non-terminal jobs are left alone: their next round applies over the preview,
-and a destroy there is the J-022 race.
+runner when it drains; with the factory off nothing expires, and the budget email is the backstop. A job in any other stage is
+left alone: its next `deploy` applies over the preview, and a destroy there is the J-022 race.
+
+**`factory shutdown [--yes]`** is the emergency stop, for when GitHub or Terraform cannot be used. It lists every resource group
+named `rg-<project>-j<NNN>` in the subscription (previews and the canary), and the platform, and changes nothing. With `--yes` it
+deletes each group (`az group delete --yes --no-wait`), then puts the platform to sleep, without its guard. It reads and
+writes no board state and takes no lock, so it works while the board is stuck, and it stops nothing that is running: a deploy in
+progress may make its group again. The state files, the shared platform's databases and the External ID apps stay until each
+preview's own `destroy`. A group az refuses is printed and the rest go on; it exits 1 when any was refused.
 
 ### The platform
 
@@ -1834,10 +1995,10 @@ The [shared platform](DEPLOY.md#the-shared-platform) has one resource with a rea
 server, about $13 a month while it runs. Stopping it is how the factory saves that money, and nothing else on the
 platform is stopped (spec 24).
 
-**`factory platform status|start|sleep`** (deploys only: with no `HCP_ORG` it refuses `platform refused: deploys are
+**`factory platform status|start|sleep`** (with deploys off it refuses `platform refused: deploys are
 off`) finds the server by `FACTORY_PLATFORM_SERVER_ID` (refused with `platform refused: no FACTORY_PLATFORM_SERVER_ID
 in .env; run factory previews-env` when it is missing) and calls `az postgres flexible-server show|start|stop --ids
-<id>` (az where it fits better than HCP Terraform, as for Postgres roles). An az failure is a refusal,
+<id>` (az where it fits better than Terraform, as for Postgres roles). An az failure is a refusal,
 `platform refused: az <verb> failed: <first error line>`.
 
 - `status` prints one word: `awake` (`Ready`), `asleep` (`Stopped`), `starting` (`Starting`), `stopping`
@@ -1847,7 +2008,7 @@ in .env; run factory previews-env` when it is missing) and calls `az postgres fl
 - `sleep` does nothing and prints `platform: asleep` when it is asleep. Otherwise it applies the **guard**, then stops
   the server without waiting (`--no-wait`) and prints `platform: stopping`.
 
-`destroy` and `canary-destroy` wake it too, before the destroy run (a destroy drops the preview's database and role
+`destroy` and `canary-destroy` wake it too, before the destroy (which drops the preview's database and role
 on it), so a sleeping platform never fails a teardown; a start that fails is the destroy's error. Found by spec 24's
 live proof: a failed teardown does not hold Sleep, and its retry then needs the server.
 
@@ -1865,7 +2026,7 @@ the missing setting.
 ### Canary
 
 The deploy path is tested against stubs, and stubs encode our assumptions about GitHub, Azure and
-HCP. The **canary** tests the real thing: it deploys a fresh scaffold of the current templates
+Terraform. The **canary** tests the real thing: it deploys a fresh scaffold of the current templates
 end to end, records the result, then tears it down. Deployable jobs wait until a canary has passed for the current
 inputs. (J-019 used up all three of its attempts on three bugs - an OIDC subject format, a
 credential that already existed, provider auth in the template - and a canary would have found each
@@ -1882,15 +2043,14 @@ commits itself, and refuses before anything deploys when one is missing (canary 
 apply, and then its destroy, without them).
 
 **Fingerprint.** A SHA-256 over what the deploy path depends on: the .NET deploy code
-(`src/factory/Factory.Cli/DeployService.cs`, `CanaryService.cs` and `TelemetryProof.cs` (spec 26), `src/factory/Factory.Store/HcpClient.cs`,
+(`src/factory/Factory.Cli/DeployService.cs`, `CanaryService.cs`, `TelemetryProof.cs` (spec 26) and `FlagRegister.cs` (spec 28), `src/factory/Factory.Store/PreviewState.cs`,
 `GitHubClient.cs` and `ToolRunner.cs`, each hashed with its line endings as LF, so a checkout on Windows and one on Linux
 agree; before spec 12 these were `deploy.ps1`, `hcp.ps1` and `github.ps1`, so a canary recorded then no
 longer counts and the first deployable job after cutover waits for a fresh pass; a tool install, which has no
 sources, has the one line `factory <package version>` in their place); the template workspace's `IaC/` and `base-project/.github/workflows/deploy.yml`; the
-template pack as built (`artifacts/nupkg/*.nupkg`, which is what gets installed); the canary's own
-settings; and
-the HCP variable set's variables (key, category, and the value unless it is sensitive). A changed
-sensitive value does not change the fingerprint; rotate one and run the canary by hand.
+template pack as built (`artifacts/nupkg/*.nupkg`, which is what gets installed); and the canary's own
+settings. All of it is read from this machine, so a fingerprint waits on nothing. A changed `previews-env` setting does not
+change it; run the canary by hand after one.
 
 A canary runs on the [shared platform](DEPLOY.md#the-shared-platform), as a real job's preview does.
 **`-Full`** adds `use_platform = false` to the scaffold's `ephemeral.tfvars`, so it builds the whole
@@ -1909,11 +2069,11 @@ it is due" above) and exits 0.
 1a. Wakes the platform when it is not `awake` (phase `wake`), as `deploy` does.
 2. Scaffolds into `<work>\canary` (emptied first): `dotnet new aspire-base -n <name> -o .
    --dbProvider <db> --resource <resource>`, then `aspire-addon add ui-<ui>` (and `add auth` when
-   the options say so) - the commands a bootstrap job runs, with no agent.
+   the options say so, and `factory scaffold-hosting appservice-free`, run in process, for that hosting) - the commands a bootstrap job runs, with no agent.
 3. Creates the repo if it is missing (private, as `checkout` does) and force-pushes the scaffold to
    its `main`, where GitHub looks for `deploy.yml`.
-4. Deploys it as environment `j000` (workspace `<repo name>-j000`) through the same steps as
-   `deploy` 3-7 - GitHub and Azure preparation, HCP, dispatch, outputs, smoke check - with the
+4. Deploys it as environment `j000` through the same steps as
+   `deploy` 3-7 - GitHub and Azure preparation, dispatch, outputs, smoke check - with the
    dispatch on `main`.
 5. Writes `canary.json` and `canary-<n>.log` (the same sections as `deploy-<a>.log`), appends a
    `canary` event (`pass` or `failed: <first error line>`), and deletes the work directory. A passing
@@ -1921,8 +2081,8 @@ it is due" above) and exits 0.
 6. Releases `canary.lock`, starts `factory canary-destroy` detached, and exits 0 on a pass, 1
    otherwise.
 
-**`factory canary-destroy`** takes `canary.lock`, destroys `j000` as `destroy` does, pass or fail,
-and confirms the workspace is gone. It appends `## Destroy` to the log, records the outcome under
+**`factory canary-destroy`** takes `canary.lock`, destroys `j000` as `destroy` does, at the canary's own `sha`, pass or fail,
+and confirms its state file is gone. It appends `## Destroy` to the log, records the outcome under
 `teardown`, and appends a `destroy` event with `job: "canary"`. A teardown that fails **does not** fail
 the canary: the deploy path it tested is proven. It still matters, since discarding a job relies on
 the same teardown and `j000` is left standing, so the dashboard shows it in the banner and `sweep`
@@ -1935,13 +2095,13 @@ retries it.
   "teardown": { "status": "destroying" | "down" | "failed", "error": null | "<first error line>", "startedAt": "...", "failures": 0 },
   "version": "0.4.2", "phase": null | "wake" | "scaffold" | "deploy" | "smoke" | "signin" | "telemetry",
   "deploy": null | { "done": 1, "total": 3 }, "run": null | "<the deploy workflow run's html_url>",
-  "inputs": { "deploy": "<sha256>", "templates": "<sha256>", "varset": "<sha256>", "settings": "<sha256>" },
+  "inputs": { "deploy": "<sha256>", "templates": "<sha256>", "settings": "<sha256>" },
   "passes": [ { "n": 3, "version": "0.4.2", "inputs": { ... }, "startedAt": "...", "finishedAt": "..." } ] }
 ```
 
-**Why it is due (spec 22).** The fingerprint's lines come in four groups, in this order: `deploy` (the deploy code's
+**Why it is due (spec 22).** The fingerprint's lines come in three groups, in this order: `deploy` (the deploy code's
 lines, or a tool install's `factory <version>` line), `templates` (the `IaC/`, `deploy.yml` and `.nupkg` lines),
-`varset` (the `var` lines) and `settings` (the `canary` line). `inputs` holds a SHA-256 of each group's lines, joined
+and `settings` (the `canary` line). `inputs` holds a SHA-256 of each group's lines, joined
 by `\n` as in the fingerprint, which is unchanged: a pass recorded before spec 22 still counts. `version` is the
 factory package version that ran. `passes` is the last five passes, newest first, carried over from the last record
 by each run and prepended on a pass.
@@ -1951,7 +2111,7 @@ by each run and prepended on a pass.
 - no `passes`, but a pass recorded before spec 22: `inputs changed since pass #<n>`;
 - otherwise, in group order, one line per group whose hash differs: `deploy code changed since pass #<n>`
   (`factory <old> → <new>` when both versions are known and differ, which is how a tool install's deploy group
-  changes), `templates changed since pass #<n>`, `variable set changed since pass #<n>`,
+  changes), `templates changed since pass #<n>`,
   `canary settings changed since pass #<n>`.
 
 **Phases (spec 22).** While a canary runs, `phase` says where it is: `wake` (spec 24: only when
@@ -1987,7 +2147,7 @@ step 1 starts, never in the dashboard's container. `canary -Retry` runs nothing:
 failure it sets `status` to `retry` (so the canary is wanted again for that fingerprint) and prints
 `canary: retry queued`, else `canary: nothing to retry`.
 
-**`factory qa-login <id>`** prints `qa_user` and `qa_password` from the workspace's outputs (the
+**`factory qa-login <id>`** prints `qa_user` and `qa_password` from the preview's outputs (the
 auth add-on's), or refuses when the preview has none. Only the dashboard calls it, for the human.
 
 ## Dashboard API
@@ -2011,7 +2171,7 @@ and a refused move snaps the card back and shows the message.
 | `POST /api/jobs/<id>/redeploy` | `redeploy` | **Retry deploy** on a blocked card; starts the runner |
 | `POST /api/jobs/<id>/resume` | `resume` | **Resume** on a card flagged `usage-limit`; starts the runner |
 | `POST /api/canary` | `canary -Force`, started detached | **Run canary** on the canary banner; 409 while `canary.lock` is held. The banner reads `/state/canary.json` and shows the error and the log link |
-| `GET /api/canary` | `canary -Due` | `{ due, reasons, typicalMinutes }` (see [Canary](#canary), "Why it is due"): the due chip. The fingerprint needs the HCP variable set, so the server caches the answer for 60 s; with deploys off `canary -Due` prints `{ due: false, reasons: [], typicalMinutes }` without computing one |
+| `GET /api/canary` | `canary -Due` | `{ due, reasons, typicalMinutes }` (see [Canary](#canary), "Why it is due"): the due chip. The fingerprint hashes a few hundred files, so the server caches the answer for 60 s; with deploys off `canary -Due` prints `{ due: false, reasons: [], typicalMinutes }` without computing one |
 | `GET /api/platform` | `platform status` | `{ ok, message }`, the message being the status word: the platform chip. Cached 30 s, and dropped by the two writes below; with deploys off `{ ok: false }` and the chip is not shown |
 | `POST /api/platform/start` | `platform start`, started detached | **Start** on the chip; answers at once, and the chip shows `starting` until the status says `awake` |
 | `POST /api/platform/sleep` | `platform sleep` | **Sleep** on the chip; a `platform busy` refusal is shown sticky, as a refused approval is |
@@ -2022,7 +2182,7 @@ and a refused move snaps the card back and shows the message.
 | `POST /api/lessons/<id>/mark` `{ status, session? }` | `lesson-mark` | |
 | `GET /api/evals` | (read-only) | every `evals/<id>.json`, newest job first; the markdown is at `/state/evals/<id>.md` |
 | `PUT /api/evals/<id>/feedback` (text/markdown) | `feedback` | the feedback is at `/state/evals/<id>.feedback.md` |
-| `GET /api/ideate/config` | (read-only) | `{ enabled, model, owner, templatesRepo, deploys, mode, provider }`; `enabled` means the mode can run idea turns (always locally; cloud mode needs `FACTORY_FOUNDRY_RESOURCE`) (see [Idea sessions](#idea-sessions-dashboard)); `mode` and `provider` are the [run mode](#run-mode-and-providers) and its provider, shown in the dashboard header; `owner` is `GITHUB_OWNER`; `templatesRepo` is `FACTORY_TEMPLATES_REPO`; `deploys` means `.env` has `HCP_ORG` (Approved cards' wait reasons); no key is ever returned |
+| `GET /api/ideate/config` | (read-only) | `{ enabled, model, owner, templatesRepo, deploys, mode, provider }`; `enabled` means the mode can run idea turns (always locally; cloud mode needs `FACTORY_FOUNDRY_RESOURCE`) (see [Idea sessions](#idea-sessions-dashboard)); `mode` and `provider` are the [run mode](#run-mode-and-providers) and its provider, shown in the dashboard header; `owner` is `GITHUB_OWNER`; `templatesRepo` is `FACTORY_TEMPLATES_REPO`; `deploys` means deploys are on (`FACTORY_DEPLOYS`; Approved cards' wait reasons); no key is ever returned |
 | `GET /api/sessions` | (read-only) | every session that is not `closed`: `{ id, target, text, status, idea, bootstrap, costUsd, newTarget, notices, phase, kind, from, feature }` |
 | `GET /api/sessions/<S>` | (read-only) | that session's summary, the same shape, `closed` or not: the panel's stepper reads it |
 | `GET /api/repos` | `list-repos` | the JSON array, for the New idea picker |
@@ -2032,7 +2192,7 @@ and a refused move snaps the card back and shows the message.
 | `POST /api/sessions/<S>/write-specs` | (session write) | after the bootstrap merge (the idea is `drafting`): starts the spec turn and sets `specsStarted`. The server's sweep does the same by itself; the panel has no button for it |
 | `POST /api/sessions/<S>/specs/<k>` `{ decision }` | `add-spec` (+ `approve`) | `approved` starts the runner; `rejected` calls nothing |
 | `PUT /api/sessions/<S>/specs/<k>` (text/markdown) | (session write) | the human's direct edit of `spec-<k>.md` |
-| `POST /api/sessions/<S>/close` `{ failed, reason? }` or `{ abandon: true }` | `idea-done [-Failed -Reason]`, or `idea-abandon` (only once there is an idea, and not when the idea is already `done` or `abandoned`: then any close only closes the session) | the session becomes `closed`; the default reason is "every spec rejected in session". `abandon` is the session card's **Abandon**, refused while a turn is running |
+| `POST /api/sessions/<S>/close` `{ failed, reason? }` or `{ abandon: true }` | `idea-done [-Failed -Reason]`, or `idea-abandon` (only once there is an idea, and not when the idea is already `done` or `abandoned`, or no longer on the board because `purge` removed it: then any close only closes the session) | the session becomes `closed`; the default reason is "every spec rejected in session". `abandon` is the session card's **Abandon**, refused while a turn is running |
 | `POST /api/ideas/<I>/abandon` | `idea-abandon` | **Abandon** on an idea card |
 | `GET /api/ideas/<I>/product` | `product` | a repo idea's features, `next` and Home, cached 60 s per idea (a GitHub read), and dropped by the two writes below; a refusal is `{ ok: false, message }`, which the repo card shows |
 | `POST /api/ideas/<I>/implement` | `product`, then `clone-target` as `POST /api/sessions` | **Implement** on a repo card: opens a feature session for `next` (`from`, `feature`, `home` for a first feature), refused when there is no `next` or an open session already has that feature; answers the session id |
@@ -2166,7 +2326,7 @@ watchdog starts the runner; with no dashboard running, the session tells the hum
 A **deployed factory** is the same CLI, server and runner, as one container image on Azure Container Apps, with no
 machine of the human's in the loop. It is set up once by Terraform (`factory/infra/cloud`, applied by hand) and
 `factory init cloud`; the runbook is `docs/CLOUD.md`. Local development keeps the AppHost; `aspire publish` is not
-used, because its Bicep would sit outside the HCP Terraform state everything else is in.
+used, because its Bicep would sit outside the Terraform state everything else is in.
 
 **What runs where.** One managed identity is the deployed factory's only credential to Azure. It has Foundry User on
 the Foundry account (assigned by `factory/infra/cloud`, not `factory/infra/llm`), is the Entra admin of its own Azure SQL
@@ -2183,9 +2343,9 @@ Postgres server that can only read, start and stop it (spec 24). No key, connect
 Both set `FACTORY_MODE=cloud`, `FACTORY_FOUNDRY_RESOURCE`, `FACTORY_STATE=sql` with `FACTORY_SQL`
 (`Authentication=Active Directory Default`) and `FACTORY_BLOB_URL` (the artifacts, [Database](#database-sqlite-and-sql)),
 `FACTORY_SECRET_VAULT`, `AZURE_CLIENT_ID` (the identity), `FACTORY_RUNNER_JOB` (the runner job's resource id),
-`GITHUB_OWNER`, and the deploy settings (`HCP_ORG` and the `previews-env` settings) when previews are on. The factory
+`GITHUB_OWNER`, and the deploy settings (`FACTORY_DEPLOYS` and the `previews-env` settings) when previews are on. The factory
 reads its settings from `.env`, so `factory container` writes the container's (the profile's) from its environment
-before it starts anything. The secrets (`GITHUB_APP_*`, `GITHUB_USER_*`, `HCP_TOKEN`, `HCP_TEAM_TOKEN`) are in the vault.
+before it starts anything. The secrets (`GITHUB_APP_*`, `GITHUB_USER_*`) are in the vault.
 
 **The image** is `ghcr.io/<owner>/ai-factory:<package version>`, public, built from `factory/container/Dockerfile`:
 the package installed as a tool install, with `git`, `node`, `claude`, `az`, `gh` and `terraform` on `PATH`, and the
@@ -2201,7 +2361,7 @@ deployed factory runs exactly one release.
    answer empty while a container starts, so a failed login is tried again, up to 3 times in all, 10 s apart. It refuses with
    `container refused: no managed identity (IDENTITY_ENDPOINT is unset)` otherwise.
 2. It writes `.env` (the tool install's, `<profile>/.env`): one `NAME=value` line for each environment variable named
-   `GITHUB_*`, `HCP_*`, `AZURE_*` or `FACTORY_*` that is not one of the secrets above, sorted by name, replacing the
+   `GITHUB_*`, `AZURE_*`, `ENTRA_*`, `TF_*` or `FACTORY_*` that is not one of the secrets above, sorted by name, replacing the
    file.
 3. The template workspace as `init` step 4 clones it, when missing.
 4. `serve`: the server on `0.0.0.0:<PORT, else 8080>` with `--require-signin`. `job`: `factory runner --one`, whose

@@ -1,4 +1,4 @@
-# Offline: every provider is mocked, so this needs no Azure and no HCP (terraform init -backend=false; terraform test).
+# Offline: every provider is mocked, so this needs no Azure (terraform init -backend=false; terraform test).
 # It pins what the deployed factory relies on (contract, "Cloud mode (deployed)"): the identity as its only credential
 # and the roles it holds, the containers' environment, Easy Auth's assignment-only, keyless sign-in, and the budget.
 
@@ -81,7 +81,7 @@ variables {
   github_owner                 = "kamabery"
   signin_user_object_ids       = ["cccccccc-cccc-cccc-cccc-cccccccccccc", "dddddddd-dddd-dddd-dddd-dddddddddddd"]
   settings = {
-    HCP_ORG                    = "kurt-mabery", FACTORY_MODE = "local", AZURE_GH_CLIENT_ID = "66666666-6666-6666-6666-666666666666",
+    FACTORY_DEPLOYS            = "on", TF_STATE_ACCOUNT = "stfactorytftest", FACTORY_MODE = "local", AZURE_GH_CLIENT_ID = "66666666-6666-6666-6666-666666666666",
     FACTORY_PLATFORM_SERVER_ID = "/subscriptions/00000000-0000-0000-0000-000000000000/resourceGroups/rg-factory-platform/providers/Microsoft.DBforPostgreSQL/flexibleServers/psql-factory-test"
   }
   monthly_budget    = 25
@@ -117,7 +117,7 @@ run "both_containers_run_cloud_mode_on_sql_with_shared_files_the_vault_and_no_ke
       local.environment["AZURE_CLIENT_ID"] == "bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb",
       local.environment["FACTORY_RUNNER_JOB"] == output.runner_job_id,
       local.environment["GITHUB_OWNER"] == "kamabery",
-      local.environment["HCP_ORG"] == "kurt-mabery",
+      local.environment["FACTORY_DEPLOYS"] == "on",
     ])
     error_message = "the containers' environment is the contract's, and settings never override the run mode"
   }
@@ -225,8 +225,34 @@ run "without_previews_the_identity_gets_no_graph_role" {
     error_message = "no platform server, no role on it"
   }
   assert {
-    condition     = length(azurerm_role_assignment.telemetry) == 0
-    error_message = "no previews, no telemetry to read"
+    condition     = length(azurerm_role_assignment.telemetry) == 0 && length(azurerm_role_assignment.preview_state) == 0
+    error_message = "no previews, no telemetry or state to read"
+  }
+}
+
+run "deploys_switched_off_take_the_previews_roles_away" {
+  command = plan
+
+  variables {
+    settings = { FACTORY_DEPLOYS = "off", TF_STATE_ACCOUNT = "stfactorytftest" }
+  }
+
+  assert {
+    condition     = length(azurerm_role_assignment.telemetry) == 0 && length(azurerm_role_assignment.preview_state) == 0
+    error_message = "only FACTORY_DEPLOYS=on is on"
+  }
+}
+
+run "the_identity_may_read_the_previews_state_and_not_the_roots" {
+  command = apply
+
+  assert {
+    condition     = azurerm_role_assignment.preview_state[0].scope == "/subscriptions/${var.subscription_id}/resourceGroups/rg-factory-tfstate/providers/Microsoft.Storage/storageAccounts/stfactorytftest/blobServices/default/containers/previews"
+    error_message = "the previews container alone: roots holds the factory's own state (spec 34)"
+  }
+  assert {
+    condition     = endswith(azurerm_role_assignment.preview_state[0].role_definition_id, "/2a2b9908-6ea1-4ae2-8e65-a410df84e7d1") && azurerm_role_assignment.preview_state[0].principal_id == azurerm_user_assigned_identity.factory.principal_id
+    error_message = "Storage Blob Data Reader, by id, for the factory's identity"
   }
 }
 
@@ -235,7 +261,7 @@ run "the_identity_may_read_the_previews_telemetry_and_nothing_more" {
 
   assert {
     condition     = azurerm_role_assignment.telemetry[0].scope == "/subscriptions/${var.subscription_id}" && endswith(azurerm_role_assignment.telemetry[0].role_definition_id, "/43d0d8ad-25c7-4714-9337-8ba259a9fe05")
-    error_message = "Monitoring Reader, by id, on the subscription: previews are resource groups HCP makes per job (spec 26)"
+    error_message = "Monitoring Reader, by id, on the subscription: previews are resource groups of their own (spec 26)"
   }
   assert {
     condition     = azurerm_role_assignment.telemetry[0].principal_id == azurerm_user_assigned_identity.factory.principal_id

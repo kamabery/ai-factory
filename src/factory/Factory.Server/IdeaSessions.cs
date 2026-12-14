@@ -361,10 +361,10 @@ public sealed partial class IdeaSessions(
     {
         var id = BoardFile.Str(s, "id")!;
         var r = CallResult.Done("closed");
-        // Contract: any close of a session whose idea is already done or abandoned only closes it.
+        // Contract: any close of a session whose idea is already done or abandoned, or purged off the board, only closes it.
         if (BoardFile.Str(s, "idea") is { } idea
-            && !(board.Ideas().FirstOrDefault(i => BoardFile.Str(i, "id") == idea) is { } finished
-                 && BoardFile.Str(finished, "status") is "done" or "abandoned"))
+            && board.Ideas().FirstOrDefault(i => BoardFile.Str(i, "id") == idea) is { } open
+            && BoardFile.Str(open, "status") is not ("done" or "abandoned"))
         {
             r = Truthy(req["abandon"]) ? factory.Run("idea-abandon", idea)
                 : Truthy(req["failed"]) ? factory.Run("idea-done", idea, "-Failed", "-Reason", BoardFile.Str(req, "reason") ?? "every spec rejected in session")

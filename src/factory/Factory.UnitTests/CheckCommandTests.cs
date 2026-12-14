@@ -46,8 +46,42 @@ public class CheckCommandTests
     }
 
     [Fact]
+    public void Check_flags_reads_the_manifest_and_the_code_under_the_current_directory()
+    {
+        _files.Put(Path.Combine(Cwd, "flags.json"), "[{ \"key\": \"tags-page\", \"default\": false }]");
+        _files.Put(Path.Combine(Cwd, "src", "Api", "Tags.cs"), "await c.GetBooleanValueAsync(\"tags-page\", false);");
+
+        Assert.Equal((0, "", ""), Run("flags", "--flag", "tags-page"));
+    }
+
+    [Fact]
+    public void Check_flags_reads_only_source_files_outside_build_output_and_packages()
+    {
+        _files.Put(Path.Combine(Cwd, "flags.json"), "[]");
+        var read = "useBooleanFlagValue('x', false)";
+        foreach (var skipped in new[] { ".git", "bin", "obj", "node_modules", "dist" })
+            _files.Put(Path.Combine(Cwd, "src", skipped, "a.ts"), read);
+        _files.Put(Path.Combine(Cwd, "src", "readme.md"), read);
+        _files.Put(Path.Combine(Cwd, "src", "web", "Nav.tsx"), "\n" + read);
+
+        Assert.Equal((1, "check failed: flags.json has no 'x', used in src/web/Nav.tsx:2\n", ""), Run("flags"));
+    }
+
+    [Fact]
+    public void Check_flags_with_no_manifest_says_so_and_passes()
+    {
+        Assert.Equal((0, "flags: no flags.json, nothing to check\n", ""), Run("flags"));
+    }
+
+    [Fact]
     public void A_usage_error_prints_the_refusal_on_stderr_and_exits_2()
     {
         Assert.Equal((2, "", "check refused: no path to check\n"), Run("file"));
+    }
+
+    [Fact]
+    public void A_check_flags_usage_error_is_refused_with_exit_2()
+    {
+        Assert.Equal((2, "", "check refused: --flag needs a value\n"), Run("flags", "--flag"));
     }
 }

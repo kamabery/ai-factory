@@ -8,8 +8,7 @@ namespace Factory.Store;
 /// </summary>
 public sealed class DeployOptions
 {
-    /// <summary>FACTORY_GH_CMD / FACTORY_AZ_CMD: a program and its leading arguments in place of gh / az.</summary>
-    public string? GhCmd { get; set; }
+    /// <summary>FACTORY_AZ_CMD: a program and its leading arguments in place of az.</summary>
     public string? AzCmd { get; set; }
 
     /// <summary>FACTORY_SIGNIN_CMD: a program and its leading arguments in place of node signin-smoke.mjs.</summary>
@@ -26,7 +25,7 @@ public sealed class DeployOptions
     public string? DestroyStaleMinutes { get; set; }
     public string? TelemetrySeconds { get; set; }
 
-    /// <summary>FACTORY_DEPLOY_POLL_SECONDS: between looks at a GitHub or HCP run (default 15).</summary>
+    /// <summary>FACTORY_DEPLOY_POLL_SECONDS: between looks at a GitHub run (default 15).</summary>
     public int Poll => Int(PollSeconds, 15);
 
     /// <summary>FACTORY_DEPLOY_TIMEOUT_MINUTES: how long a deploy run or a destroy is waited on (default 60).</summary>

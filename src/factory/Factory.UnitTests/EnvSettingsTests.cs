@@ -12,9 +12,9 @@ public class EnvSettingsTests
     [Fact]
     public void A_new_env_starts_from_the_example_and_an_existing_one_is_kept()
     {
-        _files.Put("repo/.env.example", "GITHUB_OWNER=\n# HCP_ORG=\n");
+        _files.Put("repo/.env.example", "GITHUB_OWNER=\n# FACTORY_DEPLOYS=\n");
         new EnvSettings(_files).EnsureFrom(Env, "repo/.env.example");
-        Assert.Equal(["GITHUB_OWNER=", "# HCP_ORG="], Lines());
+        Assert.Equal(["GITHUB_OWNER=", "# FACTORY_DEPLOYS="], Lines());
 
         _files.Put(Env, "MINE=1\n");
         new EnvSettings(_files).EnsureFrom(Env, "repo/.env.example");
@@ -37,11 +37,11 @@ public class EnvSettingsTests
     [Fact]
     public void Comment_out_returns_the_value_and_leaves_a_note_in_its_place()
     {
-        _files.Put(Env, "HCP_TOKEN=\"abc\"\nKEEP=1\n");
+        _files.Put(Env, "GITHUB_USER_TOKEN=\"abc\"\nKEEP=1\n");
 
-        Assert.Equal("abc", new EnvSettings(_files).CommentOut(Env, "HCP_TOKEN", "moved to the secret store"));
-        Assert.Equal(["# HCP_TOKEN moved to the secret store", "KEEP=1"], Lines());
-        Assert.Null(new EnvSettings(_files).CommentOut(Env, "HCP_TOKEN", "moved"));
+        Assert.Equal("abc", new EnvSettings(_files).CommentOut(Env, "GITHUB_USER_TOKEN", "moved to the secret store"));
+        Assert.Equal(["# GITHUB_USER_TOKEN moved to the secret store", "KEEP=1"], Lines());
+        Assert.Null(new EnvSettings(_files).CommentOut(Env, "GITHUB_USER_TOKEN", "moved"));
     }
 
     [Theory]

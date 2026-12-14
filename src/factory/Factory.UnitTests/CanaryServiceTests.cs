@@ -14,7 +14,7 @@ namespace Factory.UnitTests;
 public class CanaryServiceTests : CommandTestBase
 {
     private readonly IDeployService _deploy = Substitute.For<IDeployService>();
-    private readonly IHcpClient _hcp = Substitute.For<IHcpClient>();
+    private readonly IPreviewState _state = Substitute.For<IPreviewState>();
     private readonly ICanary _canary = Substitute.For<ICanary>();
     private readonly ICanaryLock _lock = Substitute.For<ICanaryLock>();
     private readonly IGitHub _github = Substitute.For<IGitHub>();
@@ -36,7 +36,7 @@ public class CanaryServiceTests : CommandTestBase
         _platform.Configured.Returns(true);
         _platform.Status().Returns("awake");
         Paths.WorkRoot.Returns(Work);
-        DotEnv.Get("HCP_ORG").Returns("org");
+        DotEnv.Get("FACTORY_DEPLOYS").Returns("on");
         _canary.Fingerprint().Returns("sha256:fp");
         _canary.Repo().Returns("me/factory-canary");
         _canary.Options().Returns(_ => new JsonObject
@@ -49,17 +49,14 @@ public class CanaryServiceTests : CommandTestBase
         _github.Lookup(Arg.Any<string>()).Returns(RepoState.Existing);
         _github.GitAuth().Returns(["-c", "auth"]);
         _github.CloneUrl(Arg.Any<string>()).Returns("https://git/me/factory-canary.git");
-        _hcp.EnsureProject("factory-canary").Returns("prj-1");
-        _hcp.EnsureWorkspace("factory-canary-j000", "prj-1", Arg.Any<string?>()).Returns("ws-0");
-        _hcp.Outputs(default!, default!).ReturnsForAnyArgs(new Dictionary<string, string?> { ["react_url"] = "https://web", ["api_url"] = "https://api" });
-        _hcp.RunLog("ws-0").Returns("hcp log");
+        _state.Outputs(default!, default!, default!).ReturnsForAnyArgs(new Dictionary<string, string?> { ["react_url"] = "https://web", ["api_url"] = "https://api" });
         _deploy.DeployRun("me/factory-canary", "j000", "main", Arg.Any<string?>(), Arg.Any<bool>(), Arg.Any<string?>(), Arg.Any<Action<JsonObject>?>()).Returns(new JsonObject { ["id"] = 1, ["conclusion"] = "success" });
         _deploy.Smoke(Arg.Any<JsonObject?>(), Arg.Any<List<string>>()).Returns(c => { c.Arg<List<string>>().Add("https://web/api/health answered 200"); return null; });
         _deploy.SigninSmoke(default!, default, default!, default!).ReturnsForAnyArgs((string?)null);
         _telemetry.Prove(default!, default, default!, default!).ReturnsForAnyArgs(c => { c.ArgAt<List<string>?>(3)?.Add("pass in 30s"); return TelemetryOutcome.Pass; });
     }
 
-    private CanaryService Sut => new(_deploy, _hcp, _canary, _lock, _github, _git, _tools, Files, Paths, DotEnv, _launcher, _pause, _platform, _telemetry, Clock, Options.Create(_o));
+    private CanaryService Sut => new(_deploy, _state, _canary, _lock, _github, _git, _tools, Files, Paths, DotEnv, _launcher, _pause, _platform, _telemetry, Clock, Options.Create(_o));
 
     private JsonObject Canary => JsonNode.Parse(Files.Text(CanaryJson)!)!.AsObject();
 
@@ -253,7 +250,7 @@ public class CanaryServiceTests : CommandTestBase
 
         Assert.Equal("""{"due":true,"reasons":["factory 0.4.1 → 0.4.2"],"typicalMinutes":15}""", Sut.Due().ToJsonString(new System.Text.Json.JsonSerializerOptions { Encoder = System.Text.Encodings.Web.JavaScriptEncoder.UnsafeRelaxedJsonEscaping }));
 
-        DotEnv.Get("HCP_ORG").Returns((string?)null);
+        DotEnv.Get("FACTORY_DEPLOYS").Returns((string?)null);
         Assert.Equal("""{"due":false,"reasons":[],"typicalMinutes":15}""", Sut.Due().ToJsonString());
     }
 
@@ -268,6 +265,7 @@ public class CanaryServiceTests : CommandTestBase
         _tools.Received(1).Run(Path.Combine(Work, "canary"), "dotnet", Arg.Is<IReadOnlyList<string>>(a => a.SequenceEqual("new aspire-base -n canary -o . --dbProvider postgres --resource Item".Split(' '))));
         _tools.Received(1).Run(Arg.Any<string>(), "aspire-addon", Arg.Is<IReadOnlyList<string>>(a => a.SequenceEqual(new[] { "add", "auth" })));
         _tools.DidNotReceive().Run(Arg.Any<string>(), "dotnet", Arg.Is<IReadOnlyList<string>>(a => a.Contains("scaffold")));
+        _tools.DidNotReceive().Run(Arg.Any<string>(), "factory", Arg.Any<IReadOnlyList<string>>());
         Assert.Equal(string.Concat(new[] { "project_name = \"canary\"", "entra_external_tenant_id    = \"t\"", "entra_external_subdomain    = \"s\"", "entra_external_user_flow_id = \"f\"" }
             .Select(l => l + Environment.NewLine)), committed);
         Assert.False(Files.DirectoryExists(Path.Combine(Work, "canary")));
@@ -314,8 +312,8 @@ public class CanaryServiceTests : CommandTestBase
         Assert.Equal("canary refused: another canary is running on another machine (locks/canary)", Assert.Throws<FactoryException>(() => Sut.Run(_session, false, false)).Message);
         Assert.Null(Files.Text(CanaryJson));
 
-        DotEnv.Get("HCP_ORG").Returns((string?)null);
-        Assert.Equal("canary refused: deploys are off (no HCP_ORG in .env)", Assert.Throws<FactoryException>(() => Sut.Run(_session, false, false)).Message);
+        DotEnv.Get("FACTORY_DEPLOYS").Returns((string?)null);
+        Assert.Equal("canary refused: deploys are off (FACTORY_DEPLOYS in .env)", Assert.Throws<FactoryException>(() => Sut.Run(_session, false, false)).Message);
         _launcher.DidNotReceiveWithAnyArgs().StartDetached(default!);
     }
 
@@ -346,7 +344,7 @@ public class CanaryServiceTests : CommandTestBase
     }
 
     [Fact]
-    public void A_failed_run_records_its_first_error_logs_GitHub_and_HCP_and_still_starts_the_teardown()
+    public void A_failed_run_records_its_first_error_logs_GitHub_and_still_starts_the_teardown()
     {
         _deploy.DeployRun("me/factory-canary", "j000", "main", Arg.Any<string?>(), Arg.Any<bool>(), Arg.Any<string?>(), Arg.Any<Action<JsonObject>?>()).Returns(new JsonObject { ["id"] = 1, ["conclusion"] = "failure" });
         _deploy.RunLog("me/factory-canary", Arg.Any<JsonObject>()).Returns("run x: failure\nError: exec: \"az\": executable file not found");
@@ -356,7 +354,6 @@ public class CanaryServiceTests : CommandTestBase
 
         Assert.Equal(("failed", "Error: exec: \"az\": executable file not found"), ((string?)Canary["status"], (string?)Canary["error"]));
         Assert.StartsWith("## GitHub\nrun x: failure", Files.Text(Path.Combine(Home, "canary-1.log")));
-        Assert.Contains("## HCP\nhcp log", Files.Text(Path.Combine(Home, "canary-1.log")));
         Assert.Equal("failed: Error: exec: \"az\": executable file not found", (string?)_session.Events.Single()["detail"]);
         _launcher.Received(1).StartDetached(Arg.Any<IReadOnlyList<string>>());
     }
@@ -427,14 +424,14 @@ public class CanaryServiceTests : CommandTestBase
     }
 
     [Fact]
-    public void A_step_that_throws_is_a_Factory_section_with_HCPs_log()
+    public void A_step_that_throws_is_a_Factory_section()
     {
         _deploy.DeployRun("me/factory-canary", "j000", "main", Arg.Any<string?>(), Arg.Any<bool>(), Arg.Any<string?>(), Arg.Any<Action<JsonObject>?>()).Throws(new FactoryException("cannot dispatch deploy.yml: GitHub 422: no"));
 
         Assert.Throws<FactoryException>(() => Sut.Run(_session, false, false));
 
         Assert.Equal("Error: cannot dispatch deploy.yml: GitHub 422: no", (string?)Canary["error"]);
-        Assert.Equal("## Factory\nError: cannot dispatch deploy.yml: GitHub 422: no\n\n## HCP\nhcp log" + Environment.NewLine, Files.Text(Path.Combine(Home, "canary-1.log")));
+        Assert.Equal("## Factory\nError: cannot dispatch deploy.yml: GitHub 422: no" + Environment.NewLine, Files.Text(Path.Combine(Home, "canary-1.log")));
     }
 
     [Fact]
@@ -469,6 +466,31 @@ public class CanaryServiceTests : CommandTestBase
     }
 
     [Fact]
+    public void Appservice_free_hosting_is_set_in_process_not_by_running_factory()
+    {
+        _canary.Options().Returns(_ => new JsonObject { ["name"] = "canary", ["resource"] = "Item", ["db"] = "none", ["ui"] = "react", ["hosting"] = "appservice-free" });
+        string? committed = null;
+        _git.On("commit", () => { committed = Files.Text(Tfvars); return new Factory.Core.Abstractions.GitResult(0, ""); });
+
+        Sut.Run(_session, true, false);
+
+        Assert.Contains("hosting = \"appservice-free\"", committed);
+        Assert.Contains("location = \"westus2\"", committed);
+        _tools.DidNotReceive().Run(Arg.Any<string>(), "factory", Arg.Any<IReadOnlyList<string>>());
+    }
+
+    [Fact]
+    public void A_failed_hosting_step_stops_the_canary_before_anything_deploys()
+    {
+        _canary.Options().Returns(_ => new JsonObject { ["name"] = "canary", ["resource"] = "Item", ["db"] = "none", ["ui"] = "react", ["hosting"] = "appservice-free" });
+        _tools.Run(default!, default!, default!).ReturnsForAnyArgs(new ToolResult(0, ""));
+
+        Assert.Throws<FactoryException>(() => Sut.Run(_session, true, false));
+
+        Assert.Equal("scaffold: factory scaffold-hosting appservice-free: no IaC/envs/*.tfvars here; run it in the scaffold's root after dotnet new", (string?)Canary["error"]);
+    }
+
+    [Fact]
     public void Full_needs_the_tfvars_to_set_use_platform_in()
     {
         _canary.Options().Returns(new JsonObject { ["name"] = "canary", ["resource"] = "Item", ["db"] = "sqlite", ["ui"] = "none" });
@@ -481,61 +503,59 @@ public class CanaryServiceTests : CommandTestBase
 
     // --- canary-destroy ---------------------------------------------------------------------------
 
+    private void NoState() => _state.Outputs("me/factory-canary", "j000", Arg.Any<IReadOnlyCollection<string>>()).Returns((IReadOnlyDictionary<string, string?>?)null);
+
     private void Recorded(string teardown = "") =>
-        Files.Put(CanaryJson, $$"""{"fingerprint":"fp","status":"pass","repo":"me/factory-canary","log":"canary-3.log","n":3{{teardown}}}""");
+        Files.Put(CanaryJson, $$"""{"fingerprint":"fp","status":"pass","repo":"me/factory-canary","sha":"sha-c","log":"canary-3.log","n":3{{teardown}}}""");
 
     [Fact]
     public void Teardown_destroys_j000_records_down_appends_to_the_log_and_prints_down()
     {
         Recorded(""","teardown":{"status":"failed","error":"x","startedAt":null,"failures":2}""");
         Files.Put(Path.Combine(Home, "canary-3.log"), "## Smoke\n");
-        _hcp.WorkspaceId("factory-canary-j000").Returns("ws-0", (string?)null);
+        NoState();
 
         Assert.Equal(["down"], Sut.Teardown(_session));
 
         Assert.Equal("""{"status":"down","error":null,"startedAt":"2026-11-10T12:00:00.000Z","failures":0}""", Canary["teardown"]!.ToJsonString());
-        Assert.Equal("## Smoke\n\n\n## Destroy\nworkspace factory-canary-j000 destroyed and deleted" + Environment.NewLine, Files.Text(Path.Combine(Home, "canary-3.log")));
+        Assert.Equal("## Smoke\n\n\n## Destroy\nj000 destroyed" + Environment.NewLine, Files.Text(Path.Combine(Home, "canary-3.log")));
         Assert.Equal("""{"ts":"2026-11-10T12:00:00.000Z","job":"canary","kind":"destroy","detail":"down"}""", _session.Events.Single().ToJsonString());
-        _deploy.Received(1).RemovePreview("ws-0");
+        _deploy.Received(1).RemovePreview("me/factory-canary", "j000", "sha-c");
         _held.Received(1).Dispose();
     }
 
     [Fact]
-    public void A_teardown_that_fails_counts_it_and_keeps_HCPs_error()
+    public void A_teardown_that_fails_counts_it_and_keeps_its_error()
     {
         Recorded();
-        _hcp.WorkspaceId("factory-canary-j000").Returns("ws-0");
-        _deploy.RemovePreview("ws-0").Returns("destroy run ended errored: Error: rg still has resources");
+        _deploy.RemovePreview("me/factory-canary", "j000", "sha-c").Returns("destroy.yml ended failure: Error: rg still has resources");
 
         Assert.Equal(["failed"], Sut.Teardown(_session));
 
-        Assert.Equal(("failed", "destroy run ended errored: Error: rg still has resources", 1),
+        Assert.Equal(("failed", "destroy.yml ended failure: Error: rg still has resources", 1),
             ((string?)Canary["teardown"]!["status"], (string?)Canary["teardown"]!["error"], (int)Canary["teardown"]!["failures"]!));
-        Assert.Equal("failed: destroy run ended errored: Error: rg still has resources", (string?)_session.Events.Single()["detail"]);
+        Assert.Equal("failed: destroy.yml ended failure: Error: rg still has resources", (string?)_session.Events.Single()["detail"]);
     }
 
     [Fact]
-    public void A_workspace_still_there_after_its_destroy_or_an_error_on_the_way_is_a_failed_teardown()
+    public void State_still_there_after_its_destroy_or_an_error_on_the_way_is_a_failed_teardown()
     {
         Recorded();
-        _hcp.WorkspaceId("factory-canary-j000").Returns("ws-0");
         Assert.Equal(["failed"], Sut.Teardown(_session));
-        Assert.Equal("workspace factory-canary-j000 is still there", (string?)Canary["teardown"]!["error"]);
+        Assert.Equal("j000's Terraform state is still there", (string?)Canary["teardown"]!["error"]);
 
-        _hcp.WorkspaceId("factory-canary-j000").Returns(_ => throw new FactoryException("HCP 500 on GET x: y"));
+        _deploy.RemovePreview(default!, default!, default).ReturnsForAnyArgs(_ => throw new FactoryException("cannot dispatch destroy.yml: x"));
         Sut.Teardown(_session);
-        Assert.Equal(("HCP 500 on GET x: y", 2), ((string?)Canary["teardown"]!["error"], (int)Canary["teardown"]!["failures"]!));
+        Assert.Equal(("cannot dispatch destroy.yml: x", 2), ((string?)Canary["teardown"]!["error"], (int)Canary["teardown"]!["failures"]!));
     }
 
     [Fact]
-    public void A_teardown_with_no_workspace_or_no_canary_has_nothing_to_do()
+    public void A_teardown_with_no_canary_has_nothing_to_do()
     {
         Assert.Empty(Sut.Teardown(_session));
         Assert.Empty(_session.Events);
 
-        Recorded();
-        Assert.Equal(["down"], Sut.Teardown(_session));
-        _deploy.DidNotReceiveWithAnyArgs().RemovePreview(default!);
+        _deploy.DidNotReceiveWithAnyArgs().RemovePreview(default!, default!, default);
     }
 
     [Fact]

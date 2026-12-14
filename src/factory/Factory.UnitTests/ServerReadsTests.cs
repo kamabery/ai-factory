@@ -51,7 +51,7 @@ public class ServerReadsTests : ServerTestBase
     public void Ideate_config_names_mode_provider_owner_and_deploys_and_never_a_key()
     {
         Settings.Env("GITHUB_OWNER").Returns("kamabery");
-        Settings.Env("HCP_ORG").Returns("org");
+        Settings.Env("FACTORY_DEPLOYS").Returns("on");
         Settings.Env("ANTHROPIC_API_KEY").Returns("sk-secret");
         Settings.Mode.Returns("cloud");
         Settings.IdeaBlocker.Returns((string?)null);

@@ -14,8 +14,7 @@ namespace Factory.UnitTests;
 public class DeployServiceTests : CommandTestBase
 {
     private readonly FakeActions _gh = new();
-    private readonly IGitHubCredential _credential = Substitute.For<IGitHubCredential>();
-    private readonly IHcpClient _hcp = Substitute.For<IHcpClient>();
+    private readonly IPreviewState _state = Substitute.For<IPreviewState>();
     private readonly IToolRunner _tools = Substitute.For<IToolRunner>();
     private readonly IHttpProbe _probe = Substitute.For<IHttpProbe>();
     private readonly FakeGit _git = new FakeGit().On("rev-parse HEAD", 0, "sha-1");
@@ -23,6 +22,7 @@ public class DeployServiceTests : CommandTestBase
     private readonly DeployOptions _o = new();
     private readonly IPlatform _platform = Substitute.For<IPlatform>();
     private readonly ITelemetryProof _telemetry = Substitute.For<ITelemetryProof>();
+    private readonly IFlagRegister _flags = Substitute.For<IFlagRegister>();
     private readonly Dictionary<string, string?> _outs = new()
     {
         ["react_url"] = "https://web", ["api_url"] = "https://api", ["qa_user"] = "qa@x.test", ["qa_password"] = "pw-1",
@@ -33,23 +33,19 @@ public class DeployServiceTests : CommandTestBase
         _pause = new FakePause(Clock);
         _platform.Configured.Returns(true);
         _platform.Status().Returns("awake");
-        _credential.Token(Arg.Any<string?>()).Returns("pat");
-        foreach (var (k, v) in new[] { ("AZURE_GH_CLIENT_ID", "gh-app"), ("AZURE_TENANT_ID", "tenant"), ("AZURE_SUBSCRIPTION_ID", "sub"), ("HCP_ORG", "org"), ("HCP_TEAM_TOKEN", "team") })
+        foreach (var (k, v) in new[] { ("AZURE_GH_CLIENT_ID", "gh-app"), ("AZURE_TENANT_ID", "tenant"), ("AZURE_SUBSCRIPTION_ID", "sub"),
+            ("TF_STATE_ACCOUNT", "sttf"), ("AZURE_APPLY_CLIENT_ID", "apply"), ("TF_PLATFORM", "{ id = 1 }"), ("TF_DEPLOYER_OBJECT_ID", "dep") })
             DotEnv.Get(k).Returns(v);
-        _tools.Gh(default!, default, default).ReturnsForAnyArgs(new ToolResult(0, ""));
         _tools.Az(default!).ReturnsForAnyArgs(new ToolResult(0, "[]"));
         _tools.Signin(default!, default!).ReturnsForAnyArgs(new ToolResult(0, "step: signed in: Sign out is showing\nstep: /api/me answered 200"));
-        _hcp.EnsureProject(Arg.Any<string>()).Returns("prj-1");
-        _hcp.EnsureWorkspace(Arg.Any<string>(), Arg.Any<string>(), Arg.Any<string?>()).Returns(c => "ws-" + c.ArgAt<string>(0));
-        _hcp.Outputs(default!, default!).ReturnsForAnyArgs(_outs);
-        _hcp.RunLog(Arg.Any<string>()).Returns("run run-1: errored\nError: hcp says no");
-        _hcp.QueueDestroy(Arg.Any<string>()).Returns(new HcpRun("run-9", "applied"));
+        _state.Outputs(default!, default!, default!).ReturnsForAnyArgs(_outs);
         _probe.Get(default!, default).ReturnsForAnyArgs(new ProbeResult(200, "Healthy", "Kestrel"));
         _o.SigninRetrySeconds = "30";
         _telemetry.Prove(default!, default, default!, default!).ReturnsForAnyArgs(c => { c.ArgAt<List<string>?>(3)?.Add("pass in 30s"); return TelemetryOutcome.Pass; });
+        _flags.Register(default!, default!).ReturnsForAnyArgs(c => { c.ArgAt<List<string>?>(1)?.Add("flags: skipped: no flags.json"); return FlagRegisterOutcome.Skipped("no flags.json"); });
     }
 
-    private DeployService Sut => new(_gh.GitHub, _credential, _hcp, _tools, _probe, _git, Files, Paths, DotEnv, EnvSecrets.Over(DotEnv), _pause, _platform, _telemetry, Clock,
+    private DeployService Sut => new(_gh.GitHub, _state, _tools, _probe, _git, Files, Paths, DotEnv, _pause, _platform, _telemetry, _flags, Clock,
         Options.Create(_o), Options.Create(new FactoryOptions { TempPath = Path.Combine(Path.GetTempPath(), "deploy-tmp") }));
 
     private static (FakeSession Session, Job Job) InDeploy(int attempts = 1)
@@ -71,17 +67,11 @@ public class DeployServiceTests : CommandTestBase
         var r = Sut.Attempt(s, j, resume: false, since: null);
 
         Assert.True(r.Ok, r.Log);
-        Assert.Equal(("sha-1", "https://gh/runs/100", "ws-todo-j001", "2026-11-11T12:00:00Z"), (r.Sha, r.Run, r.WorkspaceId, r.DestroyAt));
+        Assert.Equal(("sha-1", "https://gh/runs/100", "2026-11-11T12:00:00Z"), (r.Sha, r.Run, r.DestroyAt));
         Assert.Equal("""{"frontend":"https://web","api":"https://api","health":"https://web/api/health"}""", r.Urls!.ToJsonString());
         Assert.Equal(1, s.Unlocks);
         Assert.Equal((Path.Combine(Work, "jobs", "J-001"), "-c auth push -q -f origin factory/J-001:factory/J-001"), _git.Calls[0]);
-        Received.InOrder(() =>
-        {
-            _hcp.EnsureProject("todo");
-            _hcp.EnsureWorkspace("todo-dev", "prj-1");
-            _hcp.EnsureWorkspace("todo-staging", "prj-1");
-            _hcp.EnsureWorkspace("todo-j001", "prj-1", "2026-11-11T12:00:00Z");
-        });
+        _state.Received(1).Outputs("o/todo", "j001", Arg.Is<IReadOnlyCollection<string>>(c => c.SequenceEqual(new[] { "qa_password" })));
         Assert.Contains("https://web/api/health answered 200 in 0s, server: Kestrel Healthy", Files.Text(JobFile("J-001", "smoke-2.log")));
         var signin = Files.Text(JobFile("J-001", "signin/smoke-2.log"))!;
         Assert.Contains("Sign out is showing", signin);
@@ -97,13 +87,13 @@ public class DeployServiceTests : CommandTestBase
 
         var r = Sut.Attempt(s, j, false, null);
 
-        Assert.Equal(new Cli.Abstractions.DeployAttempt(false, null, null, null, null, null, "## Push\nError: push failed: rejected"), r);
+        Assert.Equal(new Cli.Abstractions.DeployAttempt(false, null, null, null, null, "## Push\nError: push failed: rejected"), r);
         Assert.Equal(0, s.Unlocks);
         Assert.Empty(_gh.Requests);
     }
 
     [Fact]
-    public void A_failed_run_logs_GitHubs_failed_jobs_then_HCPs_run()
+    public void A_failed_run_logs_GitHubs_failed_jobs_and_keeps_when_it_expires()
     {
         var (s, j) = InDeploy();
         _gh.Conclusion = "failure";
@@ -111,8 +101,72 @@ public class DeployServiceTests : CommandTestBase
         var r = Sut.Attempt(s, j, false, null);
 
         Assert.False(r.Ok);
-        Assert.Equal("## GitHub\nrun https://gh/runs/100: failure\n--- job deploy\nError: boom\n\n## HCP\nrun run-1: errored\nError: hcp says no", r.Log);
+        Assert.Equal("## GitHub\nrun https://gh/runs/100: failure\n--- job deploy\nError: boom", r.Log);
+        // Failed, its resources may still be there, so sweep must know when to take them down.
+        Assert.Equal("2026-11-11T12:00:00Z", r.DestroyAt);
         _probe.DidNotReceiveWithAnyArgs().Get(default!, default);
+    }
+
+    // --- step 6a: flags (spec 28) ---------------------------------------------------------------
+
+    [Fact]
+    public void Flags_are_registered_in_the_clone_after_the_outputs_and_before_the_smoke_and_leave_their_lines()
+    {
+        var (s, j) = InDeploy(attempts: 2);
+
+        var r = Sut.Attempt(s, j, false, null);
+
+        Assert.True(r.Ok, r.Log);
+        Assert.Null(r.Note);
+        Received.InOrder(() =>
+        {
+            _state.Outputs(Arg.Any<string>(), Arg.Any<string>(), Arg.Any<IReadOnlyCollection<string>>());
+            _flags.Register(Path.Combine(Work, "jobs", "J-001"), Arg.Any<List<string>>());
+            _probe.Get("https://web/api/health", Arg.Any<TimeSpan>());
+        });
+        Assert.Equal("flags: skipped: no flags.json" + Environment.NewLine, Files.Text(JobFile("J-001", "flags-2.log")));
+    }
+
+    [Fact]
+    public void Flags_with_no_store_pass_the_attempt_and_carry_the_note()
+    {
+        var (s, j) = InDeploy();
+        _flags.Register(default!, default!).ReturnsForAnyArgs(FlagRegisterOutcome.Skipped("no flags_table in IaC/envs/ephemeral.tfvars", "flags register skipped: no flag store"));
+
+        var r = Sut.Attempt(s, j, false, null);
+
+        Assert.True(r.Ok, r.Log);
+        Assert.Equal("flags register skipped: no flag store", r.Note);
+    }
+
+    [Fact]
+    public void A_failed_registration_ends_the_log_with_a_flags_section_and_nothing_is_smoked()
+    {
+        var (s, j) = InDeploy();
+        _flags.Register(default!, default!).ReturnsForAnyArgs(c =>
+        {
+            c.ArgAt<List<string>>(1).Add("flags: added preview/tags-page = true");
+            return FlagRegisterOutcome.Failed("az storage entity insert dev/tags-page failed: ERROR: denied");
+        });
+
+        var r = Sut.Attempt(s, j, false, null);
+
+        Assert.False(r.Ok);
+        Assert.Equal("## Flags\nError: flags: az storage entity insert dev/tags-page failed: ERROR: denied\nflags: added preview/tags-page = true", r.Log);
+        _probe.DidNotReceiveWithAnyArgs().Get(default!, default);
+        Assert.Null(Files.Text(JobFile("J-001", "flags-1.log")));
+    }
+
+    [Fact]
+    public void The_front_end_is_smoked_as_a_browser_navigation_and_each_request_gets_90_seconds()
+    {
+        var (s, j) = InDeploy();
+
+        Sut.Attempt(s, j, false, null);
+
+        // F1 (template B): the API answers / with the UI only for an HTML navigation, and its first request takes 35-45 s.
+        _probe.Received(1).Get("https://web", TimeSpan.FromSeconds(90), "text/html");
+        _probe.Received(1).Get("https://web/api/health", TimeSpan.FromSeconds(90), null);
     }
 
     [Fact]
@@ -203,29 +257,26 @@ public class DeployServiceTests : CommandTestBase
     }
 
     [Fact]
-    public void A_step_that_throws_is_a_Factory_error_with_HCPs_log_once_there_is_a_workspace()
+    public void A_step_that_throws_is_a_Factory_error()
     {
         var (s, j) = InDeploy();
         _gh.Override = (m, p) => p.Contains("/dispatches", StringComparison.Ordinal) ? new GitHubResponse(422, new JsonObject { ["message"] = "No ref" }, null) : null;
 
-        Assert.Equal("## Factory\nError: cannot dispatch deploy.yml: GitHub 422: No ref\n\n## HCP\nrun run-1: errored\nError: hcp says no", Sut.Attempt(s, j, false, null).Log);
+        Assert.Equal("## Factory\nError: cannot dispatch deploy.yml: GitHub 422: No ref", Sut.Attempt(s, j, false, null).Log);
 
-        _hcp.ClearReceivedCalls();
         _gh.Override = (m, p) => p.EndsWith("/environments/preview", StringComparison.Ordinal) ? new GitHubResponse(403, new JsonObject { ["message"] = "denied" }, "environments=write") : null;
         var r = Sut.Attempt(s, j, false, null);
         Assert.Equal($"## Factory\nError: cannot create the preview environment: GitHub 403: denied; {GitHubErrors.AppNeeds("environments=write")}", r.Log);
-        Assert.Null(r.WorkspaceId);
-        _hcp.DidNotReceiveWithAnyArgs().EnsureProject(default!);
+        Assert.Null(r.DestroyAt);
     }
 
     [Fact]
-    public void An_HCP_log_that_cannot_be_read_leaves_only_the_error()
+    public void A_run_that_passes_but_leaves_no_state_is_a_Factory_error()
     {
         var (s, j) = InDeploy();
-        _gh.Override = (m, p) => p.Contains("/dispatches", StringComparison.Ordinal) ? new GitHubResponse(0, JsonValue.Create("refused"), null) : null;
-        _hcp.RunLog(Arg.Any<string>()).Throws(new FactoryException("HCP 500"));
+        _state.Outputs(default!, default!, default!).ReturnsForAnyArgs((IReadOnlyDictionary<string, string?>?)null);
 
-        Assert.Equal("## Factory\nError: cannot dispatch deploy.yml: GitHub 0: refused", Sut.Attempt(s, j, false, null).Log);
+        Assert.Equal("## Factory\nError: deploy.yml passed, but j001 has no Terraform state", Sut.Attempt(s, j, false, null).Log);
     }
 
     [Theory]
@@ -338,18 +389,18 @@ public class DeployServiceTests : CommandTestBase
     // --- GitHub and Azure preparation -------------------------------------------------------------
 
     [Fact]
-    public void PrepareGitHub_sets_the_preview_variables_the_secret_through_gh_and_creates_the_federated_credential()
+    public void PrepareGitHub_sets_the_previews_and_the_repos_variables_and_creates_the_federated_credential()
     {
         _gh.Override = (m, p) => m == "POST" && p.EndsWith("/actions/variables", StringComparison.Ordinal) ? new GitHubResponse(409, null, null) : null;
 
         Sut.PrepareGitHub("o/todo");
 
-        Assert.Equal(["AZURE_CLIENT_ID", "AZURE_TENANT_ID", "AZURE_SUBSCRIPTION_ID", "TF_CLOUD_ORGANIZATION"],
-            _gh.To("/variables").Where(r => r.Method == "POST").Select(r => (string?)r.Body!["name"]));
-        var patch = _gh.Requests.Single(r => r.Method == "PATCH");
-        Assert.Equal(("/repos/o/todo/actions/variables/TF_CLOUD_ORGANIZATION", "org"), (patch.Path, (string?)patch.Body!["value"]));
-        _tools.Received(1).Gh(Arg.Is<IReadOnlyList<string>>(a => a.SequenceEqual(new[] { "secret", "set", "TF_API_TOKEN", "--env", "preview", "--repo", "o/todo" })),
-            "team", Arg.Is<IReadOnlyDictionary<string, string?>>(e => e["GH_TOKEN"] == "pat"));
+        Assert.Equal(["AZURE_CLIENT_ID=gh-app", "AZURE_TENANT_ID=tenant", "AZURE_SUBSCRIPTION_ID=sub"],
+            _gh.To("/environments/preview/variables").Select(r => $"{r.Body!["name"]}={r.Body!["value"]}"));
+        // The repo's: a job that calls a reusable workflow cannot name an environment.
+        Assert.Equal(["TF_STATE_ACCOUNT=sttf", "AZURE_APPLY_CLIENT_ID=apply", "AZURE_TENANT_ID=tenant", "AZURE_SUBSCRIPTION_ID=sub", "TF_PLATFORM={ id = 1 }", "TF_DEPLOYER_OBJECT_ID=dep"],
+            _gh.To("/actions/variables/").Select(r => $"{r.Body!["name"]}={r.Body!["value"]}"));
+        Assert.All(_gh.To("/actions/variables/"), r => Assert.Equal("PATCH", r.Method));
         _tools.Received(1).Az(Arg.Is<IReadOnlyList<string>>(a => string.Join(' ', a).StartsWith("ad app federated-credential create --id gh-app --parameters @", StringComparison.Ordinal)));
         Assert.DoesNotContain(Files.Writes, w => Files.Text(w) is not null);
     }
@@ -401,12 +452,6 @@ public class DeployServiceTests : CommandTestBase
         Assert.Equal("cannot read the OIDC subject format: GitHub 500: x", Refusal());
 
         _gh.Override = null;
-        _tools.Gh(default!, default, default).ReturnsForAnyArgs(new ToolResult(1, "failed to set secret: HTTP 403: Resource not accessible"));
-        Assert.Equal($"gh secret set failed: failed to set secret: HTTP 403: Resource not accessible; {GitHubErrors.AppNeeds("secrets=write")}", Refusal());
-        _tools.Gh(default!, default, default).ReturnsForAnyArgs(new ToolResult(1, "network down"));
-        Assert.Equal("gh secret set failed: network down", Refusal());
-
-        _tools.Gh(default!, default, default).ReturnsForAnyArgs(new ToolResult(0, ""));
         _tools.Az(Arg.Is<IReadOnlyList<string>>(a => a[3] == "list")).Returns(new ToolResult(1, "az login first"));
         Assert.Equal("az federated-credential list failed: az login first", Refusal());
 
@@ -415,8 +460,35 @@ public class DeployServiceTests : CommandTestBase
         Assert.Equal("az federated-credential create failed: Insufficient privileges", Refusal());
         Assert.DoesNotContain(Files.Writes, w => Files.Text(w) is not null);
 
-        DotEnv.Get("HCP_TEAM_TOKEN").Returns((string?)null);
-        Assert.Equal("HCP_TEAM_TOKEN is not set in .env", Refusal());
+        DotEnv.Get("TF_PLATFORM").Returns((string?)null);
+        Assert.Equal("TF_PLATFORM is not set in .env; run factory previews-env", Refusal());
+    }
+
+    [Fact]
+    public void PrepareGitHub_sets_the_External_tenants_apply_identity_when_there_is_one()
+    {
+        DotEnv.Get("ENTRA_APPLY_CLIENT_ID").Returns("ext");
+
+        Sut.PrepareGitHub("o/todo");
+
+        Assert.Equal("ENTRA_APPLY_CLIENT_ID=ext", _gh.To("/actions/variables").Select(r => $"{r.Body!["name"]}={r.Body!["value"]}").Last());
+    }
+
+    // --- step 0a ----------------------------------------------------------------------------------
+
+    [Theory]
+    [InlineData("    uses: kamabery/ai-factory/.github/workflows/preview-terraform.yml@main\n", 200, true)]
+    [InlineData("    uses: kamabery/ai-factory/.github/workflows/preview-terraform.yml@main\n", 404, false)]
+    [InlineData("    uses: hashicorp/setup-terraform@v3\n", 200, false)]
+    [InlineData(null, 200, false)]
+    public void A_target_is_migrated_when_its_branch_calls_the_locked_workflow_and_its_main_has_destroy_yml(string? yml, int status, bool migrated)
+    {
+        var wt = Path.Combine(Work, "jobs", "J-001");
+        if (yml is not null) Files.Put(Path.Combine(wt, ".github", "workflows", "deploy.yml"), yml);
+        _gh.Override = (m, p) => p == "/repos/o/todo/actions/workflows/destroy.yml" ? new GitHubResponse(status, new JsonObject(), null) : null;
+
+        Assert.Equal(migrated ? null : "o/todo still deploys through HCP Terraform: run aspire-addon infra adopt in it and merge that to main (docs/DEPLOY.md, \"Moving a target off HCP Terraform\")",
+            Sut.NotMigrated("o/todo", wt));
     }
 
     // --- smokes -----------------------------------------------------------------------------------
@@ -438,9 +510,9 @@ public class DeployServiceTests : CommandTestBase
     public void Smoke_with_no_health_url_fails_at_once_and_an_api_only_preview_probes_health_alone()
     {
         var lines = new List<string>();
-        Assert.Equal("smoke: the workspace has no api_url output", Sut.Smoke(new JsonObject { ["health"] = null }, lines));
+        Assert.Equal("smoke: the preview has no api_url output", Sut.Smoke(new JsonObject { ["health"] = null }, lines));
         Assert.Equal(["no api_url output"], lines);
-        Assert.Equal("smoke: the workspace has no api_url output", Sut.Smoke(null, lines));
+        Assert.Equal("smoke: the preview has no api_url output", Sut.Smoke(null, lines));
 
         lines.Clear();
         _probe.Get(default!, default).ReturnsForAnyArgs(new ProbeResult(200, new string('x', 300), "Kestrel"));
@@ -516,18 +588,75 @@ public class DeployServiceTests : CommandTestBase
 
     // --- destroy ----------------------------------------------------------------------------------
 
+    private string? Remove(string? commit = "sha-0") => Sut.RemovePreview("o/todo", "j001", commit);
+
     [Fact]
-    public void RemovePreview_destroys_then_deletes_the_workspace_and_waits_out_HCPs_409()
+    public void RemovePreview_dispatches_destroy_yml_on_main_at_the_commit_last_applied()
     {
-        _hcp.QueueDestroy("ws-1").Returns(new HcpRun("run-9", "applying"));
-        _hcp.Run("run-9").Returns(new HcpRun("run-9", "applying"), new HcpRun("run-9", "applied"));
-        var busy = 2;
-        _hcp.When(h => h.SafeDelete("ws-1")).Do(_ => { if (busy-- > 0) throw new FactoryException("HCP 409 on POST /workspaces/ws-1/actions/safe-delete: processing"); });
+        Assert.Null(Remove());
 
-        Assert.Null(Sut.RemovePreview("ws-1"));
+        var sent = _gh.To("/dispatches").Single();
+        Assert.Equal("/repos/o/todo/actions/workflows/destroy.yml/dispatches", sent.Path);
+        Assert.Equal("""{"ref":"main","inputs":{"environment":"j001","commit":"sha-0"}}""", sent.Body!.ToJsonString());
+    }
 
-        _hcp.Received(3).SafeDelete("ws-1");
-        Assert.Equal(4, _pause.Sleeps.Count);
+    [Fact]
+    public void RemovePreview_of_a_preview_with_no_state_dispatches_nothing_and_wakes_nothing()
+    {
+        // J-018: no apply ever reached it.
+        _platform.Status().Returns("asleep");
+        _state.Outputs("o/todo", "j001", Arg.Any<IReadOnlyCollection<string>>()).Returns((IReadOnlyDictionary<string, string?>?)null);
+
+        Assert.Null(Remove(commit: null));
+
+        Assert.Empty(_gh.Requests);
+        _platform.DidNotReceive().Start();
+    }
+
+    [Fact]
+    public void RemovePreview_with_state_but_no_commit_says_so()
+    {
+        Assert.Equal("no commit is recorded for j001, so there is nothing to destroy it with", Remove(commit: null));
+        Assert.Empty(_gh.Requests);
+    }
+
+    [Fact]
+    public void RemovePreview_waits_on_this_previews_destroy_that_is_still_going_and_not_on_anothers()
+    {
+        var other = _gh.AddRun(6, "m", "in_progress", branch: "main");
+        other["display_title"] = "destroy j002";
+        var going = _gh.AddRun(5, "m", "in_progress", branch: "main");
+        going["display_title"] = "destroy j001";
+        _pause.Meanwhile = () => { going["status"] = "completed"; going["conclusion"] = "success"; };
+
+        Assert.Null(Remove());
+
+        Assert.Empty(_gh.To("/dispatches"));
+        Assert.Equal("/repos/o/todo/actions/workflows/destroy.yml/runs?branch=main&event=workflow_dispatch", _gh.Requests[0].Path);
+    }
+
+    [Fact]
+    public void A_destroy_that_already_finished_is_not_taken_for_this_one()
+    {
+        // The preview was redeployed since, so there is something to destroy again.
+        _gh.AddRun(5, "m", "completed", "success", "main")["display_title"] = "destroy j001";
+
+        Assert.Null(Remove());
+
+        Assert.Single(_gh.To("/dispatches"));
+    }
+
+    [Fact]
+    public void RemovePreview_takes_the_run_named_for_this_preview_as_the_one_it_dispatched()
+    {
+        // Another preview's destroy, dispatched at the same moment, must not answer for this one.
+        _gh.Override = (m, p) =>
+        {
+            if (m == "POST" && p.EndsWith("/dispatches", StringComparison.Ordinal))
+                _gh.AddRun(50, "m", "completed", "failure", "main")["display_title"] = "destroy j002";
+            return null;
+        };
+        Assert.Null(Remove());
     }
 
     [Fact]
@@ -535,91 +664,54 @@ public class DeployServiceTests : CommandTestBase
     {
         // Spec 24: a destroy drops the preview's database and role on the platform server, which must be running.
         _platform.Status().Returns("asleep");
-        Assert.Null(Sut.RemovePreview("ws-1"));
-        Received.InOrder(() => { _platform.Start(); _hcp.QueueDestroy("ws-1"); });
+        var dispatched = -1;
+        _platform.Start().Returns(_ => { dispatched = _gh.To("/dispatches").Count(); return "awake"; });
+        Assert.Null(Remove());
+        Assert.Equal(0, dispatched);
     }
 
     [Fact]
     public void RemovePreview_with_an_awake_platform_does_not_start_it()
     {
-        Assert.Null(Sut.RemovePreview("ws-1"));
+        Assert.Null(Remove());
         _platform.DidNotReceive().Start();
     }
 
     [Fact]
-    public void RemovePreview_whose_wake_fails_answers_the_refusal_and_queues_nothing()
+    public void RemovePreview_whose_wake_fails_answers_the_refusal_and_dispatches_nothing()
     {
         _platform.Status().Returns("asleep");
         _platform.Start().Returns<string>(_ => throw new FactoryException("platform refused: az start failed: ERROR: quota"));
-        Assert.Equal("platform refused: az start failed: ERROR: quota", Sut.RemovePreview("ws-1"));
-        _hcp.DidNotReceiveWithAnyArgs().QueueDestroy(default!);
-    }
-
-    [Theory]
-    [InlineData("planned_and_finished")]
-    [InlineData("applied")]
-    public void RemovePreview_takes_nothing_left_to_destroy_as_done(string status)
-    {
-        // J-025: planned_and_finished, the workspace was already empty.
-        _hcp.QueueDestroy("ws-1").Returns(new HcpRun("run-9", status));
-        Assert.Null(Sut.RemovePreview("ws-1"));
-        _hcp.Received(1).SafeDelete("ws-1");
+        Assert.Equal("platform refused: az start failed: ERROR: quota", Remove());
+        Assert.Empty(_gh.Requests);
     }
 
     [Fact]
-    public void RemovePreview_deletes_a_workspace_no_apply_ever_reached()
+    public void A_destroy_that_fails_gives_its_runs_first_error()
     {
-        // J-018: the destroy run is refused with 422 Configuration version is missing.
-        var refusal = "HCP 422 on POST /runs: Configuration version is missing";
-        _hcp.QueueDestroy("ws-1").Returns(_ => throw new FactoryException(refusal));
-        Assert.Null(Sut.RemovePreview("ws-1"));
-        _hcp.Received(1).SafeDelete("ws-1");
-
-        refusal = "HCP 500 on POST /runs: down";
-        Assert.Equal("HCP 500 on POST /runs: down", Assert.Throws<FactoryException>(() => Sut.RemovePreview("ws-1")).Message);
+        _gh.Conclusion = "failure";
+        Assert.Equal("destroy.yml ended failure: Error: boom", Remove());
     }
 
     [Fact]
-    public void A_destroy_that_errors_gives_HCPs_own_first_error_and_keeps_the_workspace()
-    {
-        // canary-8's said only "errored"; the reason was in HCP's apply log.
-        _hcp.QueueDestroy("ws-1").Returns(new HcpRun("run-9", "errored"));
-        Assert.Equal("destroy run ended errored: Error: hcp says no", Sut.RemovePreview("ws-1"));
-        _hcp.DidNotReceiveWithAnyArgs().SafeDelete(default!);
-
-        _hcp.RunLog("ws-1").Throws(new FactoryException("HCP 500"));
-        Assert.Equal("destroy run ended errored", Sut.RemovePreview("ws-1"));
-    }
-
-    [Fact]
-    public void A_destroy_that_outlives_the_timeout_ends_timed_out_and_a_409_that_outlives_five_minutes_is_thrown()
+    public void A_destroy_that_outlives_the_timeout_is_thrown()
     {
         _o.TimeoutMinutes = "1";
         _o.PollSeconds = "40";
-        _hcp.QueueDestroy("ws-1").Returns(new HcpRun("run-9", "applying"));
-        _hcp.Run("run-9").Returns(new HcpRun("run-9", "applying"));
-        Assert.StartsWith("destroy run ended timed out", Sut.RemovePreview("ws-1"));
-
-        _hcp.QueueDestroy("ws-1").Returns(new HcpRun("run-9", "applied"));
-        _hcp.When(h => h.SafeDelete("ws-1")).Do(_ => throw new FactoryException("HCP 409 on POST x: busy"));
-        Assert.Equal("HCP 409 on POST x: busy", Assert.Throws<FactoryException>(() => Sut.RemovePreview("ws-1")).Message);
+        _gh.Looks = 1000;
+        Assert.Equal("destroy.yml did not finish in time: https://gh/runs/100", Assert.Throws<FactoryException>(() => Remove()).Message);
     }
 
     [Fact]
-    public void Destroy_uses_the_recorded_workspace_else_looks_it_up_and_returns_any_error()
+    public void Destroy_uses_the_recorded_commit_unlocked_and_returns_any_error()
     {
         var (s, j) = InDeploy();
-        j.Node["deploy"]!["workspaceId"] = "ws-known";
+        j.Node["deploy"]!["sha"] = "sha-9";
         Assert.Null(Sut.Destroy(s, j));
-        _hcp.Received(1).QueueDestroy("ws-known");
-        _hcp.DidNotReceiveWithAnyArgs().WorkspaceId(default!);
+        Assert.Equal("sha-9", (string?)_gh.To("/dispatches").Single().Body!["inputs"]!["commit"]);
         Assert.Equal(1, s.Unlocks);
 
-        j.Node["deploy"]!["workspaceId"] = null;
-        _hcp.WorkspaceId("todo-j001").Returns((string?)null);
-        Assert.Null(Sut.Destroy(s, j));
-
-        _hcp.WorkspaceId("todo-j001").Throws(new FactoryException("HCP_TOKEN is not set in .env"));
-        Assert.Equal("HCP_TOKEN is not set in .env", Sut.Destroy(s, j));
+        _state.Outputs(default!, default!, default!).ReturnsForAnyArgs(_ => throw new FactoryException("TF_STATE_ACCOUNT is not set in .env; run factory previews-env"));
+        Assert.Equal("TF_STATE_ACCOUNT is not set in .env; run factory previews-env", Sut.Destroy(s, j));
     }
 }

@@ -9,7 +9,7 @@ namespace Factory.Cli;
 
 /// <summary>
 /// <c>factory previews-env [--from &lt;file&gt;]</c> (contract, "Deploy"): the preview setup's <c>dotenv</c> output into .env,
-/// by init's rule. Never HCP_ORG: turning deploys on stays the human's.
+/// by init's rule. Never FACTORY_DEPLOYS: turning deploys on stays the human's.
 /// </summary>
 public sealed class PreviewsEnvCommand(CliEnvironment host, IFactoryPaths paths, IProcessRunner processes, IFileStore files, EnvSettings env) : IStandaloneCommand
 {

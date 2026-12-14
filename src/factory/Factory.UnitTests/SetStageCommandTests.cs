@@ -56,7 +56,7 @@ public class SetStageCommandTests : CommandTestBase
     [InlineData(CanaryState.None, false)]
     public void A_job_waiting_in_canary_goes_to_build_only_after_a_pass(CanaryState state, bool moves)
     {
-        DotEnv.Get("HCP_ORG").Returns("org");
+        DotEnv.Get("FACTORY_DEPLOYS").Returns("on");
         _canary.State().Returns(state);
         var s = FakeSession.With(Approved("J-001").With("stage", "canary"));
 
@@ -69,7 +69,7 @@ public class SetStageCommandTests : CommandTestBase
     [Fact]
     public void A_deployable_head_held_for_the_canary_lets_a_bootstrap_behind_it_through()
     {
-        DotEnv.Get("HCP_ORG").Returns("org");
+        DotEnv.Get("FACTORY_DEPLOYS").Returns("on");
         _canary.State().Returns(CanaryState.None);
         var s = FakeSession.With(Approved("J-001"), Approved("J-002", "2026-02-01T00:00:00.000Z").With("kind", "bootstrap"));
 
@@ -196,7 +196,7 @@ public class SetStageCommandTests : CommandTestBase
     [Fact]
     public void Build_to_review_with_paths_outside_scope_blocks_a_deployable_job_listing_them()
     {
-        DotEnv.Get("HCP_ORG").Returns("org");
+        DotEnv.Get("FACTORY_DEPLOYS").Returns("on");
         var s = FakeSession.With(Jobs.New("J-001", "build"));
         Files.Put(JobFile("J-001", "round-1/build.md"), "# Build");
         Files.Put(JobFile("J-001", "spec.md"), "## Scope\n- In:\n  - `src/**`\n");
@@ -297,7 +297,7 @@ public class SetStageCommandTests : CommandTestBase
     [Fact]
     public void The_orchestrator_escalates_a_building_job_to_ready_or_blocked()
     {
-        DotEnv.Get("HCP_ORG").Returns("org");
+        DotEnv.Get("FACTORY_DEPLOYS").Returns("on");
         var s = FakeSession.With(Jobs.New("J-001", "build"), Jobs.New("J-002", "gate"));
 
         Sut.Run(Args("set-stage", "J-001", "ready", "-Reason", "escalated", "-Detail", "stuck"), s);

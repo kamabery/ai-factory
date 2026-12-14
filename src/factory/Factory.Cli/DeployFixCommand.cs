@@ -26,7 +26,7 @@ public sealed class DeployFixCommand(IFactoryPaths paths, IFileStore files, IDot
         if (PsJsonReader.Int(j.Node["deployFixes"]) >= Preview.MaxDeployFixes)
         {
             var first = SpecText.FirstLine(text)?.TrimEnd();
-            BoardMoves.Move(session, j, Transitions.EscalationStage(j, dotEnv.Get("HCP_ORG") is not null), "orchestrator", clock, "deploy-fix-rounds", first);
+            BoardMoves.Move(session, j, Transitions.EscalationStage(j, Deploys.On(dotEnv)), "orchestrator", clock, "deploy-fix-rounds", first);
             return CommandResult.Ok(j.Stage);
         }
         var round = j.Round + 1;

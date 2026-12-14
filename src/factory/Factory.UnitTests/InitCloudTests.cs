@@ -30,7 +30,7 @@ public class InitCloudTests
         _local.Get(Arg.Any<string>()).Returns((string?)null);
         _local.Get("GITHUB_APP_ID").Returns("123");
         _local.Get("GITHUB_APP_PRIVATE_KEY").Returns("-----BEGIN KEY-----");
-        _local.Get("HCP_TOKEN").Returns("hcp");
+        _local.Get("GITHUB_USER_TOKEN").Returns("hcp");
     }
 
     private ISecretStore VaultFor(string uri)
@@ -53,19 +53,19 @@ public class InitCloudTests
     [Fact]
     public void Copies_each_secret_this_machine_holds_into_the_vault_never_printing_a_value_then_names_the_dashboard()
     {
-        _vault["HCP_TOKEN"] = "hcp";
+        _vault["GITHUB_USER_TOKEN"] = "hcp";
 
         var r = Run();
 
         Assert.Equal((0, """
             GITHUB_APP_ID: set
             GITHUB_APP_PRIVATE_KEY: set
-            HCP_TOKEN: unchanged
+            GITHUB_USER_TOKEN: unchanged
             dashboard: https://factory.example.azurecontainerapps.io
 
             """.ReplaceLineEndings("\n"), ""), r);
         Assert.Equal(Vault, _vaultUri);
-        Assert.Equal(new Dictionary<string, string> { ["GITHUB_APP_ID"] = "123", ["GITHUB_APP_PRIVATE_KEY"] = "-----BEGIN KEY-----", ["HCP_TOKEN"] = "hcp" }, _vault);
+        Assert.Equal(new Dictionary<string, string> { ["GITHUB_APP_ID"] = "123", ["GITHUB_APP_PRIVATE_KEY"] = "-----BEGIN KEY-----", ["GITHUB_USER_TOKEN"] = "hcp" }, _vault);
         _proc.Received(1).Run("terraform", Arg.Is<IReadOnlyList<string>>(a => a.SequenceEqual(new[] { $"-chdir={Infra}", "output", "-json" })), Infra);
     }
 

@@ -12,7 +12,7 @@ namespace Factory.Cli;
 /// </summary>
 public sealed class ContainerCommand(IFactoryPaths paths, IProcessRunner processes, IFileStore files, IPause pause, IDetachedCommands detached, TemplateWorkspace templates, CliEnvironment host) : IStandaloneCommand
 {
-    private static readonly string[] Settings = ["GITHUB_", "HCP_", "AZURE_", "FACTORY_"];
+    private static readonly string[] Settings = ["GITHUB_", "AZURE_", "ENTRA_", "TF_", "FACTORY_"];
 
     public string Name => "container";
 

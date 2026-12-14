@@ -6,9 +6,8 @@ using Factory.Store.Abstractions;
 namespace Factory.Cli;
 
 /// <summary>
-/// <c>destroy &lt;id&gt;</c> (contract, "Deploy"): the job's preview down, resources then workspace, recorded on the job; it never
-/// moves the job. A failure puts the status back, counts it and keeps its error, for <c>sweep</c> to retry: HCP's
-/// auto-destroy fires once, so it is no backstop for a destroy that errors.
+/// <c>destroy &lt;id&gt;</c> (contract, "Deploy"): the job's preview down, recorded on the job; it never
+/// moves the job. A failure puts the status back, counts it and keeps its error, for <c>sweep</c> to retry.
 /// </summary>
 public sealed class DestroyCommand(IDeployService deploy, TimeProvider clock) : ICommand
 {

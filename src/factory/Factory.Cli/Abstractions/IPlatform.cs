@@ -7,7 +7,7 @@ namespace Factory.Cli.Abstractions;
 public interface IPlatform
 {
     /// <summary>
-    /// Whether deploys are on (HCP_ORG) and FACTORY_PLATFORM_SERVER_ID is set. A deploy or canary wakes the server only
+    /// Whether deploys are on and FACTORY_PLATFORM_SERVER_ID is set. A deploy or canary wakes the server only
     /// then, so an .env from before spec 24 deploys as it did.
     /// </summary>
     bool Configured { get; }

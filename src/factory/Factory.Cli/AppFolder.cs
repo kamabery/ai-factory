@@ -7,15 +7,18 @@ namespace Factory.Cli;
 /// <summary>
 /// The host's app folder (contract, "Host", Publishing): the package's <c>tools/&lt;tfm&gt;/any/</c> files and the CLI's
 /// launcher go into <c>app.new</c>, then <c>app</c> becomes <c>app.old</c>, <c>app.new</c> becomes <c>app</c>, and
-/// <c>app.old</c> is deleted. Windows will not move a folder holding a running program's files: then nothing changes.
+/// <c>app.old</c> is deleted. Windows will not move a folder holding a running program's files: then nothing changes, and the refusal names the
+/// processes holding it (<see cref="RestartManager"/>).
 /// A virus scanner can hold the fresh <c>app.new</c> for a moment, so that move is retried; if it never goes, the old
 /// app is put back. An <c>app.old</c> with no <c>app</c> is a swap cut short, and is put back before anything else.
 /// </summary>
-public sealed class AppFolder(Action<string, string> move, Action<TimeSpan> pause) : IAppFolder
+public sealed class AppFolder(Action<string, string> move, Action<TimeSpan> pause, Func<string, IReadOnlyList<string>> holders) : IAppFolder
 {
     private const int Tries = 10;
 
-    public AppFolder() : this(Directory.Move, Thread.Sleep) { }
+    public AppFolder() : this(Directory.Move, Thread.Sleep, RestartManager.Holders) { }
+
+    public AppFolder(Action<string, string> move, Action<TimeSpan> pause) : this(move, pause, _ => []) { }
 
     public void Replace(string package, string launcher, string app)
     {
@@ -46,7 +49,9 @@ public sealed class AppFolder(Action<string, string> move, Action<TimeSpan> paus
                 try { move(app, old); }
                 catch (Exception e) when (e is IOException or UnauthorizedAccessException)
                 {
-                    throw new FactoryException($"host publish refused: {app} is in use: {e.Message.Trim()} (a factory command from it may still be running)");
+                    var held = holders(app);
+                    throw new FactoryException($"host publish refused: {app} is in use: {e.Message.Trim()} "
+                        + (held.Count > 0 ? $"held by {string.Join(", ", held)}" : "(a factory command from it may still be running)"));
                 }
             }
             MoveIn(stage, app, old);

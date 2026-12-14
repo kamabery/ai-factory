@@ -1,17 +1,19 @@
-# The one-time setup ephemeral previews run on (docs/DEPLOY.md; contract, "Deploy"): the identities GitHub Actions and
-# HCP Terraform sign in as, their roles and federated credentials, the Entra External ID tenant's user flow and app,
-# the shared platform, the HCP variable set every preview reads, and the budget. Applied by hand, never by `factory`.
+# The one-time setup ephemeral previews run on (docs/DEPLOY.md; contract, "Deploy"): the identity GitHub Actions builds
+# as, its role, the Entra External ID tenant's user flow and apply app, the shared platform, and the budget. The identity
+# that runs previews' Terraform is factory/infra/tfstate's, so apply that first. Applied by hand, never by `factory`.
 #
-# State in HCP Terraform, workspace factory-setup, execution mode local: it runs here, under your `az login` (a work
-# account such as factory-admin, never a personal one) and `terraform login`. Organization from TF_CLOUD_ORGANIZATION.
+# Its Terraform state is in factory/infra/tfstate's account; it runs here, under your `az login` (a work account such as
+# factory-admin, never a personal one).
 
 terraform {
   required_version = ">= 1.9.0"
 
-  cloud {
-    workspaces {
-      name = "factory-setup"
-    }
+  # The account's name is passed at init (factory/infra/tfstate's storage_account output):
+  # terraform init -backend-config="storage_account_name=<account>"
+  backend "azurerm" {
+    container_name   = "roots"
+    key              = "previews.tfstate"
+    use_azuread_auth = true
   }
 
   required_providers {
@@ -26,10 +28,6 @@ terraform {
     msgraph = {
       source  = "microsoft/msgraph"
       version = "~> 0.6"
-    }
-    tfe = {
-      source  = "hashicorp/tfe"
-      version = "~> 0.84"
     }
     random = {
       source  = "hashicorp/random"
@@ -67,8 +65,4 @@ provider "msgraph" {
   alias     = "external"
   tenant_id = coalesce(var.external_tenant_id, var.tenant_id)
   use_cli   = true
-}
-
-provider "tfe" {
-  organization = var.hcp_org
 }

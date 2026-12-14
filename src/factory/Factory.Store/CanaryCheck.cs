@@ -13,7 +13,7 @@ namespace Factory.Store;
 /// The canary's state and fingerprint (contract, "Canary"): what the deploy path depends on, hashed, so a change to any
 /// of it makes deployable jobs wait for a fresh canary pass.
 /// </summary>
-public sealed partial class CanaryCheck(IFactoryPaths paths, IFileStore files, IDotEnv dotEnv, IHcpClient hcp) : ICanary
+public sealed partial class CanaryCheck(IFactoryPaths paths, IFileStore files, IDotEnv dotEnv) : ICanary
 {
     // Sort-Object compares strings in the current culture, ignoring case.
     private static readonly StringComparer PsOrder = StringComparer.Create(CultureInfo.CurrentCulture, ignoreCase: true);
@@ -30,7 +30,7 @@ public sealed partial class CanaryCheck(IFactoryPaths paths, IFileStore files, I
 
     public string Version => PackageVersion;
 
-    /// <summary>The fingerprint's lines in their four groups, in order (contract, "Canary", "Why it is due").</summary>
+    /// <summary>The fingerprint's lines in their three groups, in order (contract, "Canary", "Why it is due").</summary>
     private List<(string Name, List<string> Lines)> Groups()
     {
         var deploy = new List<string>();
@@ -49,10 +49,8 @@ public sealed partial class CanaryCheck(IFactoryPaths paths, IFileStore files, I
         var nupkg = Path.Combine(t, "artifacts", "nupkg");
         inputs.AddRange(files.Files(nupkg).Where(f => Path.GetDirectoryName(f.Path) == Path.GetFullPath(nupkg) && f.Path.EndsWith(".nupkg", StringComparison.OrdinalIgnoreCase)).Select(f => f.Path));
         var templates = inputs.OrderBy(p => p, PsOrder).Select(p => $"{Path.GetRelativePath(t, p).Replace('\\', '/')} {Hash(p)}").ToList();
-        var varset = hcp.VarsetVars().OrderBy(v => v.Category, PsOrder).ThenBy(v => v.Key, PsOrder)
-            .Select(v => $"var {v.Category} {v.Key} {(v.Sensitive ? "<sensitive>" : v.Value ?? "")}").ToList();
         List<string> settings = [$"canary {Repo()} {PsJson.WriteCompact(Options())}"];
-        return [("deploy", deploy), ("templates", templates), ("varset", varset), ("settings", settings)];
+        return [("deploy", deploy), ("templates", templates), ("settings", settings)];
     }
 
     private static string Sha(string text) => Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(text))).ToLowerInvariant();
@@ -65,8 +63,8 @@ public sealed partial class CanaryCheck(IFactoryPaths paths, IFileStore files, I
     /// <summary>The deploy path's .NET code (contract, "Canary"): a change to any of it invalidates the last canary.</summary>
     public static readonly IReadOnlyList<string> DeployCode =
     [
-        "src/factory/Factory.Cli/DeployService.cs", "src/factory/Factory.Cli/CanaryService.cs", "src/factory/Factory.Cli/TelemetryProof.cs",
-        "src/factory/Factory.Store/HcpClient.cs", "src/factory/Factory.Store/GitHubClient.cs", "src/factory/Factory.Store/ToolRunner.cs",
+        "src/factory/Factory.Cli/DeployService.cs", "src/factory/Factory.Cli/CanaryService.cs", "src/factory/Factory.Cli/TelemetryProof.cs", "src/factory/Factory.Cli/FlagRegister.cs",
+        "src/factory/Factory.Store/PreviewState.cs", "src/factory/Factory.Store/GitHubClient.cs", "src/factory/Factory.Store/ToolRunner.cs",
     ];
 
     // Hashed with LF endings, so a Windows checkout (autocrlf) and a Linux one agree.

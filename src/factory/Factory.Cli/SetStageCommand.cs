@@ -3,6 +3,7 @@ using System.Text.RegularExpressions;
 using Factory.Cli.Abstractions;
 using Factory.Core;
 using Factory.Core.Abstractions;
+using Factory.Store;
 using Factory.Store.Abstractions;
 
 namespace Factory.Cli;
@@ -26,7 +27,7 @@ public sealed partial class SetStageCommand(
         var j = board.Job(args.Arg(1));
         var to = args.Arg(2);
         var by = args.Named("By") is { Length: > 0 } b ? b : "orchestrator";
-        var deploysOn = dotEnv.Get("HCP_ORG") is not null;
+        var deploysOn = Deploys.On(dotEnv);
         var now = clock.GetUtcNow();
         var from = j.Stage;
         // factory.ps1's messages name the move as its switch clause spells it: "approved->build", "approved->$to".

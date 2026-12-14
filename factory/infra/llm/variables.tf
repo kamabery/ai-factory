@@ -60,12 +60,3 @@ variable "location" {
   type        = string
   default     = "eastus2"
 }
-
-variable "tfc_azure_dynamic_credentials" {
-  description = "Set by HCP Terraform. Do not set by hand."
-  type = object({
-    default = object({ client_id_file_path = string, oidc_token_file_path = string })
-    aliases = map(object({ client_id_file_path = string, oidc_token_file_path = string }))
-  })
-  default = null
-}

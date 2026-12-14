@@ -120,4 +120,35 @@ public sealed class AppFolderTests : IDisposable
         Assert.Equal("old cli", File.ReadAllText(Path.Combine(App, "factory.dll")));
         Assert.False(Directory.Exists(App + ".new"));
     }
+
+    [Fact]
+    public void A_refusal_names_the_processes_holding_the_app()
+    {
+        Directory.CreateDirectory(App);
+        File.WriteAllText(Path.Combine(App, "factory.dll"), "old cli");
+        void Locked(string from, string to)
+        {
+            if (from == App) throw new IOException($"Access to the path '{from}' is denied.");
+            Directory.Move(from, to);
+        }
+
+        var e = Assert.Throws<FactoryException>(() => new AppFolder(Locked, _ => { }, _ => ["PID 7 (dotnet.exe, started 08:40:07)", "PID 9 (factory.exe, started 08:41:00)"])
+            .Replace(Package(), Launcher(), App));
+
+        Assert.Equal($"host publish refused: {App} is in use: Access to the path '{App}' is denied. held by PID 7 (dotnet.exe, started 08:40:07), PID 9 (factory.exe, started 08:41:00)", e.Message);
+        Assert.Equal("old cli", File.ReadAllText(Path.Combine(App, "factory.dll")));
+    }
+
+    [Fact]
+    public void Windows_names_the_process_holding_an_app_file()
+    {
+        if (!OperatingSystem.IsWindows()) return;   // the Restart Manager is Windows only
+        Directory.CreateDirectory(App);
+        File.WriteAllText(Path.Combine(App, "factory.dll"), "old cli");
+        using (new FileStream(Path.Combine(App, "factory.dll"), FileMode.Open, FileAccess.Read, FileShare.None))
+        {
+            var e = Assert.Throws<FactoryException>(() => new AppFolder().Replace(Package(), Launcher(), App));
+            Assert.Contains($" held by PID {Environment.ProcessId} (", e.Message);
+        }
+    }
 }

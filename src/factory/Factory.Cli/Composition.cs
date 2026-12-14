@@ -57,7 +57,6 @@ public static class Composition
         });
         services.Configure<DeployOptions>(o =>
         {
-            o.GhCmd = host.Get("FACTORY_GH_CMD");
             o.AzCmd = host.Get("FACTORY_AZ_CMD");
             o.SigninCmd = host.Get("FACTORY_SIGNIN_CMD");
             o.CanaryScaffoldCmd = host.Get("FACTORY_CANARY_SCAFFOLD_CMD");
@@ -91,7 +90,7 @@ public static class Composition
         services.AddSingleton<IStateSettings, StateSettings>();
         services.AddHttpClient<IStateToken, StateToken>();
         services.AddHttpClient<IBlobClient, BlobClient>(c => c.Timeout = TimeSpan.FromSeconds(100));
-        services.AddHttpClient<IHcpClient, HcpClient>();
+        services.AddSingleton<IPreviewState, PreviewState>();
         services.AddSingleton<IStateSync, StateSync>();
         services.AddHttpClient<IStateFirewall, StateFirewall>(c => c.Timeout = TimeSpan.FromSeconds(15));
         services.AddSingleton<IDbConnectionInfo, StateDbConnection>();
@@ -118,6 +117,7 @@ public static class Composition
         services.AddSingleton<IDeployService, DeployService>();
         services.AddSingleton<ICanaryService, CanaryService>();
         services.AddSingleton<ITelemetryProof, TelemetryProof>();
+        services.AddSingleton<IFlagRegister, FlagRegister>();
         services.AddSingleton<IPlatform, Platform>();
 
         services.AddSingleton<ICommand, StatusCommand>();
@@ -183,7 +183,6 @@ public static class Composition
         services.AddSingleton<IDoctorCheck, EnvSecretsCheck>();
         services.AddSingleton<IDoctorCheck, GitHubCheck>();
         services.AddSingleton<IDoctorCheck>(sp => sp.GetRequiredService<LlmCheck>());
-        services.AddSingleton<IDoctorCheck, HcpCheck>();
         services.AddSingleton<IDoctorCheck, PreviewsCheck>();
         services.AddSingleton<IDoctorCheck, TemplatesCheck>();
         services.AddSingleton<IDoctor, Doctor>();
@@ -208,7 +207,10 @@ public static class Composition
         services.AddSingleton<IDetachedCommands, DetachedCommands>();
         services.AddSingleton<IStandaloneCommand, IdeaCommand>();
         services.AddSingleton<IStandaloneCommand, CheckCommand>();
+        services.AddSingleton<IStandaloneCommand, ScaffoldHostingCommand>();
+        services.AddSingleton<IStandaloneCommand, ScaffoldEntraCommand>();
         services.AddSingleton<IStandaloneCommand, PreviewsEnvCommand>();
+        services.AddSingleton<IStandaloneCommand, ShutdownCommand>();
         services.AddSingleton<IServiceControl, WindowsServiceControl>();
         services.AddSingleton<IUserPath, UserPathRegistry>();
         services.AddSingleton<IPasswordPrompt, ConsolePasswordPrompt>();

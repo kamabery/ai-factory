@@ -59,13 +59,16 @@ public sealed class FakeActions
         if (path.EndsWith("/actions/oidc/customization/sub", StringComparison.Ordinal)) return new(200, Oidc.DeepClone(), null);
         if (method == "POST" && path.EndsWith("/dispatches", StringComparison.Ordinal))
         {
+            var destroy = path.Contains("/destroy.yml/", StringComparison.Ordinal);
             var id = Runs.Count == 0 ? 100 : Runs.Max(r => (long)r["id"]!) + 1;
             var run = AddRun(id, "dispatched", Looks > 0 ? "in_progress" : "completed", Looks > 0 ? null : Conclusion, (string)body!["ref"]!);
             run["inputs"] = body["inputs"]!.DeepClone();
+            if (destroy) run["display_title"] = $"destroy {body["inputs"]!["environment"]}";
             _looks[id] = Looks;
             return new(204, null, null);
         }
-        if (path.Contains("/actions/runs?", StringComparison.Ordinal))
+        if (path.EndsWith("/actions/workflows/destroy.yml", StringComparison.Ordinal)) return new(200, new JsonObject(), null);
+        if (path.Contains("/runs?", StringComparison.Ordinal))
             return new(200, new JsonObject { ["workflow_runs"] = new JsonArray([.. Runs.Select(r => r.DeepClone())]) }, null);
         if (path.EndsWith("/jobs", StringComparison.Ordinal))
             return new(200, new JsonObject { ["jobs"] = new JsonArray(new JsonObject { ["id"] = 7, ["name"] = "deploy", ["conclusion"] = "failure" }, new JsonObject { ["id"] = 8, ["name"] = "build", ["conclusion"] = "success" }) }, null);

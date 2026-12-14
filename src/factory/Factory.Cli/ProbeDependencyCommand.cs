@@ -17,7 +17,7 @@ namespace Factory.Cli;
 /// and the Key Vault reference is always put back, so an agent learns how the API behaves with its database gone without
 /// ever writing to Azure itself. Nothing it finds blocks the job; only a failed restore does (exit 2).
 /// </summary>
-public sealed class ProbeDependencyCommand(IHcpClient hcp, IToolRunner tools, IFileStore files, IFactoryPaths paths, TimeProvider clock, IPause pause,
+public sealed class ProbeDependencyCommand(IPreviewState state, IToolRunner tools, IFileStore files, IFactoryPaths paths, TimeProvider clock, IPause pause,
     IOptions<DeployOptions> options) : ICommand
 {
     private const string SecretName = "appdb-connection";
@@ -38,8 +38,7 @@ public sealed class ProbeDependencyCommand(IHcpClient hcp, IToolRunner tools, IF
             throw new FactoryException("probe refused: usage: factory probe dependency <J-NNN> [-Restore]");
         var j = session.Board.Job(args.Arg(2));
         var d = j.Node["deploy"] as JsonObject;
-        var wsId = PsJsonReader.Str(d?["workspaceId"]);
-        if (!PsJsonReader.Is(PsJsonReader.Str(d?["status"]), "up") || string.IsNullOrEmpty(wsId))
+        if (!PsJsonReader.Is(PsJsonReader.Str(d?["status"]), "up"))
             throw new FactoryException($"probe dependency refused: {j.Id} has no live preview");
         var dir = paths.JobDir(j.Id);
         var saved = Path.Combine(dir, "probe-secret.json");
@@ -51,7 +50,7 @@ public sealed class ProbeDependencyCommand(IHcpClient hcp, IToolRunner tools, IF
         // The restarts and reads take minutes: the board is not held for them.
         session.Unlocked(() =>
         {
-            var outs = hcp.Outputs(wsId, ["qa_password"]);
+            var outs = state.Outputs(j.Target ?? "", Preview.Env(j.Id), ["qa_password"]) ?? throw new FactoryException($"{j.Id}'s preview has no Terraform state");
             var shots = Path.Combine(dir, "resilience");
             code = restoreOnly
                 ? Restore(JsonNode.Parse(files.ReadText(saved)!)!.AsObject(), saved, outs, shots, lines)

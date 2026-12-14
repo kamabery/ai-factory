@@ -90,7 +90,7 @@ Read the job's `round` from `F status -Json`. Then loop:
    started a new round (`F deploy-fix`), so go back to step 1; `blocked` or `ready` means stop, the job
    is with the human; still `deploy` means the agent stopped early - give up with its reason.
 5b. **SRE** (spec 27). Run the **sre** agent with `<job>/spec.md`, `<job>/round-<round>/build.md`, the latest
-   `<job>/deploy-<a>.log` and `<job>/telemetry-<a>.log`, the template `<templates>/sre.md`, the output path
+   `<job>/deploy-<a>.log`, `<job>/telemetry-<a>.log` and `<job>/flags-<a>.log` (spec 28), the template `<templates>/sre.md`, the output path
    `<job>/round-<round>/sre.md` and the job id. If the job is no longer in `sre` afterwards (`F status -Json`; a
    failed probe restore blocks it), stop: the job is with the human. Otherwise `F read-sre <id>`. It prints the new stage:
    - `approve`: continue at step 6.

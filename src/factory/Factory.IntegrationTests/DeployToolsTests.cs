@@ -19,18 +19,16 @@ public sealed class DeployToolsTests : IDisposable
         new GitClient(new ProcessRunner()));
 
     [Fact]
-    public void A_gh_override_gets_the_arguments_stdin_and_a_variable_set_for_it_alone()
+    public void An_az_override_gets_the_arguments_whole_and_its_exit_code_and_output_come_back()
     {
         var log = _dir["tool.jsonl"];
-        var tools = new ToolRunner(new ProcessRunner(), Paths(), Options.Create(new DeployOptions { GhCmd = Fakes.Command("tool", "--log", log, "--fail", "^secret set|warn", "--") }));
+        var tools = new ToolRunner(new ProcessRunner(), Paths(), Options.Create(new DeployOptions { AzCmd = Fakes.Command("tool", "--log", log, "--fail", "^group delete|warn", "--") }));
 
-        var r = tools.Gh(["secret", "set", "a b"], "team-token", new Dictionary<string, string?> { ["GH_TOKEN"] = "pat" });
+        var r = tools.Az(["group", "delete", "a b"]);
 
         Assert.Equal(new ToolResult(1, "warn"), r);
         var call = Assert.Single(Fakes.Log(log));
-        Assert.Equal(["secret", "set", "a b"], Fakes.Args(call));
-        Assert.Equal(("team-token", "pat"), ((string?)call["stdin"], (string?)call["ghTokenValue"]));
-        Assert.Null(Environment.GetEnvironmentVariable("GH_TOKEN"));
+        Assert.Equal(["group", "delete", "a b"], Fakes.Args(call));
     }
 
     [Fact]

@@ -27,14 +27,14 @@ counts per tier; coverage is the gate, not the ratio.
 | --- | --- | --- | --- |
 | **Unit** (small) | memory only: no file system, process, network, real clock or environment variables | `Factory.UnitTests` (xUnit v3) | locally, before every PR that touches `src/factory` |
 | **Unit, the SPA** (small) | jsdom only: components and hooks with `fetch` stubbed | `src/factory/Factory.Dashboard` (Vitest, Testing Library) | locally, before every PR that touches the dashboard |
-| **Integration** (medium) | temp directories, git, child processes, localhost stubs (GitHub, HCP, blob, Anthropic: `Factory.TestHost`, hosted in process) | `Factory.IntegrationTests` (xUnit v3) | locally, before every PR that touches `src/factory` |
+| **Integration** (medium) | temp directories, git, child processes, localhost stubs (GitHub, blob, Anthropic: `Factory.TestHost`, hosted in process) | `Factory.IntegrationTests` (xUnit v3) | locally, before every PR that touches `src/factory` |
 | **End to end** (large) | the dashboard in a browser against `Factory.Simulator` | `factory/tests/dashboard` (Playwright) | locally: the `@smoke` set before a PR that touches the dashboard or `Factory.Server`; the whole suite on demand |
 | **Terraform** (the factory's own IaC) | nothing: every provider mocked | `factory/infra/*/tests/*.tftest.hcl` (`terraform test`) | locally, before a PR that touches that folder |
 
 A test that needs a temp directory is an integration test, even if it is fast. Put it in the
 integration project.
 
-**Fakes.** A program the factory runs is replaced, in a test, through its override (`FACTORY_GH_CMD`, `FACTORY_AZ_CMD`,
+**Fakes.** A program the factory runs is replaced, in a test, through its override (`FACTORY_AZ_CMD`,
 `FACTORY_SIGNIN_CMD`, `FACTORY_CANARY_SCAFFOLD_CMD`, `FACTORY_BROWSER_CMD`, `FACTORY_IDEA_CLAUDE_CMD`,
 `FACTORY_CLAUDE_CMD`): a JSON array naming a program and its leading arguments (contract, "Implementations"). The
 fakes are Factory.TestHost's modes, `dotnet Factory.TestHost.dll <mode> [options --]`: `tool` (gh and az, logging each
@@ -50,7 +50,7 @@ Gate lines in tests are programs too: `git --version` passes, `git no-such-comma
   locator and no `new` of a collaborator inside a service.
 - **Every I/O behind an interface.** Time is `TimeProvider`, the built-in one. The rest are ours:
   `IFileStore` (board, events, blobs), `IProcessRunner` (`git`, `claude`, `gh`, `az`,
-  `terraform`), `IGitClient`, `IGitHubClient`, `IHcpClient`. HTTP clients come from
+  `terraform`), `IGitClient`, `IGitHubClient`, `IPreviewState`. HTTP clients come from
   `IHttpClientFactory`.
 - **Settings through `IOptions<T>`.** Nothing outside a composition root reads `Environment`, `.env`,
   `DateTime.Now`, `Console` or a static file API.

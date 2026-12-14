@@ -22,7 +22,8 @@ image is `factory/container/Dockerfile`.
   role on the platform's Postgres server that can only read, start and stop it (`platform.tf`, spec 24), so the runner
   wakes it before a canary or a deploy and the dashboard's chip puts it to sleep. With previews on, it also holds
   Monitoring Reader on the subscription (`telemetry.tf`, spec 26): the telemetry proof queries each preview's
-  Application Insights, and previews are resource groups HCP makes per job. There are no keys, passwords or
+  Application Insights, and each preview is a resource group of its own; and Storage Blob Data Reader on the Terraform
+  state account's `previews` container (`previews.tf`, spec 34), where it reads a preview's urls. There are no keys, passwords or
   connection secrets.
 - Easy Auth stands in front of the dashboard. Its app registration requires assignment, so only the users you name
   can sign in. Easy Auth signs in to Entra as the managed identity through a federated credential, so the app has
@@ -53,8 +54,8 @@ image is `factory/container/Dockerfile`.
 
 ## 1. Apply the Terraform
 
-State lives in HCP Terraform (workspace `factory-cloud`, execution mode local). The apply runs on your machine under
-your `az login` and `terraform login`, as the previews setup does.
+State lives in the Terraform state account's `roots` container ([DEPLOY.md](DEPLOY.md), section 1). The apply runs on
+your machine under your `az login`, as the previews setup does.
 
 `factory/infra/cloud/local.auto.tfvars` (gitignored):
 
@@ -67,7 +68,7 @@ foundry_resource_name        = "<factory/infra/llm's resource_name>"
 image                        = "ghcr.io/<owner>/ai-factory:<version>"
 github_owner                 = "<GITHUB_OWNER>"
 signin_user_object_ids       = ["<your object id in this tenant>"]
-settings                     = { HCP_ORG = "<org>", AZURE_GH_CLIENT_ID = "...", FACTORY_PLATFORM_SERVER_ID = "...", ... }  # the previews-env settings, for previews
+settings                     = { FACTORY_DEPLOYS = "on", TF_STATE_ACCOUNT = "...", AZURE_GH_CLIENT_ID = "...", FACTORY_PLATFORM_SERVER_ID = "...", ... }  # the previews-env settings, for previews
 budget_start_date            = "<this month>-01T00:00:00Z"
 contact_email                = "<you>"
 ```
@@ -75,7 +76,7 @@ contact_email                = "<you>"
 ```bash
 cd factory/infra/cloud
 terraform init -backend=false; terraform test     # offline, every provider mocked
-terraform init                                    # creates the factory-cloud workspace; set it to local execution
+terraform init -reconfigure -backend-config="storage_account_name=<the Terraform state account>"
 terraform plan                                    # read it: nothing outside rg-factory-cloud but the role assignments, the platform role and the app registration
 terraform apply
 ```
@@ -86,8 +87,8 @@ terraform apply
 factory init cloud
 ```
 
-This copies each secret your machine's store holds into the factory's vault: the GitHub App, its user token and the
-HCP tokens. It prints `NAME: set` or `NAME: unchanged`, never a value, and then the dashboard's URL. Your `.env` and
+This copies each secret your machine's store holds into the factory's vault: the GitHub App and its user token.
+It prints `NAME: set` or `NAME: unchanged`, never a value, and then the dashboard's URL. Your `.env` and
 your local board are not touched, because the deployed factory has a board of its own.
 
 ## 3. Prove it
@@ -143,4 +144,4 @@ your local board are not touched, because the deployed factory has a board of it
 ## Tearing down
 
 `terraform destroy` in `factory/infra/cloud` removes the resource group, the role assignments and the app
-registration. The vault is soft-deleted for 7 days. Foundry, the previews platform and HCP are untouched.
+registration. The vault is soft-deleted for 7 days. Foundry, the previews platform and the Terraform state account are untouched.

@@ -6,17 +6,17 @@ using Microsoft.Extensions.Options;
 namespace Factory.Store;
 
 /// <summary>
-/// gh, az, node and the canary's scaffold commands as child processes, resolved from PATH (az is <c>az.cmd</c> on Windows).
+/// az, node and the canary's scaffold commands as child processes, resolved from PATH (az is <c>az.cmd</c> on Windows).
 /// An override (tests) is a program and its leading arguments, run with the real arguments after them (contract, "Implementations").
 /// </summary>
 public sealed class ToolRunner(IProcessRunner processes, IFactoryPaths paths, IOptions<DeployOptions> options) : IToolRunner
 {
     private DeployOptions O => options.Value;
 
-    public ToolResult Gh(IReadOnlyList<string> args, string? stdin = null, IReadOnlyDictionary<string, string?>? environment = null) =>
-        Tool("FACTORY_GH_CMD", O.GhCmd, "gh", args, stdin, environment);
-
-    public ToolResult Az(IReadOnlyList<string> args) => Tool("FACTORY_AZ_CMD", O.AzCmd, StateToken.AzProgram, args, null, null);
+    public ToolResult Az(IReadOnlyList<string> args) =>
+        Result(string.IsNullOrEmpty(O.AzCmd)
+            ? processes.Run(StateToken.AzProgram, args, "", null, null)
+            : Override("FACTORY_AZ_CMD", O.AzCmd, args, "", null, null));
 
     public ToolResult Signin(IReadOnlyList<string> args, string password) =>
         string.IsNullOrEmpty(O.SigninCmd)
@@ -25,9 +25,6 @@ public sealed class ToolRunner(IProcessRunner processes, IFactoryPaths paths, IO
 
     public ToolResult Run(string directory, string program, IReadOnlyList<string> args) =>
         Result(processes.Run(program, args, directory, null, null));
-
-    private ToolResult Tool(string name, string? fake, string program, IReadOnlyList<string> args, string? stdin, IReadOnlyDictionary<string, string?>? env) =>
-        Result(string.IsNullOrEmpty(fake) ? processes.Run(program, args, "", stdin, env) : Override(name, fake, args, "", stdin, env));
 
     private ProcessResult Override(string name, string fake, IReadOnlyList<string> args, string directory, string? stdin, IReadOnlyDictionary<string, string?>? env)
     {

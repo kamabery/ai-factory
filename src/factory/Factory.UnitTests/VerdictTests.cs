@@ -85,7 +85,7 @@ public class VerdictTests
         var events = Verdicts.ReadReviews(j, Verdicts_(), deploysOn: false, Now);
 
         Assert.Equal("approve", j.Stage);
-        Assert.Equal("""{"ts":"2026-11-10T14:00:00.000Z","job":"J-001","kind":"note","detail":"deploy skipped: no HCP_ORG in .env"}""", events[1].ToJsonString());
+        Assert.Equal("""{"ts":"2026-11-10T14:00:00.000Z","job":"J-001","kind":"note","detail":"deploy skipped: deploys are off (FACTORY_DEPLOYS in .env)"}""", events[1].ToJsonString());
     }
 
     [Fact]

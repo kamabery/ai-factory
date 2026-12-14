@@ -1,5 +1,5 @@
 variable "subscription_id" {
-  description = "The subscription previews deploy into and bill to. Use one that holds only previews: the factory's identities get Contributor and User Access Administrator on all of it."
+  description = "The subscription previews deploy into and bill to. Use one that holds only previews: the factory's identities get Contributor on all of it, and may grant the templates' data roles (factory/infra/tfstate)."
   type        = string
 }
 
@@ -8,9 +8,25 @@ variable "tenant_id" {
   type        = string
 }
 
-variable "hcp_org" {
-  description = "The HCP Terraform organization (HCP_ORG). Azure trusts run tokens from this organization only."
+variable "github_owner" {
+  description = "The GitHub owner of the target repos."
   type        = string
+}
+
+variable "github_owner_id" {
+  description = "That owner's numeric id (gh api users/<owner> --jq .id): GitHub puts it in a token's subject, so a renamed or re-registered owner name is not trusted."
+  type        = number
+}
+
+variable "locked_workflow" {
+  description = "The reusable workflow that runs previews' Terraform, <owner>/<repo>/<path>@refs/heads/<branch>. The only one Azure lets sign in in the External tenant. As in factory/infra/tfstate."
+  type        = string
+  default     = "kamabery/ai-factory/.github/workflows/preview-terraform.yml@refs/heads/main"
+
+  validation {
+    condition     = can(regex("^[A-Za-z0-9-]+/[A-Za-z0-9._-]+/\\.github/workflows/[A-Za-z0-9._-]+@refs/heads/main$", var.locked_workflow))
+    error_message = "locked_workflow must be one exact workflow file on main: a wildcard or another branch would let an agent's branch sign in."
+  }
 }
 
 variable "external_tenant_id" {
@@ -47,12 +63,6 @@ variable "keyvault_admin_object_id" {
   description = "Who gets Key Vault Secrets Officer on the platform vault to write the Postgres password. Null: whoever applies."
   type        = string
   default     = null
-}
-
-variable "varset_name" {
-  description = "The HCP variable set every target's project gets (HCP_AZURE_VARSET)."
-  type        = string
-  default     = "factory-azure"
 }
 
 variable "contact_email" {

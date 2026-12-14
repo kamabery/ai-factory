@@ -50,7 +50,7 @@ public class ReviewCommandsTests : CommandTestBase
     [InlineData(".aspirestarter.json")]
     public void Read_reviews_with_deploys_on_goes_to_deploy_when_the_clone_has_infra(string infra)
     {
-        DotEnv.Get("HCP_ORG").Returns("org");
+        DotEnv.Get("FACTORY_DEPLOYS").Returns("on");
         Files.Put(Path.Combine([Work, "jobs", "J-001", .. infra.Split('/')]), "x");
         var s = FakeSession.With(Jobs.New("J-001", "review"));
         Reviews("Verdict: PASS");
@@ -61,7 +61,7 @@ public class ReviewCommandsTests : CommandTestBase
     [Fact]
     public void Read_reviews_with_deploys_on_skips_deploy_for_a_clone_with_nothing_to_deploy()
     {
-        DotEnv.Get("HCP_ORG").Returns("org");
+        DotEnv.Get("FACTORY_DEPLOYS").Returns("on");
         Files.Put(Path.Combine(Work, "jobs", "J-001", ".git", "HEAD"), "ref: refs/heads/factory/J-001");
         Files.Put(Path.Combine(Work, "jobs", "J-001", "src", "Hello", "Program.cs"), "x");
         var s = FakeSession.With(Jobs.New("J-001", "review"));

@@ -46,7 +46,6 @@ The App asks for these repository permissions (Metadata read is added automatica
 | Push a branch that changes `.github/workflows/` | Any job that touches a workflow; every scaffold has `deploy.yml` | Workflows: write |
 | Dispatch `deploy.yml` and read its runs and job logs | The deploy stage ([DEPLOY.md](DEPLOY.md)) | Actions: write |
 | Create the `preview` environment and set its variables | The deploy stage | Environments: write · Variables: write |
-| Set the `TF_API_TOKEN` secret (through `gh`, the token in its environment only) | The deploy stage | Secrets: write |
 
 ## Check it
 

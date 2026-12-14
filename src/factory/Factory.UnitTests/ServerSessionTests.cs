@@ -278,6 +278,7 @@ public class ServerSessionTests : ServerTestBase
     [Fact]
     public void Close_marks_the_idea_done_failed_or_abandoned_and_closes_the_session()
     {
+        Files.Put(Path.Combine(Home, "board.json"), """{"jobs":[],"ideas":[{"id":"I-003","status":"drafting"}]}""");
         PutSession("""{"id":"S-001","status":"idle","idea":"I-003"}""");
         Ideas.Handle("POST", "S-001", "close", null, "{}");
         Factory.Received().Run("idea-done", "I-003");
@@ -307,6 +308,17 @@ public class ServerSessionTests : ServerTestBase
         Assert.Equal("""{"ok":true,"message":"closed"}""", Ideas.Handle("POST", "S-001", "close", null, """{"failed":true}""").Body);
         PutSession("""{"id":"S-001","status":"idle","idea":"I-003"}""");
         Assert.Equal("""{"ok":true,"message":"closed"}""", Ideas.Handle("POST", "S-001", "close", null, "{}").Body);
+        Factory.DidNotReceive().Run(Arg.Any<string[]>());
+    }
+
+    [Fact]
+    public void Any_close_of_a_session_whose_idea_purge_removed_only_closes_it()
+    {
+        Files.Put(Path.Combine(Home, "board.json"), """{"jobs":[],"ideas":[{"id":"I-007","status":"drafting"}]}""");
+        PutSession("""{"id":"S-001","status":"idle","idea":"I-003"}""");
+
+        Assert.Equal("""{"ok":true,"message":"closed"}""", Ideas.Handle("POST", "S-001", "close", null, """{"abandon":true}""").Body);
+        Assert.Equal("closed", (string?)Session()["status"]);
         Factory.DidNotReceive().Run(Arg.Any<string[]>());
     }
 

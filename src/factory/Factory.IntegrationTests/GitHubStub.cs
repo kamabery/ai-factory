@@ -6,7 +6,7 @@ using System.Text.Json.Nodes;
 namespace Factory.IntegrationTests;
 
 /// <summary>
-/// The GitHub and HCP stub (Factory.TestHost's <see cref="Factory.TestHost.GitHubStubApp"/>), in process on a free localhost
+/// The GitHub stub (Factory.TestHost's <see cref="Factory.TestHost.GitHubStubApp"/>), in process on a free localhost
 /// port. Repos are bare git repos under <see cref="GitBase"/>, cloned over file:// (<see cref="GitUrl"/>).
 /// </summary>
 public sealed class GitHubStub : IAsyncLifetime
@@ -16,6 +16,8 @@ public sealed class GitHubStub : IAsyncLifetime
 
     public int Port { get; private set; }
     public string GitBase => _dir["github"];
+    /// <summary>Where a passing deploy leaves the preview's Terraform state, and a destroy deletes it.</summary>
+    public string StateDir => Path.Combine(GitBase, "tfstate");
     public string GitUrl => "file:///" + GitBase.Replace('\\', '/');
 
     public async ValueTask InitializeAsync()

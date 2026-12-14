@@ -34,7 +34,7 @@ public class CompositionTests
     {
         var env = new Dictionary<string, string?>
         {
-            ["FACTORY_GH_CMD"] = "gh-fake", ["FACTORY_AZ_CMD"] = "az-fake", ["FACTORY_SIGNIN_CMD"] = "signin-fake", ["FACTORY_CANARY_SCAFFOLD_CMD"] = "sc-fake",
+            ["FACTORY_AZ_CMD"] = "az-fake", ["FACTORY_SIGNIN_CMD"] = "signin-fake", ["FACTORY_CANARY_SCAFFOLD_CMD"] = "sc-fake",
             ["FACTORY_DEPLOY_POLL_SECONDS"] = "1", ["FACTORY_DEPLOY_TIMEOUT_MINUTES"] = "2", ["FACTORY_SMOKE_SECONDS"] = "3", ["FACTORY_SIGNIN_SECONDS"] = "4",
             ["FACTORY_SIGNIN_RETRY_SECONDS"] = "5", ["FACTORY_DESTROY_STALE_MINUTES"] = "6",
             ["FACTORY_TELEMETRY_SECONDS"] = "7",
@@ -43,8 +43,8 @@ public class CompositionTests
         using var provider = Composition.Build(new ServiceCollection().AddFactoryCli(Host(env)));
 
         var o = provider.GetRequiredService<Microsoft.Extensions.Options.IOptions<Factory.Store.DeployOptions>>().Value;
-        Assert.Equal(("gh-fake", "az-fake", "signin-fake", "sc-fake", 1, 2, 3, 4, 5, 6, 7),
-            (o.GhCmd, o.AzCmd, o.SigninCmd, o.CanaryScaffoldCmd, o.Poll, o.Timeout, o.Smoke, o.Signin, o.SigninRetry, o.DestroyStale, o.Telemetry));
+        Assert.Equal(("az-fake", "signin-fake", "sc-fake", 1, 2, 3, 4, 5, 6, 7),
+            (o.AzCmd, o.SigninCmd, o.CanaryScaffoldCmd, o.Poll, o.Timeout, o.Smoke, o.Signin, o.SigninRetry, o.DestroyStale, o.Telemetry));
     }
 
     [Fact]
@@ -87,12 +87,12 @@ public class CompositionTests
     [Fact]
     public void Binds_the_secret_settings_and_the_secrets_the_environment_sets()
     {
-        var env = new Dictionary<string, string?> { ["FACTORY_SECRET_PREFIX"] = "p", ["FACTORY_SECRET_DIR"] = "d", ["HCP_TOKEN"] = "t" };
+        var env = new Dictionary<string, string?> { ["FACTORY_SECRET_PREFIX"] = "p", ["FACTORY_SECRET_DIR"] = "d", ["GITHUB_USER_TOKEN"] = "t" };
 
         using var provider = Composition.Build(new ServiceCollection().AddFactoryCli(Host(env)));
 
         var o = provider.GetRequiredService<IOptions<SecretOptions>>().Value;
-        Assert.Equal(("p", "d", "t", null), (o.Prefix, o.Dir, o.Environment["HCP_TOKEN"], o.Environment["GITHUB_APP_ID"]));
+        Assert.Equal(("p", "d", "t", null), (o.Prefix, o.Dir, o.Environment["GITHUB_USER_TOKEN"], o.Environment["GITHUB_APP_ID"]));
     }
 
     [Fact]

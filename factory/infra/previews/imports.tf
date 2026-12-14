@@ -21,80 +21,8 @@ import {
 }
 
 import {
-  for_each = { for k, v in var.adopt : k => v if k == "hcp_app" }
-  to       = azuread_application.hcp
-  id       = each.value
-}
-
-import {
-  for_each = { for k, v in var.adopt : k => v if k == "hcp_sp" }
-  to       = azuread_service_principal.hcp
-  id       = each.value
-}
-
-import {
-  for_each = { for k, v in var.adopt : k => v if k == "hcp_contributor" }
-  to       = azurerm_role_assignment.hcp["Contributor"]
-  id       = each.value
-}
-
-import {
-  for_each = { for k, v in var.adopt : k => v if k == "hcp_uaa" }
-  to       = azurerm_role_assignment.hcp["User Access Administrator"]
-  id       = each.value
-}
-
-import {
-  for_each = { for k, v in var.adopt : k => v if k == "hcp_fic" }
-  to       = azuread_application_flexible_federated_identity_credential.hcp
-  id       = each.value
-}
-
-import {
   for_each = { for k, v in var.adopt : k => v if k == "external_user_flow" }
   to       = msgraph_resource.user_flow[0]
-  id       = each.value
-}
-
-import {
-  for_each = { for k, v in var.adopt : k => v if k == "external_app" }
-  to       = azuread_application.external_hcp[0]
-  id       = each.value
-}
-
-import {
-  for_each = { for k, v in var.adopt : k => v if k == "external_sp" }
-  to       = azuread_service_principal.external_hcp[0]
-  id       = each.value
-}
-
-import {
-  for_each = { for k, v in var.adopt : k => v if k == "external_fic" }
-  to       = azuread_application_flexible_federated_identity_credential.external_hcp[0]
-  id       = each.value
-}
-
-import {
-  for_each = { for k, v in var.adopt : k => v if k == "external_graph_application" }
-  to       = azuread_app_role_assignment.external_graph["Application.ReadWrite.All"]
-  id       = each.value
-}
-
-import {
-  for_each = { for k, v in var.adopt : k => v if k == "external_graph_user" }
-  to       = azuread_app_role_assignment.external_graph["User.ReadWrite.All"]
-  id       = each.value
-}
-
-import {
-  for_each = { for k, v in var.adopt : k => v if k == "external_graph_eventlistener" }
-  to       = azuread_app_role_assignment.external_graph["EventListener.ReadWrite.All"]
-  id       = each.value
-}
-
-import {
-  for_each = { for k, v in var.adopt : k => v if k == "external_graph_delegatedpermissiongrant" }
-  to       = azuread_app_role_assignment.external_graph["DelegatedPermissionGrant.ReadWrite.All"]
   id       = each.value
 }
 
@@ -119,12 +47,6 @@ import {
 import {
   for_each = { for k, v in var.adopt : k => v if k == "platform_vault" }
   to       = azurerm_key_vault.platform
-  id       = each.value
-}
-
-import {
-  for_each = { for k, v in var.adopt : k => v if k == "vault_hcp" }
-  to       = azurerm_role_assignment.vault["hcp"]
   id       = each.value
 }
 
@@ -155,60 +77,6 @@ import {
 import {
   for_each = { for k, v in var.adopt : k => v if k == "postgres_rule" }
   to       = azurerm_postgresql_flexible_server_firewall_rule.azure
-  id       = each.value
-}
-
-import {
-  for_each = { for k, v in var.adopt : k => v if k == "varset" }
-  to       = tfe_variable_set.azure
-  id       = each.value
-}
-
-import {
-  for_each = { for k, v in var.adopt : k => v if k == "var_TFC_AZURE_PROVIDER_AUTH" }
-  to       = tfe_variable.env["TFC_AZURE_PROVIDER_AUTH"]
-  id       = each.value
-}
-
-import {
-  for_each = { for k, v in var.adopt : k => v if k == "var_TFC_AZURE_RUN_CLIENT_ID" }
-  to       = tfe_variable.env["TFC_AZURE_RUN_CLIENT_ID"]
-  id       = each.value
-}
-
-import {
-  for_each = { for k, v in var.adopt : k => v if k == "var_ARM_SUBSCRIPTION_ID" }
-  to       = tfe_variable.env["ARM_SUBSCRIPTION_ID"]
-  id       = each.value
-}
-
-import {
-  for_each = { for k, v in var.adopt : k => v if k == "var_ARM_TENANT_ID" }
-  to       = tfe_variable.env["ARM_TENANT_ID"]
-  id       = each.value
-}
-
-import {
-  for_each = { for k, v in var.adopt : k => v if k == "var_TFC_AZURE_PROVIDER_AUTH_EXTERNAL" }
-  to       = tfe_variable.env["TFC_AZURE_PROVIDER_AUTH_EXTERNAL"]
-  id       = each.value
-}
-
-import {
-  for_each = { for k, v in var.adopt : k => v if k == "var_TFC_AZURE_RUN_CLIENT_ID_EXTERNAL" }
-  to       = tfe_variable.env["TFC_AZURE_RUN_CLIENT_ID_EXTERNAL"]
-  id       = each.value
-}
-
-import {
-  for_each = { for k, v in var.adopt : k => v if k == "var_deployer_object_id" }
-  to       = tfe_variable.deployer_object_id
-  id       = each.value
-}
-
-import {
-  for_each = { for k, v in var.adopt : k => v if k == "var_platform" }
-  to       = tfe_variable.platform
   id       = each.value
 }
 

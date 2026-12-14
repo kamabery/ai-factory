@@ -197,4 +197,26 @@ public class SpecTextTests
     {
         Assert.Null(SpecText.HomeDecision(Lines($"# Spec: S\n{body}\n")));
     }
+
+    // Spec 28: a feature on a repo with flags.json decides its flag in its own section: a key or none.
+    [Theory]
+    [InlineData("## Flag\n- Flag: tags-page", "tags-page")]
+    [InlineData("## flag\n<!-- note -->\n- flag: none", "none")]
+    [InlineData("## Flag\n* Flag: v2  ", "v2")]
+    public void A_flag_line_under_flag_is_the_decision(string body, string decision)
+    {
+        Assert.Equal(decision, SpecText.FlagDecision(Lines($"# Spec: S\n{body}\n## Risks\n- none")));
+    }
+
+    [Theory]
+    [InlineData("## Scope\n- In:\n  - `a`")]                 // no Flag section
+    [InlineData("## Flag\n- Flag: <key | none>")]            // the template's placeholder
+    [InlineData("## Flag\n- Flag: Tags_Page")]               // not a lower-case key
+    [InlineData("## Flag\n- Flag: none, it is a bug fix")]   // a reason belongs on its own line
+    [InlineData("## Flag\n- Flag:")]                         // no value
+    [InlineData("## Scope\n- Flag: tags-page")]              // outside the Flag section
+    public void Anything_else_is_no_flag_decision(string body)
+    {
+        Assert.Null(SpecText.FlagDecision(Lines($"# Spec: S\n{body}\n")));
+    }
 }

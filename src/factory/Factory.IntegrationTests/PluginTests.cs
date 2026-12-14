@@ -92,4 +92,87 @@ public sealed class PluginTests
         foreach (var prompt in new[] { Plugin("agents", "spec-writer.md"), Plugin("prompts", "idea-api.md") })
             Assert.Contains("## Home", File.ReadAllText(prompt));
     }
+
+    // Spec 28 (J-049): a Gate command can regenerate a scaffold's file (TanStack's routeTree.gen.ts), and merge refuses
+    // the dirty work dir it leaves, so the bootstrap's builder must commit what the gate regenerates.
+    [Fact]
+    public void The_bootstrap_spec_requires_a_clean_tree_after_the_gate()
+    {
+        var bootstrap = File.ReadAllText(GitHubStub.RepoFile("factory", "templates", "bootstrap.md"));
+
+        Assert.Contains("`git status --porcelain` prints nothing after every Gate command", bootstrap);
+        Assert.Contains("commit any file a Gate command regenerates", bootstrap);
+    }
+
+    // Spec 28 step 5i (J-050): a target with auth commits the previews' External tenant at its bootstrap.
+    [Fact]
+    public void The_bootstrap_spec_says_how_to_run_and_commit_scaffold_entra()
+    {
+        var bootstrap = File.ReadAllText(GitHubStub.RepoFile("factory", "templates", "bootstrap.md"));
+
+        Assert.Contains("when AC1 lists `factory scaffold-entra`, run it right after `aspire-addon add auth`", bootstrap);
+        Assert.Contains("`scaffold: previews' External tenant`", bootstrap);
+    }
+
+    // Spec 28: a feature on a repo with flags.json ships behind a flag. The grill asks, the brief and the spec template
+    // carry the decision, the spec-writer adds the gate line, the idea skill checks it, the builder guards and tests
+    // both states, and the approver checks it was honoured.
+    [Fact]
+    public void The_grill_templates_and_agents_carry_the_flag_decision()
+    {
+        string Template(string name) => File.ReadAllText(GitHubStub.RepoFile("factory", "templates", name));
+
+        Assert.Contains("## Flag", Template("brief.md"));
+        Assert.Contains("- Flag: <key | none>", Template("spec.md"));
+        Assert.Contains("Ship this behind a flag?", File.ReadAllText(Plugin("skills", "grill", "SKILL.md")));
+        foreach (var prompt in new[] { Plugin("agents", "spec-writer.md"), Plugin("prompts", "idea-api.md"), Plugin("skills", "idea", "SKILL.md") })
+            Assert.Contains("factory check flags --flag <key>", File.ReadAllText(prompt));
+        Assert.Contains("- Flag: <key>", File.ReadAllText(Plugin("agents", "builder.md")));
+        Assert.Contains("- Flag: <key>", File.ReadAllText(Plugin("agents", "approver.md")));
+    }
+
+    // J-053: its spec's IaC gate line dropped -var-file, so two terraform test runs could never pass and the builder blocked.
+    [Fact]
+    public void The_spec_writer_copies_the_iac_test_gate_line_with_its_var_file()
+    {
+        Assert.Contains("terraform -chdir=IaC test -var-file=envs/ephemeral.tfvars", File.ReadAllText(Plugin("agents", "spec-writer.md")));
+    }
+
+    // J-051: a feature took over the traced page with a list that had no /{id} route, so the telemetry proof's miss read
+    // logged nothing and the preview failed twice. The builder is told to keep that read working.
+    [Fact]
+    public void The_builder_keeps_the_telemetry_proofs_miss_read_working()
+    {
+        var builder = File.ReadAllText(Plugin("agents", "builder.md"));
+
+        Assert.Contains("trace_page_path", builder);
+        Assert.Contains("<path>/0", builder);
+        Assert.Contains("entity scope", builder);
+    }
+
+    // Spec 28: on a job behind a flag the SRE agent proves the feature's read evaluated it; spec 27's follow-ups: the
+    // agent writes -Read paths Git Bash leaves alone, and queries when the probe looks wrong.
+    [Fact]
+    public void The_sre_agent_proves_the_flag_evaluation_and_writes_read_paths_without_a_slash()
+    {
+        var agent = File.ReadAllText(Plugin("agents", "sre.md"));
+
+        foreach (var text in new[] { "- Flag: <key>", "feature_flag.evaluation", "feature_flag.key", "feature_flag.result.value",
+                     "-Read notes", "when the probe's result looks wrong" })
+            Assert.Contains(text, agent);
+        Assert.DoesNotMatch(@"-Read /", agent);
+    }
+
+    // Spec 28 step 4, from template B's F1 spike: App Service writes the flag's value as True/False, and logs its own
+    // warm-up probe as a 404 on every start.
+    [Fact]
+    public void The_sre_agent_reads_the_flag_value_without_case_and_ignores_App_Services_warm_up_probe()
+    {
+        var agent = File.ReadAllText(Plugin("agents", "sre.md"));
+
+        Assert.Contains("value =~ \"true\"", agent);
+        Assert.Contains("`True`", agent);
+        Assert.Contains("/robots933456.txt", agent);
+        Assert.Contains("never an application error", agent);
+    }
 }

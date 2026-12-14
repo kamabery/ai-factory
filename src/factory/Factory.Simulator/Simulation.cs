@@ -265,18 +265,17 @@ public sealed class Simulation(string repoRoot, string stateDir, double speed, T
         SimApprove(d[0], "ESCALATE", "AC8 (manual) has no evidence: is that acceptable before merge?\n\nOptions:\n1. **Verify first** under `aspire run`.\n2. Accept as is.");
 
         // J-008: deploys on for this one job (the rest keep them off). Every review PASS, the preview is applied through
-        // the GitHub Actions and HCP stubs, the approver and the gate pass, and it waits in Ready for review with a live
+        // the GitHub Actions stub, the approver and the gate pass, and it waits in Ready for review with a live
         // preview: Launch, QA login and Tear down. Its devops report names a template gap, so it has lessons although it
         // went well.
         var p = SimIdea("Preview the reading list", ("Reading list preview", "The reading list is reviewed on a live preview."));
         _f.Must("approve", p[0]);
         var deployEnv = Path.Combine(stateDir, "deploy.env");
         File.WriteAllLines(deployEnv, File.ReadAllLines(envFile).Concat([
-            "HCP_ORG=sim-org", "HCP_TOKEN=sim-hcp", "HCP_TEAM_TOKEN=sim-team", "HCP_AZURE_VARSET=sim-varset",
-            "AZURE_GH_CLIENT_ID=sim-client", "AZURE_TENANT_ID=sim-tenant", "AZURE_SUBSCRIPTION_ID=sim-sub", $"HCP_API_URL={gh["GITHUB_API_URL"]}"]));
-        var tool = new JsonArray("dotnet", TestHostDll, "tool", "--log", Path.Combine(stateDir, "tools.jsonl"), "--").ToJsonString();
+            "FACTORY_DEPLOYS=on", "TF_STATE_ACCOUNT=sim", "AZURE_APPLY_CLIENT_ID=sim-apply", "TF_PLATFORM={}", "TF_DEPLOYER_OBJECT_ID=sim-deployer",
+            "AZURE_GH_CLIENT_ID=sim-client", "AZURE_TENANT_ID=sim-tenant", "AZURE_SUBSCRIPTION_ID=sim-sub"]));
+        var tool = new JsonArray("dotnet", TestHostDll, "tool", "--log", Path.Combine(stateDir, "tools.jsonl"), "--state-dir", Path.Combine(gh["FACTORY_GIT_BASE"]["file:///".Length..], "tfstate"), "--").ToJsonString();
         _f.Env["FACTORY_ENV_FILE"] = deployEnv;
-        _f.Env["FACTORY_GH_CMD"] = tool;
         _f.Env["FACTORY_AZ_CMD"] = tool;
         _f.Env["FACTORY_SIGNIN_CMD"] = new JsonArray("dotnet", TestHostDll, "signin").ToJsonString();
         _f.Env["FACTORY_DEPLOY_POLL_SECONDS"] = "0";
@@ -286,6 +285,7 @@ public sealed class Simulation(string repoRoot, string stateDir, double speed, T
             // An Aspire target's clone carries IaC/; without it the reviews skip the deploy (contract, "Nothing to preview").
             var pwt = _f.Must("checkout", p[0]);
             Put(Path.Combine(Directory.CreateDirectory(Path.Combine(pwt, "IaC")).FullName, "main.tf"), "# the preview's infrastructure");
+            Put(Path.Combine(Directory.CreateDirectory(Path.Combine(pwt, ".github", "workflows")).FullName, "deploy.yml"), "jobs: { terraform: { uses: kamabery/ai-factory/.github/workflows/preview-terraform.yml@main } }");
             _f.Git(pwt, "add", "-A");
             _f.Git(pwt, "-c", "user.email=sim@factory", "-c", "user.name=simulator", "commit", "-q", "-m", $"{p[0]}: IaC");
             SimReview(p[0]);
@@ -311,7 +311,7 @@ public sealed class Simulation(string repoRoot, string stateDir, double speed, T
         finally
         {
             _f.Env["FACTORY_ENV_FILE"] = envFile;
-            foreach (var k in new[] { "FACTORY_GH_CMD", "FACTORY_AZ_CMD", "FACTORY_SIGNIN_CMD", "FACTORY_DEPLOY_POLL_SECONDS" }) _f.Env[k] = null;
+            foreach (var k in new[] { "FACTORY_AZ_CMD", "FACTORY_SIGNIN_CMD", "FACTORY_DEPLOY_POLL_SECONDS" }) _f.Env[k] = null;
         }
 
         // S-001: a New repo (sim/shelf) through a dashboard session (spec 22). The human confirmed its product, which

@@ -139,8 +139,8 @@ Vault and Postgres server. **Asleep** means its Postgres server is stopped, the 
 header's platform chip starts it and puts it to sleep, and a canary or a deploy wakes it first (spec 24).
 
 **Preview** (`j<NNN>`). The job's ephemeral Azure environment, named from its job number in lower
-case: J-024 deploys to `j024`, resource group `rg-<project>-j024`, HCP workspace
-`<repo>-j024`. Previews are never production.
+case: J-024 deploys to `j024`, resource group `rg-<project>-j024`, Terraform state
+`<repo>/j024.tfstate`. Previews are never production.
 
 **Telemetry proof.** Deploy step 7b (spec 26): a preview's trace page is loaded, and a request from that load must
 reach the preview's Application Insights within `FACTORY_TELEMETRY_SECONDS`. It proves the Azure wiring only; the
@@ -176,11 +176,11 @@ When a canary runs:
 
 | Question | Answer |
 | --- | --- |
-| Deploys off (no `HCP_ORG`)? | never: no job is deployable |
+| Deploys off? | never: no job is deployable |
 | Local or cloud run mode, local or Azure board? | no difference: it runs no LLM |
 | A bootstrap job? | never waits: a bootstrap does not deploy |
 | How often? | once per fingerprint, not per job: the first deployable job after a change waits, and the jobs taken meanwhile wait on the same run |
-| What is in the fingerprint? | four groups: the deploy code (or the package version in a tool install) and the HCP variable set, which affect every target's previews; the templates (`IaC/`, `deploy.yml`, the template pack), which mostly affect targets scaffolded after the change, since a target deploys its own committed copy; and the canary's own settings |
+| What is in the fingerprint? | three groups: the deploy code (or the package version in a tool install), which affects every target's previews; the templates (`IaC/`, `deploy.yml`, the template pack), which mostly affect targets scaffolded after the change, since a target deploys its own committed copy; and the canary's own settings |
 
 **Evaluation.** A written judgement of a finished job (`evals/J-NNN.md` and `.json`, rated
 `good`, `mixed` or `poor` on its first line). A human can add feedback (`evals/J-NNN.feedback.md`).
@@ -199,8 +199,8 @@ the lessons as its text. Kept by `purge`.
 | `J-NNN` | job | `factory add-spec` (or `new-idea` for a bootstrap), from `board.seq.J` | `board.jobs[]`, `jobs/J-NNN/`, `evals/`, `lessons/` |
 | `spec-<k>` | spec draft within an idea | the spec-writer, 1..5 | `ideas/I-NNN/spec-<k>.md` |
 | `round-<n>` | build/review/deploy pass within a job | `factory`, per job | `jobs/J-NNN/round-<n>/` |
-| `j<NNN>` | Azure preview of a job | derived from `J-NNN` | Azure, HCP Terraform, `deploy.yml` |
-| `j000` | the canary's preview | reserved | Azure, HCP Terraform |
+| `j<NNN>` | Azure preview of a job | derived from `J-NNN` | Azure, the Terraform state account, `deploy.yml` |
+| `j000` | the canary's preview | reserved | Azure, the Terraform state account |
 | canary `n` | canary run | `factory canary` | `canary.json`, `canary-<n>.log` |
 | PR `#n` | a job's pull request | GitHub | the target repo |
 

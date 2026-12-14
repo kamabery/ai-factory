@@ -8,14 +8,14 @@ public class CanaryTests
 {
     private static readonly Dictionary<string, string> Now = new()
     {
-        ["deploy"] = "d2", ["templates"] = "t2", ["varset"] = "v1", ["settings"] = "s1",
+        ["deploy"] = "d2", ["templates"] = "t2", ["settings"] = "s1",
     };
 
-    private static JsonObject Pass(int n, string version, string deploy, string templates, string varset = "v1", string settings = "s1",
+    private static JsonObject Pass(int n, string version, string deploy, string templates, string settings = "s1",
         string startedAt = "2026-11-10T12:00:00.000Z", string finishedAt = "2026-11-10T12:15:00.000Z") => new()
     {
         ["n"] = n, ["version"] = version, ["startedAt"] = startedAt, ["finishedAt"] = finishedAt,
-        ["inputs"] = new JsonObject { ["deploy"] = deploy, ["templates"] = templates, ["varset"] = varset, ["settings"] = settings },
+        ["inputs"] = new JsonObject { ["deploy"] = deploy, ["templates"] = templates, ["settings"] = settings },
     };
 
     private static JsonObject Record(string status, params JsonObject[] passes) => new()
@@ -41,9 +41,9 @@ public class CanaryTests
     [Fact]
     public void Each_changed_group_is_named_in_group_order_against_the_newest_pass()
     {
-        var rec = Record("failed", Pass(32, "0.4.2", "d1", "t1", "v0", "s0"), Pass(31, "0.4.2", "d2", "t2"));
+        var rec = Record("failed", Pass(32, "0.4.2", "d1", "t1", "s0"), Pass(31, "0.4.2", "d2", "t2"));
         Assert.Equal(["deploy code changed since pass #32", "templates changed since pass #32",
-            "variable set changed since pass #32", "canary settings changed since pass #32"], Canary.Reasons(rec, Now, "0.4.2"));
+            "canary settings changed since pass #32"], Canary.Reasons(rec, Now, "0.4.2"));
         Assert.Equal(["templates changed since pass #32"], Canary.Reasons(Record("pass", Pass(32, "0.4.2", "d2", "t1")), Now, "0.4.2"));
     }
 

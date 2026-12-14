@@ -3,7 +3,9 @@ using System.Text.Json.Nodes;
 using Factory.Cli.Abstractions;
 using Factory.Core;
 using Factory.Core.Abstractions;
+using Factory.Store;
 using Factory.Store.Abstractions;
+using Microsoft.Extensions.Options;
 
 namespace Factory.Cli;
 
@@ -13,7 +15,7 @@ namespace Factory.Cli;
 /// missing GitHub App permission gives the attempt back and blocks it github-permission. A bootstrap never deploys.
 /// </summary>
 public sealed class DeployCommand(IDeployService deploy, IPlatform platform, IFactoryPaths paths, IFileStore files, IDotEnv dotEnv, IGitClient git,
-    TimeProvider clock) : ICommand
+    IPause pause, IOptions<DeployOptions> options, TimeProvider clock) : ICommand
 {
     public string Name => "deploy";
 
@@ -32,8 +34,15 @@ public sealed class DeployCommand(IDeployService deploy, IPlatform platform, IFa
             session.AddEvent(Events.Create(clock.GetUtcNow(), ("job", j.Id), ("kind", "note"), ("detail", skip)));
             return CommandResult.Ok($"skipped: {skip}");
         }
-        var deploysOn = dotEnv.Get("HCP_ORG") is not null;
-        if (!deploysOn) throw new FactoryException("deploy refused: deploys are off (no HCP_ORG in .env)");
+        var deploysOn = Deploys.On(dotEnv);
+        if (!deploysOn) throw new FactoryException("deploy refused: deploys are off (FACTORY_DEPLOYS in .env)");
+        // Spec 34: no attempt is spent, as no agent can fix it: destroy.yml has to be on the target's main.
+        if (deploy.NotMigrated(j.Target ?? "", paths.WorkDir(j.Id)) is { Length: > 0 } why)
+        {
+            BoardMoves.Move(session, j, Transitions.EscalationStage(j, deploysOn), "orchestrator", clock, "environment", why);
+            throw new FactoryException($"deploy refused: {why}");
+        }
+        j = WaitDestroy(session, j);
         var d = Preview.Record(j);
         // Still applying: the last attempt's process died before it recorded a result (J-019: the devops agent's shell
         // call ended at 20 minutes, against a run of up to an hour). This resumes that attempt, not a new one.
@@ -50,19 +59,21 @@ public sealed class DeployCommand(IDeployService deploy, IPlatform platform, IFa
         var res = Wake(session, j, d) ?? Apply(session, id, resume, since);
         j = session.Board.Job(id);
         d = j.Node["deploy"]!.AsObject();
-        d["sha"] = res.Sha;
+        // Destroy needs the last head that was pushed, so an attempt that pushed none keeps it.
+        if (res.Sha is not null) d["sha"] = res.Sha;
         d["run"] = res.Run;
-        if (res.WorkspaceId is not null) d["workspaceId"] = res.WorkspaceId;
+        if (res.DestroyAt is not null) d["destroyAt"] = res.DestroyAt;
         if (res.Ok)
         {
             d["status"] = "up";
             d["urls"] = res.Urls;
             d["appliedAt"] = Iso.Format(clock.GetUtcNow());
-            d["destroyAt"] = res.DestroyAt;
             session.Save();
             var frontend = PsJsonReader.Str(res.Urls?["frontend"]);
             var api = PsJsonReader.Str(res.Urls?["api"]);
             session.AddEvent(Events.Create(clock.GetUtcNow(), ("job", j.Id), ("kind", "deploy"), ("detail", $"up {(string.IsNullOrEmpty(frontend) ? api : frontend)}")));
+            // Step 6a (spec 28): flags with no store to register them in.
+            if (res.Note is not null) session.AddEvent(Events.Create(clock.GetUtcNow(), ("job", j.Id), ("kind", "note"), ("detail", res.Note)));
             // Step 8 (spec 27): on to the SRE stage when there is telemetry to judge and code to judge it on.
             var skipSre = SreSkip(j, res.Telemetry);
             BoardMoves.Move(session, j, skipSre is null ? Stages.Sre : Stages.Approve, "orchestrator", clock);
@@ -122,8 +133,20 @@ public sealed class DeployCommand(IDeployService deploy, IPlatform platform, IFa
         catch (FactoryException e)
         {
             var now = session.Board.Job(j.Id).Node["deploy"]!;
-            return new DeployAttempt(false, PsJsonReader.Str(now["sha"]), PsJsonReader.Str(now["run"]), null, null, null, $"## Platform\n{e.Message}");
+            return new DeployAttempt(false, PsJsonReader.Str(now["sha"]), PsJsonReader.Str(now["run"]), null, null, $"## Platform\n{e.Message}");
         }
+    }
+
+    /// <summary>Step 0b: waits, lock released, while a destroy (sweep's, of an expired preview) is taking this preview down.</summary>
+    private Job WaitDestroy(IBoardSession session, Job j)
+    {
+        while (j.Deploy is { } d && PsJsonReader.Is(d.Status, "destroying") && Sweep.DestroyRunning(d.DestroyStartedAt, clock.GetUtcNow(), options.Value.DestroyStale))
+        {
+            session.Unlocked(() => pause.Sleep(TimeSpan.FromSeconds(Math.Max(1, options.Value.Poll))));
+            j = session.Board.Job(j.Id);
+            Transitions.RequireStage(j, [Stages.Deploy], "deploy");
+        }
+        return j;
     }
 
     private DeployAttempt Apply(IBoardSession session, string id, bool resume, string? since)

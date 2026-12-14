@@ -18,13 +18,13 @@ public sealed class SecretStoreTests : IDisposable
     {
         Assert.Null(store.Get("GITHUB_APP_PRIVATE_KEY"));
         store.Set("GITHUB_APP_PRIVATE_KEY", Pem);
-        store.Set("HCP_TOKEN", "first");
-        store.Set("HCP_TOKEN", "sëcond");
+        store.Set("GITHUB_USER_TOKEN", "first");
+        store.Set("GITHUB_USER_TOKEN", "sëcond");
         Assert.Equal(Pem, store.Get("GITHUB_APP_PRIVATE_KEY"));
-        Assert.Equal("sëcond", store.Get("HCP_TOKEN"));
-        store.Delete("HCP_TOKEN");
-        store.Delete("HCP_TOKEN");
-        Assert.Null(store.Get("HCP_TOKEN"));
+        Assert.Equal("sëcond", store.Get("GITHUB_USER_TOKEN"));
+        store.Delete("GITHUB_USER_TOKEN");
+        store.Delete("GITHUB_USER_TOKEN");
+        Assert.Null(store.Get("GITHUB_USER_TOKEN"));
         store.Delete("GITHUB_APP_PRIVATE_KEY");
     }
 

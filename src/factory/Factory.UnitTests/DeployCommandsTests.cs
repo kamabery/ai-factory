@@ -14,17 +14,20 @@ namespace Factory.UnitTests;
 public class DeployCommandsTests : CommandTestBase
 {
     private readonly IDeployService _deploy = Substitute.For<IDeployService>();
-    private readonly IHcpClient _hcp = Substitute.For<IHcpClient>();
+    private readonly IPreviewState _state = Substitute.For<IPreviewState>();
     private readonly IFactoryLauncher _launcher = Substitute.For<IFactoryLauncher>();
     private readonly DeployOptions _o = new();
     private readonly IPlatform _platform = Substitute.For<IPlatform>();
+    private readonly FakePause _pause;
     private readonly IGitClient _git = Substitute.For<IGitClient>();
 
     private static readonly JsonObject Urls = new() { ["frontend"] = "https://web", ["api"] = "https://api", ["health"] = "https://web/api/health" };
 
     public DeployCommandsTests()
     {
-        DotEnv.Get("HCP_ORG").Returns("org");
+        _pause = new FakePause(Clock);
+        _deploy.NotMigrated(default!, default!).ReturnsForAnyArgs((string?)null);
+        DotEnv.Get("FACTORY_DEPLOYS").Returns("on");
         _platform.Configured.Returns(true);
         _platform.Status().Returns("awake");
         Diff("src/Api/NotesController.cs", "README.md");
@@ -37,14 +40,14 @@ public class DeployCommandsTests : CommandTestBase
         _git.Run(Arg.Any<string>(), Arg.Is<string[]>(a => a.Contains("diff"))).Returns(new GitResult(0, string.Join("\n", paths)));
     }
 
-    private DeployCommand Deploy => new(_deploy, _platform, Paths, Files, DotEnv, _git, Clock);
+    private DeployCommand Deploy => new(_deploy, _platform, Paths, Files, DotEnv, _git, _pause, Options.Create(_o), Clock);
 
     private static FakeSession InDeploy(JsonObject? deploy = null) =>
         FakeSession.With(Jobs.New("J-001", "deploy", target: "o/todo").With("deploy", deploy));
 
     private void Attempt(DeployAttempt r) => _deploy.Attempt(default!, default!, default, default).ReturnsForAnyArgs(r);
 
-    private static DeployAttempt Failed(string log) => new(false, "sha-2", "https://gh/runs/2", null, "2026-11-11T12:00:00Z", "ws-1", log);
+    private static DeployAttempt Failed(string log) => new(false, "sha-2", "https://gh/runs/2", null, "2026-11-11T12:00:00Z", log);
 
     // --- deploy -----------------------------------------------------------------------------------
 
@@ -52,14 +55,14 @@ public class DeployCommandsTests : CommandTestBase
     public void A_passing_attempt_records_the_preview_up_and_moves_the_job_to_sre()
     {
         var s = InDeploy();
-        Attempt(new DeployAttempt(true, "sha-1", "https://gh/runs/1", Urls.DeepClone().AsObject(), "2026-11-11T12:00:00Z", "ws-1", ""));
+        Attempt(new DeployAttempt(true, "sha-1", "https://gh/runs/1", Urls.DeepClone().AsObject(), "2026-11-11T12:00:00Z", ""));
 
         var r = Deploy.Run(Args("deploy", "J-001"), s);
 
         Assert.Equal(["frontend: https://web", "api: https://api"], r.Out);
         var j = s.Job("J-001");
         Assert.Equal("sre", (string?)j["stage"]);
-        Assert.Equal("""{"env":"j001","workspace":"todo-j001","workspaceId":"ws-1","status":"up","attempts":1,"sha":"sha-1","run":"https://gh/runs/1","urls":{"frontend":"https://web","api":"https://api","health":"https://web/api/health"},"appliedAt":"2026-11-10T12:00:00.000Z","destroyAt":"2026-11-11T12:00:00Z"}""",
+        Assert.Equal("""{"env":"j001","status":"up","attempts":1,"sha":"sha-1","run":"https://gh/runs/1","urls":{"frontend":"https://web","api":"https://api","health":"https://web/api/health"},"appliedAt":"2026-11-10T12:00:00.000Z","destroyAt":"2026-11-11T12:00:00Z"}""",
             j["deploy"]!.ToJsonString());
         Assert.Equal(["deploy", "stage"], s.Kinds);
         Assert.Equal("up https://web", (string?)s.Events[0]["detail"]);
@@ -71,7 +74,7 @@ public class DeployCommandsTests : CommandTestBase
     public void A_pass_whose_telemetry_proof_skipped_goes_to_approve_with_a_note()
     {
         var s = InDeploy();
-        Attempt(new DeployAttempt(true, "sha-1", "r", Urls.DeepClone().AsObject(), "t", "ws-1", "", TelemetryOutcome.Skipped("no trace_page_path")));
+        Attempt(new DeployAttempt(true, "sha-1", "r", Urls.DeepClone().AsObject(), "t", "", TelemetryOutcome.Skipped("no trace_page_path")));
 
         Deploy.Run(Args("deploy", "J-001"), s);
 
@@ -80,12 +83,26 @@ public class DeployCommandsTests : CommandTestBase
         Assert.Equal("sre skipped: telemetry skipped (no trace_page_path)", (string?)s.Events[^1]["detail"]);
     }
 
+    // Spec 28, step 6a: flags with no store to register them in.
+    [Fact]
+    public void A_pass_with_a_flags_note_appends_it_after_the_deploy_event()
+    {
+        var s = InDeploy();
+        Attempt(new DeployAttempt(true, "sha-1", "r", Urls.DeepClone().AsObject(), "t", "", TelemetryOutcome.Pass,
+            "flags register skipped: no flag store (no flags_table in IaC/envs/ephemeral.tfvars)"));
+
+        Deploy.Run(Args("deploy", "J-001"), s);
+
+        Assert.Equal(["deploy", "note"], s.Kinds.Take(2));
+        Assert.Equal("flags register skipped: no flag store (no flags_table in IaC/envs/ephemeral.tfvars)", (string?)s.Events[1]["detail"]);
+    }
+
     [Fact]
     public void A_pass_whose_changes_are_docs_only_goes_to_approve_with_a_note()
     {
         Diff("README.md", "docs/DESIGN.md", "CHANGELOG.MD");
         var s = InDeploy();
-        Attempt(new DeployAttempt(true, "sha-1", "r", Urls.DeepClone().AsObject(), "t", "ws-1", "", TelemetryOutcome.Pass));
+        Attempt(new DeployAttempt(true, "sha-1", "r", Urls.DeepClone().AsObject(), "t", "", TelemetryOutcome.Pass));
 
         Deploy.Run(Args("deploy", "J-001"), s);
 
@@ -99,7 +116,7 @@ public class DeployCommandsTests : CommandTestBase
     {
         _git.Run(Arg.Any<string>(), Arg.Is<string[]>(a => a.Contains("diff"))).Returns(new GitResult(128, "fatal: bad revision"));
         var s = InDeploy();
-        Attempt(new DeployAttempt(true, "sha-1", "r", Urls.DeepClone().AsObject(), "t", "ws-1", "", TelemetryOutcome.Pass));
+        Attempt(new DeployAttempt(true, "sha-1", "r", Urls.DeepClone().AsObject(), "t", "", TelemetryOutcome.Pass));
 
         Deploy.Run(Args("deploy", "J-001"), s);
 
@@ -110,7 +127,7 @@ public class DeployCommandsTests : CommandTestBase
     public void An_api_only_preview_is_announced_by_its_api()
     {
         var s = InDeploy();
-        Attempt(new DeployAttempt(true, "sha-1", "r", new JsonObject { ["frontend"] = null, ["api"] = "https://api" }, "t", "ws-1", ""));
+        Attempt(new DeployAttempt(true, "sha-1", "r", new JsonObject { ["frontend"] = null, ["api"] = "https://api" }, "t", ""));
 
         Assert.Equal(["frontend: ", "api: https://api"], Deploy.Run(Args("deploy", "J-001"), s).Out);
         Assert.Equal("up https://api", (string?)s.Events[0]["detail"]);
@@ -119,7 +136,7 @@ public class DeployCommandsTests : CommandTestBase
     [Fact]
     public void Each_attempt_is_counted_and_saved_as_applying_before_it_starts()
     {
-        var s = InDeploy(new JsonObject { ["env"] = "j001", ["workspace"] = "todo-j001", ["status"] = "failed", ["attempts"] = 2 });
+        var s = InDeploy(new JsonObject { ["env"] = "j001", ["status"] = "failed", ["attempts"] = 2 });
         string? during = null;
         _deploy.Attempt(default!, default!, default, default).ReturnsForAnyArgs(_ => { during = s.Saved; return Failed("## GitHub\nError: boom"); });
 
@@ -131,14 +148,13 @@ public class DeployCommandsTests : CommandTestBase
     [Fact]
     public void A_deploy_whose_process_died_resumes_that_attempt_without_counting_it()
     {
-        var s = InDeploy(new JsonObject { ["env"] = "j001", ["workspace"] = "todo-j001", ["status"] = "applying", ["attempts"] = 5 });
-        Attempt(new DeployAttempt(true, "sha-1", "r", Urls.DeepClone().AsObject(), "t", null, ""));
+        var s = InDeploy(new JsonObject { ["env"] = "j001", ["status"] = "applying", ["attempts"] = 5 });
+        Attempt(new DeployAttempt(true, "sha-1", "r", Urls.DeepClone().AsObject(), "t", ""));
 
         Deploy.Run(Args("deploy", "J-001"), s);
 
         _deploy.Received(1).Attempt(s, Arg.Any<Job>(), true, null);
         Assert.Equal(5, (int)s.Job("J-001")["deploy"]!["attempts"]!);
-        Assert.False(s.Job("J-001")["deploy"]!.AsObject().ContainsKey("workspaceId"));
     }
 
     // --- wake (spec 24) ----------------------------------------------------------------------------
@@ -146,7 +162,7 @@ public class DeployCommandsTests : CommandTestBase
     [Fact]
     public void An_awake_platform_is_not_started()
     {
-        Attempt(new DeployAttempt(true, "sha-1", "r", Urls.DeepClone().AsObject(), "t", "ws-1", ""));
+        Attempt(new DeployAttempt(true, "sha-1", "r", Urls.DeepClone().AsObject(), "t", ""));
         Deploy.Run(Args("deploy", "J-001"), InDeploy());
         _platform.DidNotReceive().Start();
     }
@@ -155,7 +171,7 @@ public class DeployCommandsTests : CommandTestBase
     public void Without_a_configured_platform_nothing_is_woken()
     {
         _platform.Configured.Returns(false);
-        Attempt(new DeployAttempt(true, "sha-1", "r", Urls.DeepClone().AsObject(), "t", "ws-1", ""));
+        Attempt(new DeployAttempt(true, "sha-1", "r", Urls.DeepClone().AsObject(), "t", ""));
         Deploy.Run(Args("deploy", "J-001"), InDeploy());
         _platform.DidNotReceive().Status();
     }
@@ -164,13 +180,13 @@ public class DeployCommandsTests : CommandTestBase
     public void A_sleeping_platform_is_woken_within_the_attempt_with_the_lock_released()
     {
         _platform.Status().Returns("asleep");
-        var s = InDeploy(new JsonObject { ["env"] = "j001", ["workspace"] = "todo-j001", ["status"] = "failed", ["attempts"] = 1 });
+        var s = InDeploy(new JsonObject { ["env"] = "j001", ["status"] = "failed", ["attempts"] = 1 });
         string? waking = null, applying = null;
         _platform.Start().Returns(_ => { waking = s.Saved; return "platform: awake"; });
         _deploy.Attempt(default!, default!, default, default).ReturnsForAnyArgs(_ =>
         {
             applying = s.Saved;
-            return new DeployAttempt(true, "sha-1", "r", Urls.DeepClone().AsObject(), "t", "ws-1", "");
+            return new DeployAttempt(true, "sha-1", "r", Urls.DeepClone().AsObject(), "t", "");
         });
 
         Deploy.Run(Args("deploy", "J-001"), s);
@@ -186,7 +202,7 @@ public class DeployCommandsTests : CommandTestBase
     {
         _platform.Status().Returns("asleep");
         _platform.Start().Returns<string>(_ => throw new FactoryException("platform refused: az start failed: ERROR: quota"));
-        var s = InDeploy(new JsonObject { ["env"] = "j001", ["workspace"] = "todo-j001", ["status"] = "up", ["sha"] = "sha-0", ["attempts"] = 0 });
+        var s = InDeploy(new JsonObject { ["env"] = "j001", ["status"] = "up", ["sha"] = "sha-0", ["attempts"] = 0 });
 
         var e = Assert.Throws<FactoryException>(() => Deploy.Run(Args("deploy", "J-001"), s));
 
@@ -201,8 +217,8 @@ public class DeployCommandsTests : CommandTestBase
     public void A_deploy_that_died_while_waking_resumes_that_attempt_as_a_fresh_run()
     {
         // Nothing was dispatched while waking, so the attempt is resumed without the newest-run rule.
-        var s = InDeploy(new JsonObject { ["env"] = "j001", ["workspace"] = "todo-j001", ["status"] = "waking", ["attempts"] = 5 });
-        Attempt(new DeployAttempt(true, "sha-1", "r", Urls.DeepClone().AsObject(), "t", "ws-1", ""));
+        var s = InDeploy(new JsonObject { ["env"] = "j001", ["status"] = "waking", ["attempts"] = 5 });
+        Attempt(new DeployAttempt(true, "sha-1", "r", Urls.DeepClone().AsObject(), "t", ""));
 
         Deploy.Run(Args("deploy", "J-001"), s);
 
@@ -213,8 +229,8 @@ public class DeployCommandsTests : CommandTestBase
     [Fact]
     public void A_redeploy_over_a_live_preview_offers_the_head_it_was_applied_at_as_since()
     {
-        var s = InDeploy(new JsonObject { ["status"] = "up", ["sha"] = "sha-0", ["attempts"] = 0, ["workspace"] = "todo-j001", ["env"] = "j001" });
-        Attempt(new DeployAttempt(true, "sha-1", "r", Urls.DeepClone().AsObject(), "t", "ws-1", ""));
+        var s = InDeploy(new JsonObject { ["status"] = "up", ["sha"] = "sha-0", ["attempts"] = 0, ["env"] = "j001" });
+        Attempt(new DeployAttempt(true, "sha-1", "r", Urls.DeepClone().AsObject(), "t", ""));
 
         Deploy.Run(Args("deploy", "J-001"), s);
 
@@ -225,8 +241,8 @@ public class DeployCommandsTests : CommandTestBase
     public void After_a_failed_attempt_a_redeploy_offers_no_since()
     {
         // A failed attempt may have left the preview half applied, so the next one deploys everything.
-        var s = InDeploy(new JsonObject { ["status"] = "failed", ["sha"] = "sha-0", ["attempts"] = 1, ["workspace"] = "todo-j001", ["env"] = "j001" });
-        Attempt(new DeployAttempt(true, "sha-1", "r", Urls.DeepClone().AsObject(), "t", "ws-1", ""));
+        var s = InDeploy(new JsonObject { ["status"] = "failed", ["sha"] = "sha-0", ["attempts"] = 1, ["env"] = "j001" });
+        Attempt(new DeployAttempt(true, "sha-1", "r", Urls.DeepClone().AsObject(), "t", ""));
 
         Deploy.Run(Args("deploy", "J-001"), s);
 
@@ -244,7 +260,7 @@ public class DeployCommandsTests : CommandTestBase
         Assert.Equal("deploy attempt 1 failed: Error: exec: az not found; see deploy-1.log (factory deploy-log J-001)", e.Message);
         Assert.Equal(1, e.ExitCode);
         var j = s.Job("J-001");
-        Assert.Equal(("deploy", "failed", "sha-2", "ws-1"), ((string?)j["stage"], (string?)j["deploy"]!["status"], (string?)j["deploy"]!["sha"], (string?)j["deploy"]!["workspaceId"]));
+        Assert.Equal(("deploy", "failed", "sha-2", "2026-11-11T12:00:00Z"), ((string?)j["stage"], (string?)j["deploy"]!["status"], (string?)j["deploy"]!["sha"], (string?)j["deploy"]!["destroyAt"]));
         Assert.Equal("## GitHub\nrun x: failure\nError: exec: az not found" + Environment.NewLine, Files.Text(JobFile("J-001", "deploy-1.log")));
         Assert.Equal("failed (attempt 1): Error: exec: az not found", (string?)s.Events.Single()["detail"]);
     }
@@ -252,7 +268,7 @@ public class DeployCommandsTests : CommandTestBase
     [Fact]
     public void The_fifth_failed_attempt_blocks_the_job_deploy_failed_and_a_sixth_is_refused()
     {
-        var s = InDeploy(new JsonObject { ["env"] = "j001", ["workspace"] = "todo-j001", ["status"] = "failed", ["attempts"] = 4 });
+        var s = InDeploy(new JsonObject { ["env"] = "j001", ["status"] = "failed", ["attempts"] = 4 });
         Attempt(Failed("Error: boom"));
 
         Assert.Throws<FactoryException>(() => Deploy.Run(Args("deploy", "J-001"), s));
@@ -317,9 +333,59 @@ public class DeployCommandsTests : CommandTestBase
     {
         Assert.Equal("deploy refused: J-001 is in 'approved', needs deploy",
             Assert.Throws<FactoryException>(() => Deploy.Run(Args("deploy", "J-001"), FakeSession.With(Jobs.New("J-001", "approved")))).Message);
-        DotEnv.Get("HCP_ORG").Returns((string?)null);
-        Assert.Equal("deploy refused: deploys are off (no HCP_ORG in .env)",
+        DotEnv.Get("FACTORY_DEPLOYS").Returns((string?)null);
+        Assert.Equal("deploy refused: deploys are off (FACTORY_DEPLOYS in .env)",
             Assert.Throws<FactoryException>(() => Deploy.Run(Args("deploy", "J-001"), InDeploy())).Message);
+    }
+
+    [Fact]
+    public void A_target_that_still_deploys_through_HCP_blocks_the_job_naming_the_fix_and_spends_no_attempt()
+    {
+        var s = InDeploy();
+        _deploy.NotMigrated("o/todo", Path.Combine(Work, "jobs", "J-001")).Returns("o/todo still deploys through HCP Terraform: adopt");
+
+        var e = Assert.Throws<FactoryException>(() => Deploy.Run(Args("deploy", "J-001"), s));
+
+        Assert.Equal(("deploy refused: o/todo still deploys through HCP Terraform: adopt", 1), (e.Message, e.ExitCode));
+        var j = s.Job("J-001");
+        Assert.Equal(("blocked", "environment", "o/todo still deploys through HCP Terraform: adopt"), ((string?)j["stage"], (string?)j["flag"]!["reason"], (string?)j["flag"]!["detail"]));
+        Assert.Null(j["deploy"]?["attempts"]);
+        _deploy.DidNotReceiveWithAnyArgs().Attempt(default!, default!, default, default);
+    }
+
+    [Fact]
+    public void Deploy_waits_unlocked_while_a_destroy_is_taking_the_preview_down()
+    {
+        var s = InDeploy(new JsonObject { ["env"] = "j001", ["status"] = "destroying", ["destroyStartedAt"] = Now, ["attempts"] = 0 });
+        _pause.Meanwhile = () => s.Job("J-001")["deploy"]!["status"] = "down";
+        Attempt(new DeployAttempt(true, "sha-1", "r", Urls.DeepClone().AsObject(), "t", "", TelemetryOutcome.Pass));
+
+        Deploy.Run(Args("deploy", "J-001"), s);
+
+        Assert.Single(_pause.Sleeps);
+        Assert.Equal("up", (string?)s.Job("J-001")["deploy"]!["status"]);
+    }
+
+    [Fact]
+    public void A_destroy_that_has_run_past_the_stale_limit_is_not_waited_for()
+    {
+        var s = InDeploy(new JsonObject { ["env"] = "j001", ["status"] = "destroying", ["destroyStartedAt"] = "2026-11-10T10:29:00.000Z", ["attempts"] = 0 });
+        Attempt(new DeployAttempt(true, "sha-1", "r", Urls.DeepClone().AsObject(), "t", "", TelemetryOutcome.Pass));
+
+        Deploy.Run(Args("deploy", "J-001"), s);
+
+        Assert.Empty(_pause.Sleeps);
+    }
+
+    [Fact]
+    public void An_attempt_whose_push_failed_keeps_the_commit_last_applied_which_destroy_needs()
+    {
+        var s = InDeploy(new JsonObject { ["env"] = "j001", ["status"] = "failed", ["sha"] = "sha-0", ["destroyAt"] = "t0", ["attempts"] = 0 });
+        Attempt(new DeployAttempt(false, null, null, null, null, "## Push\nError: push failed"));
+
+        Assert.Throws<FactoryException>(() => Deploy.Run(Args("deploy", "J-001"), s));
+
+        Assert.Equal(("sha-0", "t0"), ((string?)s.Job("J-001")["deploy"]!["sha"], (string?)s.Job("J-001")["deploy"]!["destroyAt"]));
     }
 
     [Fact]
@@ -409,7 +475,7 @@ public class DeployCommandsTests : CommandTestBase
     [Fact]
     public void Block_with_deploys_off_lands_in_ready()
     {
-        DotEnv.Get("HCP_ORG").Returns((string?)null);
+        DotEnv.Get("FACTORY_DEPLOYS").Returns((string?)null);
         Assert.Equal(["ready"], new BlockCommand(DotEnv, Clock).Run(Args("block", "J-001", "-Detail", "x"), FailedDeploy()).Out);
     }
 
@@ -480,13 +546,13 @@ public class DeployCommandsTests : CommandTestBase
     public void A_failed_destroy_puts_the_status_back_counts_it_and_keeps_its_error(string status, string after)
     {
         var s = FakeSession.With(Jobs.New("J-001", "discarded").With("deploy", new JsonObject { ["status"] = status }));
-        _deploy.Destroy(default!, default!).ReturnsForAnyArgs("destroy run ended errored: Error: rg");
+        _deploy.Destroy(default!, default!).ReturnsForAnyArgs("destroy.yml ended failure: Error: rg");
 
-        Assert.Equal("destroy failed: destroy run ended errored: Error: rg", Assert.Throws<FactoryException>(() => new DestroyCommand(_deploy, Clock).Run(Args("destroy", "J-001"), s)).Message);
+        Assert.Equal("destroy failed: destroy.yml ended failure: Error: rg", Assert.Throws<FactoryException>(() => new DestroyCommand(_deploy, Clock).Run(Args("destroy", "J-001"), s)).Message);
 
         var d = s.Job("J-001")["deploy"]!;
-        Assert.Equal((after, "destroy run ended errored: Error: rg", 1), ((string?)d["status"], (string?)d["destroyError"], (int)d["destroyFailures"]!));
-        Assert.Equal("failed: destroy run ended errored: Error: rg", (string?)s.Events.Single()["detail"]);
+        Assert.Equal((after, "destroy.yml ended failure: Error: rg", 1), ((string?)d["status"], (string?)d["destroyError"], (int)d["destroyFailures"]!));
+        Assert.Equal("failed: destroy.yml ended failure: Error: rg", (string?)s.Events.Single()["detail"]);
     }
 
     [Theory]
@@ -522,6 +588,19 @@ public class DeployCommandsTests : CommandTestBase
     }
 
     [Fact]
+    public void Sweep_takes_down_a_waiting_jobs_preview_once_its_24_hours_are_over()
+    {
+        JsonObject Up(string at) => new() { ["status"] = "up", ["destroyAt"] = at };
+        var s = FakeSession.With(
+            Jobs.New("J-001", "ready").With("deploy", Up("2026-11-10T11:59:59Z")),
+            Jobs.New("J-002", "ready").With("deploy", Up("2026-11-10T12:00:01Z")),
+            Jobs.New("J-003", "blocked").With("deploy", Up("2026-11-10T11:59:59Z")),
+            Jobs.New("J-004", "approve").With("deploy", Up("2026-11-10T11:59:59Z")));
+
+        Assert.Equal(["J-001", "J-003"], Sweeper.Run(Args("sweep"), s).Out);
+    }
+
+    [Fact]
     public void Sweep_retries_a_failed_canary_teardown_and_does_nothing_with_deploys_off()
     {
         Files.Put(Path.Combine(Home, "canary.json"), """{"status":"pass","teardown":{"status":"failed","startedAt":"x","failures":1}}""");
@@ -532,7 +611,7 @@ public class DeployCommandsTests : CommandTestBase
         Files.Put(Path.Combine(Home, "canary.json"), """{"status":"pass","teardown":{"status":"down"}}""");
         Assert.Empty(Sweeper.Run(Args("sweep"), FakeSession.With()).Out);
 
-        DotEnv.Get("HCP_ORG").Returns((string?)null);
+        DotEnv.Get("FACTORY_DEPLOYS").Returns((string?)null);
         Files.Put(Path.Combine(Home, "canary.json"), """{"teardown":{"status":"failed"}}""");
         Assert.Empty(Sweeper.Run(Args("sweep"), FakeSession.With(Jobs.New("J-001", "done").With("deploy", new JsonObject { ["status"] = "up" }))).Out);
         _launcher.ReceivedWithAnyArgs(1).StartDetached(default!);
@@ -541,28 +620,26 @@ public class DeployCommandsTests : CommandTestBase
     // --- qa-login ---------------------------------------------------------------------------------
 
     [Fact]
-    public void QaLogin_reads_the_QA_user_and_password_from_the_recorded_workspace()
+    public void QaLogin_reads_the_QA_user_and_password_from_the_previews_outputs()
     {
-        var s = FakeSession.With(Jobs.New("J-001", "approve").With("deploy", new JsonObject { ["status"] = "up", ["workspace"] = "todo-j001", ["workspaceId"] = "ws-1" }));
-        _hcp.Outputs("ws-1", Arg.Is<IReadOnlyCollection<string>>(c => c.SequenceEqual(new[] { "qa_password" })))
+        var s = FakeSession.With(Jobs.New("J-001", "approve", target: "o/todo").With("deploy", new JsonObject { ["status"] = "up" }));
+        _state.Outputs("o/todo", "j001", Arg.Is<IReadOnlyCollection<string>>(c => c.SequenceEqual(new[] { "qa_password" })))
             .Returns(new Dictionary<string, string?> { ["qa_user"] = "qa@x.test", ["qa_password"] = "pw" });
 
-        Assert.Equal(["user: qa@x.test", "password: pw"], new QaLoginCommand(_hcp).Run(Args("qa-login", "J-001"), s).Out);
-        _hcp.DidNotReceiveWithAnyArgs().WorkspaceId(default!);
+        Assert.Equal(["user: qa@x.test", "password: pw"], new QaLoginCommand(_state).Run(Args("qa-login", "J-001"), s).Out);
     }
 
     [Fact]
-    public void QaLogin_looks_the_workspace_up_and_refuses_without_a_live_preview_or_a_QA_user()
+    public void QaLogin_refuses_without_a_live_preview_its_state_or_a_QA_user()
     {
-        var sut = new QaLoginCommand(_hcp);
+        var sut = new QaLoginCommand(_state);
         Assert.Equal("qa-login refused: J-001 has no live preview",
             Assert.Throws<FactoryException>(() => sut.Run(Args("qa-login", "J-001"), FakeSession.With(Jobs.New("J-001", "ready")))).Message);
-        var s = FakeSession.With(Jobs.New("J-001", "ready").With("deploy", new JsonObject { ["status"] = "up", ["workspace"] = "todo-j001" }));
+        var s = FakeSession.With(Jobs.New("J-001", "ready", target: "o/todo").With("deploy", new JsonObject { ["status"] = "up" }));
+        _state.Outputs(default!, default!, default!).ReturnsForAnyArgs((IReadOnlyDictionary<string, string?>?)null);
         Assert.Equal("qa-login refused: the preview has no QA user (no auth add-on)", Assert.Throws<FactoryException>(() => sut.Run(Args("qa-login", "J-001"), s)).Message);
-        _hcp.Received(1).WorkspaceId("todo-j001");
 
-        _hcp.WorkspaceId("todo-j001").Returns("ws-2");
-        _hcp.Outputs("ws-2", Arg.Any<IReadOnlyCollection<string>>()).Returns(new Dictionary<string, string?> { ["api_url"] = "x" });
+        _state.Outputs(default!, default!, default!).ReturnsForAnyArgs(new Dictionary<string, string?> { ["api_url"] = "x" });
         Assert.Throws<FactoryException>(() => sut.Run(Args("qa-login", "J-001"), s));
     }
 

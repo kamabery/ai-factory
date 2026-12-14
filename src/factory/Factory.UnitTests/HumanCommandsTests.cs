@@ -109,15 +109,18 @@ public class HumanCommandsTests
         _processes.Run(StateToken.AzProgram, Arg.Any<IReadOnlyList<string>>(), Arg.Any<string>()).Returns(new ProcessResult(0, "", ""));
         var env = Identity();
         env["GITHUB_OWNER"] = "kamabery";
-        env["HCP_ORG"] = "org";
+        env["FACTORY_DEPLOYS"] = "on";
+        env["TF_STATE_ACCOUNT"] = "sttf";
+        env["ENTRA_APPLY_CLIENT_ID"] = "ext";
+        env["HCP_ORG"] = "never-written";
         env["FACTORY_MODE"] = "cloud";
-        env["HCP_TOKEN"] = "never-written";
+        env["GITHUB_USER_TOKEN"] = "never-written";
         env["GITHUB_APP_PRIVATE_KEY"] = "never-written";
         env["PATH"] = "/usr/bin";
 
         Assert.Equal((7, ""), Run(Container(env), "serve"));
 
-        Assert.Equal("AZURE_CLIENT_ID=cid\nFACTORY_MODE=cloud\nGITHUB_OWNER=kamabery\nHCP_ORG=org\n", _files.Text(envFile));
+        Assert.Equal("AZURE_CLIENT_ID=cid\nENTRA_APPLY_CLIENT_ID=ext\nFACTORY_DEPLOYS=on\nFACTORY_MODE=cloud\nGITHUB_OWNER=kamabery\nTF_STATE_ACCOUNT=sttf\n", _files.Text(envFile));
     }
 
     [Fact]

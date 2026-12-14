@@ -34,7 +34,7 @@ public static partial class Preview
         var env = Env(job.Id);
         d = new JsonObject
         {
-            ["env"] = env, ["workspace"] = $"{RepoName(job.Target ?? "")}-{env}", ["workspaceId"] = null, ["status"] = null, ["attempts"] = 0,
+            ["env"] = env, ["status"] = null, ["attempts"] = 0,
             ["sha"] = null, ["run"] = null, ["urls"] = null, ["appliedAt"] = null, ["destroyAt"] = null,
         };
         job.Node["deploy"] = d;
@@ -45,7 +45,7 @@ public static partial class Preview
     /// Preview-Urls: the front end (react_url, else blazor_web_url), the API, and /health as a browser reaches it. React's
     /// Static Web App links the API as its backend, which puts the API's own address behind the Static Web App's auth
     /// (it answers 401), so /health goes through the front end's /api. The telemetry Workbook's portal address
-    /// (telemetry_workbook_url) is kept as workbook only when the workspace has one.
+    /// (telemetry_workbook_url) is kept as workbook only when the preview has one.
     /// </summary>
     public static JsonObject Urls(IReadOnlyDictionary<string, string?> outputs)
     {

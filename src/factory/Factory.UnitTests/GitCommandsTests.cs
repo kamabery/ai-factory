@@ -357,7 +357,7 @@ public class GitCommandsTests : CommandTestBase
 
         Assert.Equal(["J-001"], sut.Run(Args("next"), s).Out);
 
-        DotEnv.Get("HCP_ORG").Returns("org");
+        DotEnv.Get("FACTORY_DEPLOYS").Returns("on");
         Assert.Empty(sut.Run(Args("next"), s).Out);
         Assert.Equal(["canary"], sut.Run(Args("next", "-NeedsCanary"), s).Out);
     }
