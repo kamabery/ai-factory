@@ -30,6 +30,9 @@ sync() {
   rsync -a --delete --exclude /.env --exclude artifacts --exclude node_modules --exclude .factory-runs --exclude TestResults \
     --exclude bin --exclude obj "$src/" "$dest/ai-factory/"
   rm -f "$dest/ai-factory/.env"
+  # A worktree's .git is a file naming a Windows path, and under it every git call fails, even the hash-object one test
+  # runs as a stand-in parent process. The copy needs no repository of its own.
+  if [ -f "$src/.git" ]; then rm -f "$dest/ai-factory/.git"; fi
   if [ -d "$src/../template-projects" ]; then
     rsync -a --delete --exclude node_modules --exclude bin --exclude obj "$src/../template-projects/" "$dest/template-projects/"
   fi
