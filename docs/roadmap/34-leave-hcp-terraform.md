@@ -74,6 +74,14 @@ What it means for the build:
   `preview` environment's `TF_API_TOKEN` deleted from all nine target repos; flagboard's READMEs rewritten. The platform's
   Postgres admin password is rotated through az (Terraform ignores it on the server and in the vault). Left: the cloud
   root's `local.auto.tfvars` at the cloud release, and revoking `HCP_TOKEN` and `HCP_TEAM_TOKEN`, which waits on HCP.
+- **Follow-ups** (2026-12-14): the cloud root's `local.auto.tfvars` `settings` is now `previews`' `dotenv` output plus
+  `FACTORY_DEPLOYS=on` (HCP keys gone). Its read-only plan: 2 add (the `preview_state` reader grant, the dashboard's
+  update action re-run), 2 change (both containers' env), no destroy of the telemetry grant. Not applied: that waits for
+  the cloud release, as the deployed 0.4.5 image still deploys through HCP. HCP-era state secrets checked: the storage
+  keys are dead (shared-key access off), the cloud SQL is Entra-only, the Postgres password is rotated, and
+  `log-factory-platform`'s secondary shared key is regenerated (the primary feeds the platform environment's logs, kept).
+  `HCP_TOKEN` and `HCP_TEAM_TOKEN` wait on HCP: when revoked, delete them from Windows Credential Manager
+  (`ai-factory/HCP_*`), the cloud vault (`HCP-TOKEN`, `HCP-TEAM-TOKEN`) and the Terraform CLI's `app.terraform.io` login.
 - Found: while HCP is down, each board page load waits 100 s on the canary fingerprint's HCP call and holds every other API
   call behind it (`CanaryDue`, `ApiGate`). Step 3 takes the call out.
 
