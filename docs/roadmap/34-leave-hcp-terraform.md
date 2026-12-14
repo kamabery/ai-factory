@@ -1,7 +1,7 @@
 # 34: Leave HCP Terraform (state in Azure Blob Storage, runs in GitHub Actions)
 
 **Status:** **done, merged in PR #46 (2026-12-14), with spec 28's code.** Left: the cloud root's `local.auto.tfvars` at the
-cloud release, and revoking `HCP_TOKEN` and `HCP_TEAM_TOKEN` once HCP answers. Drafted 2026-12-09, grilled 2026-12-10 (L1-L8 below). **Branch:** `feature/34-leave-hcp`, worktree `D:\code\ai-factory-34`, cut from spec
+cloud release, and revoking `HCP_TOKEN` and `HCP_TEAM_TOKEN` once HCP answers: both are [spec 35](35-spec34-followups.md). Drafted 2026-12-09, grilled 2026-12-10 (L1-L8 below). **Branch:** `feature/34-leave-hcp`, worktree `D:\code\ai-factory-34`, cut from spec
 28's tip (c461790).
 **Depends on:** spec 28's code (L8); 28's remaining work is paused until step 6. Proven on the local board's code.
 
