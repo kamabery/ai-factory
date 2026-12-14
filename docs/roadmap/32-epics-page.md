@@ -1,6 +1,6 @@
 # 32: Epics: when an idea is one, and a page of their own off the board
 
-**Status:** roadmap item, drafted 2026-12-09, not grilled, not started. **Branch:** `feature/32-epics-page`.
+**Status:** grilled 2026-12-14 (decisions E1-E8 below), in progress. **Branch:** `feature/32-epics-page`.
 **Depends on:** 28 (run order only; Kurt moved it ahead of 29, 30 and 31 on 2026-12-09). Proven on the local board first, then the cloud board (README, "Both boards at
 the end").
 
@@ -12,6 +12,23 @@ Each **Implement \<heading\>** opens a feature session, which makes a feature id
 2026-12-09 Kurt found this confusing: flagboard's one card kept "spawning" sessions, ideas and jobs (S-024/I-041/J-050,
 J-051; S-025/I-042/J-052; S-026/I-043/J-053) beside it in the same column. He asked for epics like this to be kept off
 the board, tracked on a page of their own reached from a new menu item.
+
+## Decisions (Kurt, 2026-12-14)
+
+Grilled against flagboard's history: repo session S-023 (I-040), its feature sessions S-024, S-025, S-026 and S-028, and
+S-027 (I-044, UI polish), a feature on the same repo outside the epic (`from: null`). I-040 and its feature ideas
+were purged on 2026-12-14, so only the closed sessions, the events and the evals remain.
+
+| # | Decision | Not chosen |
+| --- | --- | --- |
+| E1 | **One file per epic.** A promoted epic's feature list is `docs/epics/<slug>.md` on the target (`## Features`, then `###` headings, as in PRODUCT.md). `checkout` commits it on the epic's first feature job's branch (`docs: epic <name>`, author `factory`), just as the bootstrap's branch carries `docs: product`. Until that PR merges, `factory product` reads the idea's copy. PRODUCT.md stays the repo epic's list and is never edited (spec 22). | A heading per epic appended to PRODUCT.md; the list kept only in factory state |
+| E2 | **Two kinds of epic.** A *list epic* is an idea with a feature list: a New repo idea, or one the grill promoted. A *spec epic* is any idea with 2+ specs. A spec epic keeps its card in Ideas while it is in flight. The Epics page also lists it, one row per spec with its job's state, and it leaves Ideas when done, like any idea. A feature of a list epic that has 2+ specs gets no card of its own: its row on the list epic's card expands to its specs. | Only ideas with a feature list are epics; spec epics shown only on the Epics page; nested ones getting a card too |
+| E3 | **Promotion is decided at the brief only.** On an existing repo, the grill proposes an epic when it finds 2+ separately shippable features or more than 5 specs' worth. The brief gains a `Shape` section (`feature`, or `epic of N` with the list), and the human confirms or overrules it there. A feature kept as one still has the 5-spec cap, so the grill cuts scope. An idea past its brief is never promoted. | A later "Promote to epic" action |
+| E4 | **Ideas column.** A New repo's repo session stays in Ideas until its bootstrap merges (work in flight); then the epic leaves for the Epics page. A list epic's idea is never shown in Ideas. Feature sessions and feature ideas stay, labelled with their epic (`flagboard · Toggle a flag`). | A repo idea on the Epics page from the start |
+| E5 | **Closed epics sit behind a filter, and purge is unchanged.** Open epics show by default; **Show closed** adds done and dismissed epics until a `purge` removes them. A feature whose idea was purged shows `done`. No new state. | Purge keeping epic ideas; closed epics hidden entirely |
+| E6 | **Cue: a count on the menu item.** The item reads `Epics (N)`, where N counts the list epics waiting on the human: one with a `next` feature while nothing of it is in flight (no open session, no idea in `waiting`/`drafting`, no job short of `done`/`discarded`). | A chip in the board header; both |
+| E7 | **A promoted idea becomes a spec-less list epic**, as a repo idea is after its bootstrap: `kind: "epic"`, its list in `ideas/I-NNN/epic.md` (`epic: "docs/epics/<slug>.md"` on the idea), and no specs. **Implement \<heading\>** on its Epics card opens the first feature session. `new-idea -From` accepts a `drafting` epic idea, and `factory product` reads the epic's file. The idea skill gets the Shape section and a `submit_brief` field for it. | The same session specs feature 1 too |
+| E8 | **Live proof on the local board:** a New idea on `kamabery/ai-factory-hello` that the grill promotes to an epic of 2 small CLI features. Implement feature 1, build it and merge it, walking the Epics page through each state, the menu count and Show closed. Flagboard's closed sessions are a test fixture only. | A new flagboard epic; fixtures only |
 
 ## When an idea is an epic (decided with Kurt, 2026-12-09)
 
@@ -32,7 +49,7 @@ human confirms or overrules it there.
 To settle in the grill: how an epic's features are told apart from another epic's in one `PRODUCT.md` (a heading
 per epic, or a file per epic), and what `factory product` and the grill skill change.
 
-## Scope (to settle in the grill)
+## Scope (as drafted; the decisions above win where they differ)
 
 - **The word.** A repo idea with a `PRODUCT.md` is an **epic**; its `PRODUCT.md` features are the epic's features.
   Settle whether a feature idea with several specs is also shown as an epic, or only repo ideas are.
