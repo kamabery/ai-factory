@@ -1,6 +1,6 @@
 # 28: Feature flags: OpenFeature in the templates, a flag gate, and flagboard built by the factory
 
-**Status:** **paused 2026-12-10 (Kurt) until 34 replaces HCP Terraform**; building (steps 1 `factory check flags`, 2 the `- Flag:` line and 3 flags in telemetry done 2026-12-04; 1b test files not scanned, found by template A5, done 2026-12-04; templates A and B merged (template-projects PRs #18, #19); 4 flags on previews and the F1 items done 2026-12-07; 5 flagboard: blockers 5a db none and 5b the hosting option done 2026-12-07, 5c template auth next). **Branch:** `feature/28-feature-flags`. **Depends on:** 27, and
+**Status:** **resumed 2026-12-14: steps 1-5n merged with spec 34 (PR #46); next flagboard feature 4 (History)**; building (steps 1 `factory check flags`, 2 the `- Flag:` line and 3 flags in telemetry done 2026-12-04; 1b test files not scanned, found by template A5, done 2026-12-04; templates A and B merged (template-projects PRs #18, #19); 4 flags on previews and the F1 items done 2026-12-07; 5 flagboard: blockers 5a db none and 5b the hosting option done 2026-12-07, 5c template auth next). **Branch:** `feature/28-feature-flags`. **Depends on:** 27, and
 template-projects specs `feature-flags-openfeature.md` (A) and `appservice-free-hosting.md` (B) merged.
 Proven on the local board only (README, "Both boards at the end").
 
