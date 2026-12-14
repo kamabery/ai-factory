@@ -48,8 +48,8 @@ public class FileStoreTests
         using var dir = new TempDir();
         File.WriteAllText(dir["board.json"], "old");
         var reader = new FileStream(dir["board.json"], FileMode.Open, FileAccess.Read, FileShare.Read);
-        var ct = TestContext.Current.CancellationToken;
-        var released = Task.Run(async () => { await Task.Delay(300, ct); reader.Dispose(); }, ct);
+        // Its own thread: in the full suite the pool can start a queued task later than WriteAtomic's 2 s of retries.
+        var released = Task.Factory.StartNew(() => { Thread.Sleep(300); reader.Dispose(); }, TaskCreationOptions.LongRunning);
 
         _store.WriteAtomic(dir["board.json"], "new"u8.ToArray());
 
