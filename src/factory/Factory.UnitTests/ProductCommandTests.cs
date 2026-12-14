@@ -13,7 +13,7 @@ public class ProductCommandTests : CommandTestBase
     private const string ProductMd = "# Product: Todo\n## Home\n- Home: redirect: /todos\n## Features\n### Add a todo\nType it in.\n### Share a list\nWith a friend.\n";
     private readonly IGitHub _gh = Substitute.For<IGitHub>();
 
-    private ProductCommand Product => new(_gh);
+    private ProductCommand Product => new(_gh, Paths, Files);
 
     private static FakeSession WithRepoIdea(string kind = "repo", JsonArray? features = null)
     {
@@ -55,7 +55,7 @@ public class ProductCommandTests : CommandTestBase
 
     [Fact]
     public void Product_refuses_an_idea_that_is_not_a_repo_idea() =>
-        Assert.Equal("product refused: I-001 is not a repo idea", Assert.Throws<FactoryException>(() => Product.Run(Args("product", "I-001"), WithRepoIdea(""))).Message);
+        Assert.Equal("product refused: I-001 is not a repo or epic idea", Assert.Throws<FactoryException>(() => Product.Run(Args("product", "I-001"), WithRepoIdea(""))).Message);
 
     [Fact]
     public void Product_refuses_when_main_has_no_PRODUCT_md()
@@ -73,5 +73,47 @@ public class ProductCommandTests : CommandTestBase
 
         Assert.Equal("product refused: docs/PRODUCT.md on main has no feature to start",
             Assert.Throws<FactoryException>(() => Product.Run(Args("product", "I-001"), WithRepoIdea())).Message);
+    }
+
+    private const string EpicPath = "/repos/o/r/contents/docs/epics/goodbye-modes.md?ref=main";
+    private const string EpicMd = "# Epic: Goodbye modes\nWays.\n## Features\n### Bye flag\nSay bye.\n### Wave flag\nWave.\n";
+
+    private static FakeSession WithEpicIdea()
+    {
+        var s = WithRepoIdea("epic", [new JsonObject { ["heading"] = "Bye flag", ["idea"] = "I-002" }]);
+        s.Board["ideas"]![0]!["epic"] = "docs/epics/goodbye-modes.md";
+        return s;
+    }
+
+    [Fact]
+    public void Product_reads_an_epic_ideas_file_on_main_with_no_home()
+    {
+        _gh.Send(HttpMethod.Get, EpicPath).Returns(new GitHubResponse(200, new JsonObject { ["content"] = Convert.ToBase64String(Encoding.UTF8.GetBytes(EpicMd)) }, null));
+
+        var r = Product.Run(Args("product", "I-001"), WithEpicIdea());
+
+        Assert.Equal(
+            """{"features":[{"k":1,"heading":"Bye flag","text":"Say bye.","idea":"I-002"},{"k":2,"heading":"Wave flag","text":"Wave.","idea":null}],"next":2,"home":null}""",
+            r.Out.Single());
+    }
+
+    [Fact]
+    public void Product_reads_the_epic_ideas_own_copy_while_main_has_not_got_it()
+    {
+        _gh.Send(HttpMethod.Get, EpicPath).Returns(new GitHubResponse(404, new JsonObject { ["message"] = "Not Found" }, null));
+        Files.Put(Path.Combine(Home, "ideas", "I-001", "epic.md"), EpicMd);
+
+        var r = Product.Run(Args("product", "I-001"), WithEpicIdea());
+
+        Assert.Equal(2, JsonNode.Parse(r.Out.Single())!["next"]!.GetValue<int>());
+    }
+
+    [Fact]
+    public void Product_refuses_an_epic_on_neither_main_nor_the_board()
+    {
+        _gh.Send(HttpMethod.Get, EpicPath).Returns(new GitHubResponse(404, new JsonObject { ["message"] = "Not Found" }, null));
+
+        Assert.Equal("product refused: docs/epics/goodbye-modes.md on main: GitHub 404: Not Found, and I-001 has no epic.md",
+            Assert.Throws<FactoryException>(() => Product.Run(Args("product", "I-001"), WithEpicIdea())).Message);
     }
 }

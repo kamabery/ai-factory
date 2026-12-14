@@ -58,6 +58,7 @@ public sealed partial class JobWork(
         {
             r = git.Run(wt, "checkout", "-q", "-b", branch, $"origin/{start}");
             if (r.Code == 0 && CommitProduct(board, j, wt) is { } why) return why;
+            if (r.Code == 0 && CommitEpic(board, j, wt) is { } epicWhy) return epicWhy;
         }
         else return $"{target} has no {start} branch";
         return r.Code == 0 ? null : $"checkout {branch} failed: {r.Out}";
@@ -78,6 +79,28 @@ public sealed partial class JobWork(
         var r = git.Run(wt, "add", "--", "docs/PRODUCT.md");
         if (r.Code == 0) r = git.Run(wt, "-c", "user.name=factory", "-c", "user.email=factory@localhost", "commit", "-q", "-m", "docs: product");
         return r.Code == 0 ? null : $"checkout: cannot commit docs/PRODUCT.md: {r.Out}";
+    }
+
+    /// <summary>
+    /// A feature of an epic idea: the epic's document goes in at its <c>epic</c> path before the builder starts, when the
+    /// new branch has not got it from main yet (contract, "Ideas", "Epics", spec 32). The first feature's PR carries it.
+    /// </summary>
+    private string? CommitEpic(JsonObject board, Job j, string wt)
+    {
+        if (string.IsNullOrEmpty(j.Idea)) return null;
+        var feature = board.Ideas().FirstOrDefault(i => PsJsonReader.Is(i.Id, j.Idea));
+        var from = PsJsonReader.Str(feature?.Node["from"]);
+        var epic = from is null ? null : board.Ideas().FirstOrDefault(i => PsJsonReader.Is(i.Id, from));
+        if (epic is null || !PsJsonReader.Is(PsJsonReader.Str(epic.Node["kind"]), "epic")) return null;
+        var path = PsJsonReader.Text(epic.Node["epic"]);
+        var file = Path.Combine([wt, .. path.Split('/')]);
+        if (files.ReadBytes(file) is not null) return null;
+        if (files.ReadBytes(Path.Combine(paths.Home, "ideas", epic.Id, "epic.md")) is not { } doc) return $"checkout: {epic.Id} has no epic.md";
+        files.EnsureDirectory(Path.GetDirectoryName(file)!);
+        files.WriteAtomic(file, doc);
+        var r = git.Run(wt, "add", "--", path);
+        if (r.Code == 0) r = git.Run(wt, "-c", "user.name=factory", "-c", "user.email=factory@localhost", "commit", "-q", "-m", $"docs: epic {PsJsonReader.Str(epic.Node["text"])}");
+        return r.Code == 0 ? null : $"checkout: cannot commit {path}: {r.Out}";
     }
 
     /// <summary>Ensure-GitHubRepo: creates the target if it is missing, and pushes main with an empty first commit if it has none.</summary>

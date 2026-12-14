@@ -102,6 +102,42 @@ public class JobWorkTests : CommandTestBase
         Assert.Equal("checkout: cannot commit docs/PRODUCT.md: nothing to commit", Sut.EnsureClone(s.Board, "J-001"));
     }
 
+    private const string EpicMd = "# Epic: Goodbye modes\n## Features\n### Bye\nx\n### Wave\ny\n";
+
+    private FakeSession EpicFeature()
+    {
+        var s = FakeSession.With(Jobs.New("J-001", "build").With("idea", "I-002"));
+        s.Board["ideas"]!.AsArray().Add(new JsonObject { ["id"] = "I-001", ["text"] = "Goodbye modes", ["target"] = "o/r", ["status"] = "drafting", ["kind"] = "epic", ["epic"] = "docs/epics/goodbye-modes.md", ["jobs"] = new JsonArray() });
+        s.Board["ideas"]!.AsArray().Add(new JsonObject { ["id"] = "I-002", ["target"] = "o/r", ["status"] = "drafting", ["from"] = "I-001", ["feature"] = "Bye", ["jobs"] = new JsonArray("J-001") });
+        Files.Put(Path.Combine(Home, "ideas", "I-001", "epic.md"), EpicMd);
+        _git.On("rev-parse --verify --quiet refs/remotes/origin/factory/J-001", 1);
+        return s;
+    }
+
+    [Fact]
+    public void An_epic_features_first_job_commits_the_epic_document_on_its_new_branch()
+    {
+        var s = EpicFeature();
+
+        Assert.Null(Sut.EnsureClone(s.Board, "J-001"));
+
+        Assert.Equal(EpicMd, Files.Text(Path.Combine(Wt, "docs", "epics", "goodbye-modes.md")));
+        Assert.Equal((Wt, "add -- docs/epics/goodbye-modes.md"), _git.Ran("add --").Single());
+        Assert.Equal((Wt, "-c user.name=factory -c user.email=factory@localhost commit -q -m docs: epic Goodbye modes"), _git.Ran("commit").Single());
+    }
+
+    [Fact]
+    public void An_epic_feature_whose_branch_already_has_the_document_commits_nothing()
+    {
+        var s = EpicFeature();
+        _git.On("checkout -q -b factory/J-001 origin/main", () => { Files.Put(Path.Combine(Wt, "docs", "epics", "goodbye-modes.md"), "# Epic: as merged\n"); return new GitResult(0, ""); });
+
+        Assert.Null(Sut.EnsureClone(s.Board, "J-001"));
+
+        Assert.Equal("# Epic: as merged\n", Files.Text(Path.Combine(Wt, "docs", "epics", "goodbye-modes.md")));
+        Assert.Empty(_git.Ran("commit"));
+    }
+
     [Fact]
     public void A_pushed_branch_is_checked_out_again_after_a_rework()
     {
