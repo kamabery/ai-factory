@@ -44,7 +44,7 @@ Done and discarded cards stay until a human clears them ([Purge](#purge), the Do
 
 | Column | Stages | Who moves cards out |
 | --- | --- | --- |
-| Ideas | `idea` records with status `waiting`, `drafting` or `failed`, and open dashboard [idea sessions](#idea-sessions-dashboard); jobs in `backlog`, listed on their idea's card (see below) | the idea session, or **Abandon**, on the card or in the idea's opened card; a `backlog` spec: human (**Approve**, or **Discard**) |
+| Ideas | `idea` records with status `waiting`, `drafting` or `failed` that are not list epics, and open dashboard [idea sessions](#idea-sessions-dashboard) but a repo session past its merge; jobs in `backlog`, listed on their idea's card (see below, and "Epics are off the board") | the idea session, or **Abandon**, on the card or in the idea's opened card; a `backlog` spec: human (**Approve**, or **Discard**) |
 | Approved | `approved` | runner |
 | Canary | `canary` | runner (to Building after a canary pass); human (discard) |
 | Building | `build`, `review`, `deploy`, `sre`, `approve`, `gate`, `blocked` | orchestrator / script; a `blocked` card: human (retry deploy, rework, or discard) |
@@ -66,6 +66,13 @@ is not shown in Ideas (a `new-job`, an idea record that is gone, or one that is 
 a card of its own in Ideas (`data-card="J-NNN"`), styled as a spec, with **Approve**, **Edit** and **Discard**. A
 refused approval stays on its spec's row (`data-refused`) until the next try succeeds, as well as in the large sticky
 toast. Approving moves the spec to Approved, and the runner takes it on to Canary or Building.
+
+**Epics are off the board (spec 32).** A list epic (see [Ideas](#ideas), "Epics") has no card in Ideas: a `drafting`
+repo or epic idea is shown only on the [Epics page](#the-epics-page-spec-32). A repo session stays in Ideas while it is
+work in flight (its phase short of `merged`) and leaves when the bootstrap merges. A feature session or feature idea
+started from a list epic (`from` set) stays in Ideas, its title prefixed with its epic's name (`flagboard · Toggle a
+flag`): the repo's name for a repo idea, the idea's text for an epic idea. A spec epic (an idea with 2+ specs) keeps
+its card in Ideas while it is in flight, and the Epics page lists it too.
 
 An Approved card says what it is waiting on (`data-wait`), using the rules `next` applies (see
 [Canary](#canary)). The first rule that matches wins:
@@ -467,12 +474,49 @@ refused (`product refused: ...`). The repo idea's one job is the bootstrap, and 
   feature needs none.
 - Repos scaffolded before 22 (their idea has no `kind`) keep the old flow, and their targets use New idea.
 
+**Epics (spec 32).** An **epic** is work shipped, tested and judged as two or more parts, in an order. There are
+two kinds, and both are read from the board; neither has state of its own:
+- A **list epic** is an idea with a feature list: a New repo idea (`kind: "repo"`, its list `docs/PRODUCT.md`), or
+  an **epic idea** (`kind: "epic"`, its list `docs/epics/<slug>.md`). Its features are started one by one with
+  `-From`, as above.
+- A **spec epic** is any idea with 2 or more specs (`jobs` of `kind: feature`). Its parts are its specs. A feature
+  idea of a list epic that has 2+ specs is not an epic of its own: it is shown as that list epic's feature.
+
+The human never chooses up front. **New idea on an existing repo** starts as a feature; when the grill finds two or
+more separately shippable features, or more than 5 specs' worth, it proposes an epic in the brief's `## Shape`
+section (`- Shape: feature`, or `- Shape: epic of <N>`) and the human confirms or overrules it there. A feature kept
+as one still has the 5-spec limit. An idea past its brief is never promoted, and a feature session (`from` set) never
+proposes one. The confirmed epic follows `factory/templates/epic.md`:
+
+```
+# Epic: <name>
+<a paragraph: what the epic is for>
+## Features
+### <feature 1>   2 to 10 features in build order, each a ### heading and a paragraph
+```
+
+A document with no `# Epic:` line, or fewer than 2 or more than 10 `###` headings under `## Features`, or a heading
+listed twice, is refused (`epic refused: ...`).
+- `new-idea <name> -Target <repo> -Epic <file>` (an existing target only, not with `-Scaffold`, `-Base` or `-From`)
+  copies the file to `ideas/I-NNN/epic.md`, sets `kind: "epic"`, `features: []` and `epic:
+  "docs/epics/<slug>.md"` (`<slug>`: the name, lower case, each run of other characters than `a-z0-9` one `-`,
+  trimmed of `-`), and leaves it `drafting` with no specs. It is refused when another idea on the board, not
+  `done` or `abandoned`, has the same `epic` on that target.
+- `-From` accepts a `drafting` epic idea as it does a repo idea. A feature of an epic idea never needs a Home line.
+- `checkout`, creating the branch of a job whose idea's `from` is an epic idea, commits `ideas/<epic>/epic.md` as
+  the epic's `epic` path (subject `docs: epic <name>`, author `factory`) before the builder starts, when the branch
+  does not have that file yet: the first feature's PR carries it, and later ones find it on `main`. The factory
+  never edits it after that.
+- `factory product <I-NNN>` reads an epic idea's `epic` path on `main`, and while that path is not there (a 404:
+  its first feature has not merged) the idea's `ideas/I-NNN/epic.md`. It prints the same shape, with `home: null`.
+
 ```
 board.ideas[] = { "id": "I-001", "text": "...", "target": "kamabery/todo-app",
                   "scaffold": null, "base": null, "status": "waiting|drafting|done|failed|abandoned",
                   "closeWhenDecided": true,   // idea-done ran while specs waited in backlog (absent otherwise)
-                  "kind": "repo",             // a New repo idea (absent: a feature idea)
-                  "features": [ { "heading": "Borrow a book", "idea": "I-004" } ],   // repo idea: the features started
+                  "kind": "repo" | "epic",    // a New repo idea, or an epic idea (spec 32) (absent: a feature idea)
+                  "epic": "docs/epics/tags.md",                                    // epic idea: its list on the target
+                  "features": [ { "heading": "Borrow a book", "idea": "I-004" } ],   // repo or epic idea: the features started
                   "from": "I-003", "feature": "Borrow a book",                     // feature idea started from a repo idea
                   "jobs": ["J-004", "J-005"], "createdAt": "..." }
 ```
@@ -480,9 +524,10 @@ board.ideas[] = { "id": "I-001", "text": "...", "target": "kamabery/todo-app",
 - `factory product <I-NNN>` reads `docs/PRODUCT.md` from the repo idea's target's `main` (GitHub contents API) and
   prints `{ "features": [ { "k", "heading", "text", "idea" } ], "next": <k> | null, "home": "<line>" }`, with `k` from 1
   in document order and `idea` from the board; it refuses with the read error, `docs/PRODUCT.md on main has no
-  feature to start` when it has none, or `I-NNN is not a repo idea`.
+  feature to start` when it has none, or `I-NNN is not a repo or epic idea`. An epic idea's list is read as
+  "Epics" says.
 
-- `factory new-idea <text> -Target <path> [-Scaffold <json> [-Product <file>]] [-Base <J-NNN>] [-From <I-NNN> -Feature <heading>]` validates the target and options
+- `factory new-idea <text> -Target <path> [-Scaffold <json> [-Product <file>]] [-Base <J-NNN>] [-From <I-NNN> -Feature <heading>] [-Epic <file>]` validates the target and options
   (see [Targets](#targets)), allocates `I-NNN` and writes `ideas/I-NNN/idea.md` (the text, then a
   last line `Target: <path>`). For an existing repo it sets status `drafting`. For a new target it
   sets status `waiting`, creates the bootstrap job in `backlog` (`kind: "bootstrap"`, listed in the
@@ -552,7 +597,7 @@ own last write.
 | --- | --- | --- |
 | `read_file`, `list_dir`, `grep` | server, read-only | fenced to the session's clone of the target (`checkout`, when the target exists) and `factory/templates`; any other path is refused |
 | `submit_specs { specs: [{ k, markdown }] }` (1..5) · `revise_spec { k, markdown }` | server | write `ideas/<I>/spec-<k>.md` and the session's `specs`; refused until the brief is confirmed (the session has an idea), for an ambiguous Scope line (see [Scope](#scope)), and for a new app's set with no Home decision (see [Ideas](#ideas)) |
-| `ask_questions { questions }` (AskUserQuestion's shape) · `propose_scaffold { repo?, name, resource, db, ui, events }` (`repo`, a repo name, is required while the session has no target) · `submit_brief { markdown }` · `submit_product { markdown }` (a repo session's in place of `submit_brief`; a product [Ideas](#ideas) refuses is a tool error, and `submit_brief` is one there) | UI | a valid call becomes `session.json.pending`, the model is told to end its turn, and any later tool call in the turn is refused; the human's answer is the next turn's prompt |
+| `ask_questions { questions }` (AskUserQuestion's shape) · `propose_scaffold { repo?, name, resource, db, ui, events }` (`repo`, a repo name, is required while the session has no target) · `submit_brief { markdown, epic? }` (`epic`, the epic document, only on an existing target and not in a feature session; with it the brief's Shape is `epic of <N>`; an epic [Ideas](#ideas) refuses is a tool error) · `submit_product { markdown }` (a repo session's in place of `submit_brief`; a product [Ideas](#ideas) refuses is a tool error, and `submit_brief` is one there) | UI | a valid call becomes `session.json.pending`, the model is told to end its turn, and any later tool call in the turn is refused; the human's answer is the next turn's prompt |
 
 ```
 sessions/<S>/session.json = { "id": "S-001", "target": "owner/name" | null, "text": "...", "newTarget": false,
@@ -601,6 +646,9 @@ has merged), and closing the session deletes the clone.
 3. Confirm runs `new-idea` (with `-Scaffold` for a new target, `-Base` for a session with a base)
    and writes `ideas/<I>/brief.md`.
    - **Existing target:** the turn continues to the specs.
+   - **An epic (spec 32):** a brief submitted with `epic` writes it to `sessions/<S>/epic.md`, runs `new-idea <the
+     epic's name> -Target <repo> -Epic <that file>`, writes `brief.md`, and closes the session: it writes no specs.
+     The epic's features are started from its card on the [Epics page](#the-epics-page-spec-32).
    - **New target:** confirming the brief is the bootstrap's approval: Confirm also runs
      `approve <bootstrap>` and starts the runner. If `approve` refuses, the bootstrap stays in `backlog`, on its idea's card,
      and the answer carries the refusal, as a refused spec approval does. The human still merges the
@@ -622,16 +670,17 @@ writes it to `sessions/<S>/product.md`, runs `new-idea -Scaffold <json> -Product
 step 3's new-target branch (`approve <bootstrap>`, the runner, Merge). It writes no `brief.md` and the session
 never writes specs: the sweep starts no spec turn for a repo session.
 
-Once the repo idea is `drafting` (its bootstrap merged), its card in Ideas offers **Implement first feature**, later
-**Implement \<heading\>**, for `factory product`'s `next`, and **Dismiss** (`idea-done`). Implement opens a feature
+Once the repo idea is `drafting` (its bootstrap merged), its card on the [Epics page](#the-epics-page-spec-32) (the
+repo card until spec 32) offers **Implement first feature**, later **Implement \<heading\>**, for `factory product`'s
+`next`, and **Dismiss** (`idea-done`). An epic idea's card offers the same, from its creation. Implement opens a feature
 session on the repo, as `POST /api/sessions` does for an existing target, with `from`, `feature` and, for the first
-feature, `home` set, and its first message gives the model the feature's text and PRODUCT.md, and says to grill
-only what they and the code leave open. That session runs brief → specs → build, and its Confirm runs `new-idea`
-with `-From <repo idea> -Feature <heading>`, which is when the feature counts as started; until then the repo card
-shows the open session in place of Implement, and abandoning it leaves the feature unstarted. After a Confirm, the
-server reads `product` again and closes the repo idea (`idea-done`) when no feature is left. `home` makes
-`submit_specs` and `revise_spec` apply the Home rule, quoting PRODUCT.md's line. When `product` refuses, the repo card
-shows the refusal and offers Dismiss only.
+feature of a repo idea, `home` set, and its first message gives the model the feature's text and the list
+(PRODUCT.md, or the epic's document), and says to grill only what they and the code leave open. That session runs
+brief → specs → build, and its Confirm runs `new-idea` with `-From <list epic> -Feature <heading>`, which is when the
+feature counts as started; until then the epic card shows the open session in place of Implement, and abandoning it
+leaves the feature unstarted. After a Confirm, the server reads `product` again and closes the list epic
+(`idea-done`) when no feature is left. `home` makes `submit_specs` and `revise_spec` apply the Home rule, quoting
+PRODUCT.md's line. When `product` refuses, the epic card shows the refusal and offers Dismiss only.
 
 **The phase.** The server works out a session's phase from `session.json` and the board on every read; it is
 never stored. A new-target session's panel shows it as a stepper (Brief → Scaffold → Specs → Build) with the
@@ -944,12 +993,14 @@ session. A human marks one `applied` once the fix has merged. `purge` never touc
   canary-<n>.log               canary run n's log
   headless-settings.json       written by the runner for each claude -p run (see Runner)
   sessions/<S-NNN>/            a dashboard idea session (see Idea sessions)
-    session.json  chat.json  stream.jsonl  human.jsonl  turn.lock  product.md (a repo session's, at Confirm)
+    session.json  chat.json  stream.jsonl  human.jsonl  turn.lock  product.md (a repo session's, at Confirm)  epic.md (an epic's, at Confirm)
   ideas/<id>/
     idea.md                    the idea's one-line title, then `Target: <path>`
     brief.md                   the grilled brief, in the human's words (factory/templates/brief.md)
     product.md                 a New repo idea's product document (factory/templates/product.md), committed to the
                                target as docs/PRODUCT.md
+    epic.md                    an epic idea's document (factory/templates/epic.md), committed to the target as
+                               its `epic` path by its first feature's checkout (spec 32)
     spec-<k>.md                spec-writer output, one per proposed job
   jobs/<id>/
     spec.md                    copied from the idea, then edited by the human while in backlog
@@ -1526,14 +1577,17 @@ human runs `probe dependency <id> -Restore` or the next apply). `-Restore` runs 
 on `PATH`. For a resumed idea it sets `FACTORY_IDEA`, so the spec-writer's hook events go to it. An existing
 target is cloned with `clone-target` into `<work>\cli\<owner>-<name>` and passed as `--add-dir` and
 `clone=<dir>`, and the clone is deleted when the session ends.
-`factory idea <owner/name> --feature <k>` (spec 22) starts feature `k` of a repo idea on that target: it runs
-`product` on the target's `drafting` repo idea, refuses when there is none, no feature `k`, or `k` already has an idea,
+`factory idea <owner/name> --feature <k> [--epic <I-NNN>]` (spec 22, 32) starts feature `k` of a list epic on that
+target: it runs `product` on the target's one `drafting` repo or epic idea (`--epic` names it when there are several,
+and without it the command refuses and lists them), refuses when there is none, no feature `k`, or `k` already has an idea,
 and passes `feature=<k> from=<I-NNN>` to `/factory:idea`, whose Confirm step runs `new-idea -From -Feature`. A new
-target's `/factory:idea` grills to a product (the New repo idea) and stops at the bootstrap.
+target's `/factory:idea` grills to a product (the New repo idea) and stops at the bootstrap. An existing target's
+grill that the human confirms as an epic (spec 32) runs `new-idea <name> -Target <repo> -Epic <file>` and stops there:
+it writes no specs.
 
 | Command | Used by |
 | --- | --- |
-| `new-idea <text> -Target <path> [-Scaffold <json> [-Product <file>]] [-Base <J-NNN>] [-From <I-NNN> -Feature <heading>]` · `add-spec <ideaId> <file>` · `idea-done <ideaId> [-Failed -Reason]` · `idea-abandon <ideaId>` · `product <I-NNN>` | `/factory:idea`, the server (idea sessions, **Abandon**, the repo card) |
+| `new-idea <text> -Target <path> [-Scaffold <json> [-Product <file>]] [-Base <J-NNN>] [-From <I-NNN> -Feature <heading>] [-Epic <file>]` · `add-spec <ideaId> <file>` · `idea-done <ideaId> [-Failed -Reason]` · `idea-abandon <ideaId>` · `product <I-NNN>` | `/factory:idea`, the server (idea sessions, **Abandon**, the epic card) |
 | `check-target <owner/name>` (prints `new` or `existing` from the GitHub API, or refuses as `new-idea` would) · `clone-target <owner/name> <dir> [-Base <J-NNN>]` (replaces `<dir>` with a `--depth 1` clone of `main`, or of `factory/<base>`) | the server (idea sessions), idea.ps1 |
 | `list-repos` (prints a JSON array of the token user's own repos, `owner/name`, newest push first, at most 100) | the server (New idea) |
 | `edit-spec <id> -File <path>` (`backlog`, or `blocked`: a human correcting the spec of a job that blocked on it, as J-053 did on a gate line that could never pass, then **Rework**. A blocked job's spec keeps its target, `edit-spec refused: <id> is blocked; its spec must keep the target <owner/name>`, and its gate gets approve's no-shell check, `edit-spec refused: <id>'s gate runs with no shell (contract, "Gate"): ...`) | the server |
@@ -2188,15 +2242,15 @@ and a refused move snaps the card back and shows the message.
 | `GET /api/repos` | `list-repos` | the JSON array, for the New idea picker |
 | `POST /api/sessions` `{ target, text, base? }` or `{ new: true, text }` | `check-target` (not for `new`, which needs `GITHUB_OWNER`), then `clone-target [-Base]` | allocates `S-NNN`, writes `session.json` (with `base`) and the first message, which tells the model the clone is the base's unmerged branch, and starts a turn. The panel's **Base** list is `main` plus every job on the target that is not `done` or `discarded` and has a PR |
 | `POST /api/sessions/<S>/reply` `{ text, scaffold? }` | (session write); `check-target` when the session has no target | answers `pending` (or adds user text), stores `scaffold`, starts a turn; with no target, `scaffold.repo` sets it and must name a new repo; empty text with no pending retries a failed turn |
-| `POST /api/sessions/<S>/brief` | `new-idea`, then writes `brief.md`; new target: then `approve <bootstrap>`; a repo session: `new-idea -Scaffold -Product` and `approve <bootstrap>`, no `brief.md`; a feature session: `new-idea -From -Feature`, then `product` | existing target: answers `submit_brief` and starts the spec turn; new target: records the bootstrap job and starts the runner, or, when `approve` refuses, leaves it in `backlog` and answers the refusal; a repo session answers `submit_product`; a feature session's repo idea gets `idea-done` when `product` has no `next` |
+| `POST /api/sessions/<S>/brief` | `new-idea`, then writes `brief.md`; new target: then `approve <bootstrap>`; a repo session: `new-idea -Scaffold -Product` and `approve <bootstrap>`, no `brief.md`; a feature session: `new-idea -From -Feature`, then `product`; a brief with `epic`: `new-idea -Epic`, then writes `brief.md` | existing target: answers `submit_brief` and starts the spec turn (with `epic`: closes the session instead); new target: records the bootstrap job and starts the runner, or, when `approve` refuses, leaves it in `backlog` and answers the refusal; a repo session answers `submit_product`; a feature session's repo idea gets `idea-done` when `product` has no `next` |
 | `POST /api/sessions/<S>/write-specs` | (session write) | after the bootstrap merge (the idea is `drafting`): starts the spec turn and sets `specsStarted`. The server's sweep does the same by itself; the panel has no button for it |
 | `POST /api/sessions/<S>/specs/<k>` `{ decision }` | `add-spec` (+ `approve`) | `approved` starts the runner; `rejected` calls nothing |
 | `PUT /api/sessions/<S>/specs/<k>` (text/markdown) | (session write) | the human's direct edit of `spec-<k>.md` |
 | `POST /api/sessions/<S>/close` `{ failed, reason? }` or `{ abandon: true }` | `idea-done [-Failed -Reason]`, or `idea-abandon` (only once there is an idea, and not when the idea is already `done` or `abandoned`, or no longer on the board because `purge` removed it: then any close only closes the session) | the session becomes `closed`; the default reason is "every spec rejected in session". `abandon` is the session card's **Abandon**, refused while a turn is running |
 | `POST /api/ideas/<I>/abandon` | `idea-abandon` | **Abandon** on an idea card |
-| `GET /api/ideas/<I>/product` | `product` | a repo idea's features, `next` and Home, cached 60 s per idea (a GitHub read), and dropped by the two writes below; a refusal is `{ ok: false, message }`, which the repo card shows |
-| `POST /api/ideas/<I>/implement` | `product`, then `clone-target` as `POST /api/sessions` | **Implement** on a repo card: opens a feature session for `next` (`from`, `feature`, `home` for a first feature), refused when there is no `next` or an open session already has that feature; answers the session id |
-| `POST /api/ideas/<I>/dismiss` | `idea-done` | **Dismiss** on a repo card; closes the idea's open repo session |
+| `GET /api/ideas/<I>/product` | `product` | a list epic's features, `next` and Home, cached 60 s per idea (a GitHub read), and dropped by the two writes below; a refusal is `{ ok: false, message }`, which the epic card shows |
+| `POST /api/ideas/<I>/implement` | `product`, then `clone-target` as `POST /api/sessions` | **Implement** on an epic card: opens a feature session for `next` (`from`, `feature`, `home` for a repo idea's first feature), refused when there is no `next` or an open session already has that feature; answers the session id |
+| `POST /api/ideas/<I>/dismiss` | `idea-done` | **Dismiss** on an epic card; closes the idea's open repo session |
 
 Session reads use `/state/sessions/<S>/...`. An idea card opens its brief. A card for an open
 session, or for an idea that a session created, reopens the session panel. An idea card from the
@@ -2224,7 +2278,7 @@ read of the board already showed, when a job reaches `ready` (`J-045 is ready fo
 failure with no earlier read of `canary.json` is not notified: it can be read after the board's baseline. Nothing
 notifies while no page is open.
 
-The header's **Board** and **Evaluations** tabs switch the page. Evaluations lists every
+The header's **Board**, **Epics** and **Evaluations** tabs switch the page. Evaluations lists every
 evaluation with its rating, the human's rating if given, and snapshot facts, and opens one to its
 markdown. It also lists every `done` or `discarded` job on the board that has no evaluation yet,
 rated `not evaluated`, newest job first with the rest; opening one shows the `factory eval`
@@ -2234,6 +2288,29 @@ as `Rating: <r>`, a blank line, then the note.
 The job modal's **Output** tab tails `run-<n>.jsonl` (the orchestrator) and each agent's
 `transcript`. It shows narration, tool calls and results. Claude Code writes thinking blocks with
 empty text, so a thinking block shows only as a marker.
+
+### The Epics page (spec 32)
+
+The header's **Epics** tab, between **Board** and **Evaluations**, opens `/epics`. It needs no endpoint of its own:
+it reads `board.json`, `GET /api/sessions` and, for each list epic that is `drafting`, `GET /api/ideas/<I>/product`.
+- **One card per open epic** (`data-epic="I-NNN"`): every `drafting` list epic, and every idea in `waiting`,
+  `drafting` or `failed` with 2+ specs and no `from`. A card is titled with the epic's name (the repo's name for a
+  repo idea, the idea's text otherwise) and its target.
+- **A list epic's card** has one row per feature (`data-feature="<k>"`), in its list's order, each with its state:
+  `not started`; `next` (the one Implement starts); `in session S-NNN` (an open session with that `from` and
+  `feature`, which the row opens); `idea I-NNN` (`waiting` or `drafting` with no job past `backlog`); `building
+  J-NNN` (the first of its jobs short of `done` or `discarded`, with its stage); `done` (the idea `done`, or no
+  longer on the board: purged); `abandoned` or `failed`. A feature with 2+ specs expands to one row per spec, each
+  with its job's stage. The card has the actions the repo card had (see [Idea sessions](#idea-sessions-dashboard),
+  "New repo and its features"): **Implement \<heading\>** on the `next` row, the open feature session, and
+  **Dismiss**. When `product` refuses it shows the refusal and Dismiss only.
+- **A spec epic's card** has one row per spec (`data-spec="J-NNN"`) with its job's stage, and opens its idea's card.
+- **Show closed** (off by default) adds every list epic and spec epic that is `done`, `abandoned` or `failed`
+  (failed: a spec epic) and still on the board; `purge` removes them as it removes any idea.
+- **Waiting on you.** A `drafting` list epic is waiting on the human when `product` has a `next` and nothing of it is
+  in flight: no open session with its `from`, none of its feature ideas `waiting` or `drafting`, and none of their
+  jobs short of `done` or `discarded`. Its card is marked (`data-wait="you"`), and the tab reads `Epics (N)`, N being
+  how many are waiting (plain `Epics` at 0), on every page.
 
 ## Runner
 
