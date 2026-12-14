@@ -1,6 +1,6 @@
 # 28: Feature flags: OpenFeature in the templates, a flag gate, and flagboard built by the factory
 
-**Status:** **resumed 2026-12-14: steps 1-5n merged with spec 34 (PR #46); next flagboard feature 4 (History)**; building (steps 1 `factory check flags`, 2 the `- Flag:` line and 3 flags in telemetry done 2026-12-04; 1b test files not scanned, found by template A5, done 2026-12-04; templates A and B merged (template-projects PRs #18, #19); 4 flags on previews and the F1 items done 2026-12-07; 5 flagboard: blockers 5a db none and 5b the hosting option done 2026-12-07, 5c template auth next). **Branch:** `feature/28-feature-flags`. **Depends on:** 27, and
+**Status:** **done 2026-12-14.** Steps 1-5n merged with spec 34 in PR #46; flagboard's four features built by factory jobs J-049 to J-055 and live in prod; the close-out (this Status, 5o, the proofs below) in its own PR. **Branch:** `feature/28-feature-flags`. **Depends on:** 27, and
 template-projects specs `feature-flags-openfeature.md` (A) and `appservice-free-hosting.md` (B) merged.
 Proven on the local board only (README, "Both boards at the end").
 
@@ -111,6 +111,7 @@ Contract first (`docs/FACTORY-CONTRACT.md`: "Gate", "factory commands", the spec
 | 5l | Closing S-001 was refused ("no idea I-006"): purge had removed its idea | A close of a session whose idea is gone only closes it, as for a done or abandoned idea (contract, session endpoints). `a65da51`. |
 | 5m | `host publish` was refused twice on a locked app folder by a child the old copy started just before `host stop`, which `host stop` does not see | The refusal names each holder from Windows' Restart Manager, `held by PID <pid> (<name>, started <HH:mm:ss>)` (contract, "Host"; SELF-HOST.md). `78cea36`. |
 | 5n | J-053 blocked in build: its spec's gate line `terraform -chdir=IaC test` dropped `-var-file=envs/ephemeral.tfvars`, so two runs could never pass, and `edit-spec` took only backlog specs | `edit-spec` also takes a `blocked` job (same target, approve's no-shell check), then Rework; the spec-writer copies a suite's documented command, flags included (contract, "Gate"). |
+| 5o | Flagboard's permanent home is prod (Kurt, 2026-12-14: one flagboard, in prod, managing every environment's flags), but every scaffold refused `prod`: `guards.tf`, `infra check` and `infra adopt` | A human opt-in in the template: `production = true` in a hand-applied `envs/prod.tfvars` (template-projects PR #23); flagboard's `prod.tfvars`, state `roots/flagboard/prod.tfstate`, FlagAdmin = Kurt (flagboard PR #12). `deploy.yml` still applies `j<NNN>` only; the factory never applies prod. Prod is applied and redeployed by hand. |
 
 ### Out
 
@@ -134,7 +135,40 @@ Contract first (`docs/FACTORY-CONTRACT.md`: "Gate", "factory commands", the spec
   the feature ON (preview env), the SRE agent sees the evaluation, and after the merge it stays OFF in dev until Kurt toggles it.
 - Suites green locally (Windows; Linux in WSL), with counts in the PR.
 
+## Done (2026-12-14)
+
+- **The gate:** `factory check flags` is a gate line in the contract and the template, and every flagboard feature job
+  (J-050 to J-055) passed it.
+- **Flagboard is live** on App Service F1 in prod (https://app-flagboard-prod-iv4zq.azurewebsites.net, `rg-flagboard-prod`,
+  on flagboard ad5b849), built by factory jobs on the local board: J-049 bootstrap, J-050/J-051 apps list, J-052 flag
+  grid, J-053 toggle, J-054 UI polish, J-055 history. Applied and deployed by hand (5o).
+- **A toggle changes what an app serves within the TTL (30 s):** Kurt toggled `prod/apps.low-stock-filter` in flagboard;
+  the store changed at 21:18:54Z and prod served `true` at 21:18:57Z; off at 21:19:44Z, served `false` at 21:20:01Z; both
+  audited as Kurt. Proven on prod flagboard, a scaffolded app reading its flags through the template's TableFlagProvider,
+  not on a preview: J-055's preview was destroyed at its merge before the proof ran. The preview path is the same
+  provider reading the `preview` rows.
+- **A feature shipped behind a manifest flag:** J-051, `- Flag: apps-list`. Its gate ran `factory check flags --flag
+  apps-list`; the SRE agent found `feature_flag.evaluation` for `apps-list` = `True` on the preview; after the merge
+  `dev/apps-list` stayed `False` (read 2026-12-14) until Kurt toggled it on in flagboard.
+- **Suites:** not re-run for this close-out, which changes docs only (Kurt, 2026-12-14). The factory code merged in PR
+  #46 carried its local counts.
+
 ## Follow-ups
 
 - Targeting by `enduser.id` (the evaluation context is already passed, F4).
 - Stale-flag reporting (a flag ON everywhere for N days) as a lesson or a board note.
+- **Stale local tooling** (J-055 round 1): after a template-projects merge, nothing tells the human to reinstall the pack
+  and `aspire-addon`, and the devops agent acts on the old rules. The canary fingerprint or `factory host status` could
+  compare the installed `aspire-addon` build (`+<commit>`) with template-projects main.
+- **The devops agent ran `aspire-addon infra adopt` on a feature job** (J-055 round 1; the Scope check blocked it). The
+  deploy-app skill should report an `infra check` finding as a template gap and stop, not adopt.
+- **`infra adopt` overwrites `IaC/envs/ephemeral.tfvars`**, wiping values written after the scaffold (`hosting`,
+  `entra_external_*`, `flags_table`, `auth_app_roles`, `location`). A template-projects fix: seed it only when missing,
+  like `staging.tfvars`, or merge the pack's keys.
+- `factory check telemetry`'s `/0` miss replay cannot pass for a sub-resource route with no `{id}`
+  (`/apps/<name>/history`; J-055's SRE note).
+- Prod is redeployed by hand, so a merged flagboard job is not in prod until someone redeploys; the board has no
+  "merged, not in prod" signal.
+- Flagboard: the apps-list filter box does not follow `q` on browser Back/Forward (J-054's code review); prod refused 9
+  unauthenticated `POST /api/otel/v1/traces` (the browser telemetry relay, 401), not yet diagnosed; the template creates a
+  QA user in every environment, prod included (no role there).
