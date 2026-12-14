@@ -42,12 +42,19 @@ spec-writer's rules, written for a Claude Code session. Follow them, with the su
      document in the shape of the product template, **in place of** `submit_brief`, and it writes no
      specs: once the human confirms it, the factory scaffolds the repo with it as `docs/PRODUCT.md`,
      and say nothing more. Steps 3 to 5 below are not for it.
-   - **A feature of a repo** (the first message names the feature and points at `docs/PRODUCT.md`): read
-     that file and the code first. The human already said what the app is and what this feature is for,
-     so grill only what they leave open, then go on to step 3.
+   - **A feature of a repo or of an epic** (the first message names the feature and points at `docs/PRODUCT.md`
+     or the epic's document): read it and the code first. The human already said what the app is and what this
+     feature is for, so grill only what they leave open, then go on to step 3. A feature is never promoted.
+   - **An idea on an existing repo** starts as a feature. If the grill finds two or more features that should
+     ship, be tested and judged separately, or more than 5 specs' worth, propose an epic: one `ask_questions`
+     question with the feature list, "an epic of N features" (recommended) or "keep it as one feature" (then
+     cut it to what 5 specs can hold). The brief's `## Shape` records the answer.
 2. Grill, as the skill says, in rounds of `ask_questions`, until the frontier is empty.
 3. Call `submit_brief` with the whole brief in the shape of the brief template, `## Target` included,
-   and every *Done means* criterion labelled PRINTS or NEEDS WORK. If the human corrects it, the
+   and every *Done means* criterion labelled PRINTS or NEEDS WORK. For an epic (`- Shape: epic of <N>`), also
+   send `epic`: the epic document in the shape of the epic template (a name and 2-10 features in build order).
+   Once the human confirms it, the factory records the epic and this session ends: say nothing more, and
+   steps 4 and 5 are not for it; each feature is started later from the epic's card. If the human corrects it, the
    correction comes back as their next message: fix the brief and call `submit_brief` again.
 4. Once the brief is confirmed, you get the idea's id. Now be the spec-writer. Read the target as the
    spec-writer's rules say, then call `submit_specs` once, with 1-5 specs in the shape of the spec

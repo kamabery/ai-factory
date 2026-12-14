@@ -21,8 +21,8 @@ and show. `docs/FACTORY-CONTRACT.md` ("Ideas") is the source of truth. Arguments
   ```
   A non-zero exit means the contract refused. Show the human the message; never route around it.
 - Never write or edit `.factory-runs/board.json` or `events.jsonl`. You may write only
-  `.factory-runs/ideas/<id>/brief.md`, a new target's `.factory-runs/ideas/product-<owner>-<name>.md` (deleted
-  once `new-idea` has copied it), and edit `.factory-runs/ideas/<id>/spec-<k>.md`.
+  `.factory-runs/ideas/<id>/brief.md`, a new target's `.factory-runs/ideas/product-<owner>-<name>.md` or an
+  epic's `.factory-runs/ideas/epic-<owner>-<name>.md` (each deleted once `new-idea` has copied it), and edit `.factory-runs/ideas/<id>/spec-<k>.md`.
 - Never edit `factory/`, `.claude/`, `docs/FACTORY-CONTRACT.md`, the target repo or its clone.
 - Nothing reaches Approved without the human's explicit yes for **that** spec, given in this session.
 - `<templates>` is `factory/templates`; give agents absolute paths.
@@ -51,8 +51,9 @@ Below, "the target" means that clone whenever you read files.
   `events` (true / false), `hosting` (containerapps, the default / appservice-free: App Service F1 in westus2, the
   cheapest; not with events or sqlite). Take the defaults from the human's description where they gave one.
 - **`feature=<k> from=<I-NNN>`** (from `factory idea <owner/name> --feature <k>`, which checked it): this idea
-  is feature k of repo idea I-NNN. Run `F product I-NNN` for the feature's heading and text, and its `home`.
-  Read `docs/PRODUCT.md` in the clone and the code first: the human already said what the app is and what
+  is feature k of repo or epic idea I-NNN. Run `F product I-NNN` for the feature's heading and text, and its `home`.
+  Read `docs/PRODUCT.md` (or the epic's document, the idea's `epic` path, or `.factory-runs/ideas/I-NNN/epic.md`
+  while main has not got it) in the clone and the code first: the human already said what the app is and what
   this feature is for, so the grill asks only what they leave open.
 
 ## 2. Grill
@@ -67,11 +68,21 @@ of `<templates>/product.md`: the purpose, the users, the Home decision (what `/`
 and the scaffold's own dashboard is one option) and 1 to 10 features in build order, each a `###`
 heading and a paragraph. It writes no specs.
 
+**Existing target, not a feature:** the idea starts as a feature. When the grill finds two or more features that
+should ship, be tested and judged separately, or more than 5 specs' worth, propose an epic (AskUserQuestion: the
+list, "an epic of N features" recommended, or "keep it as one feature" and cut it to 5 specs). The brief's `## Shape`
+records the answer (`- Shape: feature` or `- Shape: epic of <N>`), and an epic also gets a confirmed **epic
+document** in the shape of `<templates>/epic.md`. A feature (`feature=<k>`) is never promoted.
+
 ## 3. Record the idea
 
 - `F new-idea "<one-line title from the brief>" -Target "<owner/name>"` (existing repo) prints `I-NNN`.
 - `F new-idea "<title>" -Target "<owner/name>" -From <I-NNN> -Feature "<the feature's heading>"` (a feature
   of a repo idea) prints `I-NNN`, and records the feature as started.
+- **An epic:** write the epic document to `.factory-runs/ideas/epic-<owner>-<name>.md`, then
+  `F new-idea "<the epic's name>" -Target "<owner/name>" -Epic "<absolute path of that file>"` prints `I-NNN`.
+  Delete the file, write the brief as below, tell the human to start each feature with **Implement** on the epic's
+  card (Epics page), or `factory idea <owner/name> --feature <k> --epic I-NNN`, and stop: an epic writes no specs.
 - **New target:** write the confirmed product to `.factory-runs/ideas/product-<owner>-<name>.md`, then
   `F new-idea "<the product's app name>" -Target "<owner/name>" -Scaffold '<json>' -Product "<absolute path of that file>"`
   prints `I-NNN J-NNN` (a refused product says why: fix it with the human and run it again). Delete the file.

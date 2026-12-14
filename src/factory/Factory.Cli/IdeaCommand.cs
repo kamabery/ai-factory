@@ -38,12 +38,13 @@ public sealed partial class IdeaCommand(IFactoryPaths paths, IFileStore files, I
         }
         else if (arg.Length > 0) target = arg;
 
-        // --feature k (spec 22): feature k of the target's drafting repo idea, from its docs/PRODUCT.md on main.
+        // --feature k [--epic I-NNN] (specs 22, 32): feature k of the target's drafting repo or epic idea, from its list.
         var suffix = "";
         var at = args.ToList().IndexOf("--feature");
         if (at >= 0 && target is not null)
         {
-            var (why, from, k) = FeatureError(target, at + 1 < args.Count ? args[at + 1] : "");
+            var ep = args.ToList().IndexOf("--epic");
+            var (why, from, k) = FeatureError(target, at + 1 < args.Count ? args[at + 1] : "", ep >= 0 && ep + 1 < args.Count ? args[ep + 1] : null);
             if (why is not null)
             {
                 stderr.WriteLine($"factory: idea refused: {why}");
@@ -68,15 +69,20 @@ public sealed partial class IdeaCommand(IFactoryPaths paths, IFileStore files, I
     }
 
     /// <summary>Why feature <paramref name="k"/> of <paramref name="target"/> cannot start (null when it can), its repo idea and k.</summary>
-    private (string? Why, string? From, int K) FeatureError(string target, string k)
+    private (string? Why, string? From, int K) FeatureError(string target, string k, string? epic)
     {
         if (!int.TryParse(k, System.Globalization.CultureInfo.InvariantCulture, out var n)) return ("--feature takes a number, the feature's place in docs/PRODUCT.md", null, 0);
         var status = Factory("status", "-Json");
-        var repo = status.ExitCode == 0 && JsonNode.Parse(status.StdOut)?["ideas"] is JsonArray ideas
-            ? ideas.OfType<JsonObject>().FirstOrDefault(i => PsJsonReader.Is(PsJsonReader.Str(i["target"]), target)
-                && PsJsonReader.Is(PsJsonReader.Str(i["kind"]), "repo") && PsJsonReader.Is(PsJsonReader.Str(i["status"]), "drafting"))
-            : null;
-        if (repo is null) return ($"{target} has no drafting repo idea to start a feature of", null, n);
+        var lists = status.ExitCode == 0 && JsonNode.Parse(status.StdOut)?["ideas"] is JsonArray ideas
+            ? ideas.OfType<JsonObject>().Where(i => PsJsonReader.Is(PsJsonReader.Str(i["target"]), target)
+                && (PsJsonReader.Is(PsJsonReader.Str(i["kind"]), "repo") || PsJsonReader.Is(PsJsonReader.Str(i["kind"]), "epic"))
+                && PsJsonReader.Is(PsJsonReader.Str(i["status"]), "drafting")
+                && (epic is null || PsJsonReader.Is(PsJsonReader.Str(i["id"]), epic))).ToList()
+            : [];
+        if (lists.Count > 1)
+            return ($"{target} has {lists.Count} drafting repo or epic ideas ({string.Join(", ", lists.Select(i => PsJsonReader.Str(i["id"])))}): name one with --epic", null, n);
+        var repo = lists.SingleOrDefault();
+        if (repo is null) return ($"{target} has no drafting repo or epic idea{(epic is null ? "" : $" {epic}")} to start a feature of", null, n);
         var from = PsJsonReader.Str(repo["id"])!;
         var product = Factory("product", from);
         if (product.ExitCode != 0) return (product.StdErr.Trim(), from, n);
