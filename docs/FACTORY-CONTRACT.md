@@ -2291,7 +2291,8 @@ empty text, so a thinking block shows only as a marker.
 
 ### The Epics page (spec 32)
 
-The header's **Epics** tab, between **Board** and **Evaluations**, opens `/epics`. It needs no endpoint of its own:
+The header's **Epics** tab, between **Board** and **Evaluations**, switches the page to the Epics view (`main#epics`; the
+dashboard's views are tabs, not routes). It needs no endpoint of its own:
 it reads `board.json`, `GET /api/sessions` and, for each list epic that is `drafting`, `GET /api/ideas/<I>/product`.
 - **One card per open epic** (`data-epic="I-NNN"`): every `drafting` list epic, and every idea in `waiting`,
   `drafting` or `failed` with 2+ specs and no `from`. A card is titled with the epic's name (the repo's name for a

@@ -8,10 +8,10 @@ import { Button } from './ui/button'
 import { phaseSteps, type Phase } from '@/lib/session'
 import type { Product, Result } from '@/lib/types'
 
-const productKey = (idea: string) => ['product', idea]
+export const productKey = (idea: string) => ['product', idea]
 
 /** GET /api/ideas/<I>/product answers the product, or { ok: false, message } when PRODUCT.md cannot be read. */
-async function readProduct(idea: string): Promise<Product | Result> {
+export async function readProduct(idea: string): Promise<Product | Result> {
   const r = await fetch(`/api/ideas/${idea}/product`, { cache: 'no-store' })
   try { return (await r.json()) as Product | Result } catch { return { ok: false, message: `HTTP ${r.status}` } }
 }
@@ -32,7 +32,7 @@ export function RepoSteps({ phase }: { phase: Phase }) {
 }
 
 /**
- * A merged repo's next move (spec 22): Implement its next feature in a session of its own, or Dismiss. While a session
+ * A list epic's next move (specs 22, 32), on its Epics card: Implement its next feature in a session of its own, or Dismiss. While a session
  * works on a feature, the card shows it instead; a PRODUCT.md that cannot be read leaves Dismiss only.
  */
 export function RepoActions({ idea }: { idea: string }) {
