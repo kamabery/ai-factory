@@ -34,7 +34,7 @@ counts per tier; coverage is the gate, not the ratio.
 A test that needs a temp directory is an integration test, even if it is fast. Put it in the
 integration project.
 
-**Fakes.** A program the factory runs is replaced, in a test, through its override (`FACTORY_GH_CMD`, `FACTORY_AZ_CMD`,
+**Fakes.** A program the factory runs is replaced, in a test, through its override (`FACTORY_AZ_CMD`,
 `FACTORY_SIGNIN_CMD`, `FACTORY_CANARY_SCAFFOLD_CMD`, `FACTORY_BROWSER_CMD`, `FACTORY_IDEA_CLAUDE_CMD`,
 `FACTORY_CLAUDE_CMD`): a JSON array naming a program and its leading arguments (contract, "Implementations"). The
 fakes are Factory.TestHost's modes, `dotnet Factory.TestHost.dll <mode> [options --]`: `tool` (gh and az, logging each

@@ -65,6 +65,11 @@ What it means for the build:
   failed on a Static Web Apps "content distribution" error; canary 54 passed. J-053 then built, deployed, smoked and was
   accepted (flagboard 78d44ec). Its first destroy failed on a 404 from Graph deleting the SPA redirect URIs a second after
   the service principal went (the app still existed); `factory destroy J-053` succeeded. First "done when" item met.
+- **Done-when checks** (2026-12-14): main merged in. `terraform plan` (read-only, no lock): tfstate, state, previews, llm and
+  flagboard's `IaC/flagstore` have no changes; `cloud` would destroy its Monitoring Reader grant, because step 3 keyed the
+  grant on `FACTORY_DEPLOYS=on` and its `local.auto.tfvars` still sets `HCP_ORG` instead. That is the tfvars change already
+  left for the cloud release, not drift in Azure. `factory shutdown` (list only) matched live Azure: no preview groups, the
+  platform awake. `IToolRunner.Gh` and `FACTORY_GH_CMD`, which only set HCP's `TF_API_TOKEN`, are gone.
 - Found: while HCP is down, each board page load waits 100 s on the canary fingerprint's HCP call and holds every other API
   call behind it (`CanaryDue`, `ApiGate`). Step 3 takes the call out.
 

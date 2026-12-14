@@ -21,28 +21,22 @@ public class ToolRunnerTests
     private ToolRunner Sut => new(_processes, _paths, Options.Create(_o));
 
     [Fact]
-    public void Gh_runs_gh_with_its_stdin_and_environment_and_merges_stdout_then_stderr()
+    public void Az_merges_stdout_then_stderr()
     {
-        var env = new Dictionary<string, string?> { ["GH_TOKEN"] = "pat" };
-
-        var r = Sut.Gh(["secret", "set"], "team", env);
+        var r = Sut.Az(["group", "list"]);
 
         Assert.Equal(new ToolResult(3, "out\nerr"), r);
         Assert.Equal(["out", "err"], r.Lines);
-        _processes.Received(1).Run("gh", Arg.Is<IReadOnlyList<string>>(a => a.SequenceEqual(new[] { "secret", "set" })), "", "team", env);
     }
 
     [Fact]
     public void An_override_runs_its_program_and_leading_arguments_then_the_real_arguments()
     {
-        _o.GhCmd = """["dotnet", "th.dll", "tool", "--"]""";
-        _o.AzCmd = "/fakes/az";
+        _o.AzCmd = """["dotnet", "th.dll", "tool", "--"]""";
 
-        Sut.Gh(["auth"]);
         Sut.Az(["ad", "app"]);
 
-        _processes.Received(1).Run("dotnet", Arg.Is<IReadOnlyList<string>>(a => a.SequenceEqual(new[] { "th.dll", "tool", "--", "auth" })), "", null, null);
-        _processes.Received(1).Run("/fakes/az", Arg.Is<IReadOnlyList<string>>(a => a.SequenceEqual(new[] { "ad", "app" })), "", null, null);
+        _processes.Received(1).Run("dotnet", Arg.Is<IReadOnlyList<string>>(a => a.SequenceEqual(new[] { "th.dll", "tool", "--", "ad", "app" })), "", null, null);
     }
 
     [Fact]

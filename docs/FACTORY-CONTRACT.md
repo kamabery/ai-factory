@@ -1379,9 +1379,9 @@ Every refusal exits 1 with its one line on stderr. The `republish` skill (`.clau
 `factory host stop`, then `dotnet run --project src/factory/Factory.Cli -- host publish`, then `factory host start`,
 and reports `factory host status`; on a refusal it reports the line and stops. It never kills a process.
 
-The CLI calls `gh`, `az`, `node` (the sign-in smoke) and the canary's scaffold commands (`dotnet`,
-`aspire-addon`) as programs from `PATH`, with no shell between. **The test overrides** (`FACTORY_GH_CMD`,
-`FACTORY_AZ_CMD`, `FACTORY_SIGNIN_CMD`, `FACTORY_CANARY_SCAFFOLD_CMD`, `FACTORY_BROWSER_CMD`, `FACTORY_IDEA_CLAUDE_CMD`
+The CLI calls `az`, `node` (the sign-in smoke) and the canary's scaffold commands (`dotnet`,
+`aspire-addon`) as programs from `PATH`, with no shell between. **The test overrides**
+(`FACTORY_AZ_CMD`, `FACTORY_SIGNIN_CMD`, `FACTORY_CANARY_SCAFFOLD_CMD`, `FACTORY_BROWSER_CMD`, `FACTORY_IDEA_CLAUDE_CMD`
 and `FACTORY_CLAUDE_CMD`) name a program and its leading arguments to run in place of the real one, with the real
 one's arguments after them and no shell between: a JSON array of strings (`["dotnet", "<dir>/Factory.TestHost.dll",
 "tool"]`), or else a path or program name, which is the program alone. The tests' fakes are Factory.TestHost's
@@ -1568,8 +1568,8 @@ does not move. `set-stage` only performs `approved → build`, `build → review
 Overrides, for tests: `$env:FACTORY_GATE_CMDS` (JSON `[{ "name", "cmd" }]`; wins over the spec's
 `## Gate` and runs by the same rule, so tests can use `git --version` to pass and `git no-such-command` to fail),
 `$env:FACTORY_WORK` (the work root), `$env:FACTORY_ENV_FILE` (the `.env` holding the GitHub settings) and
-`$env:FACTORY_REPO` (this repo's main checkout). For [Deploy](#deploy): `$env:FACTORY_GH_CMD` and
-`$env:FACTORY_AZ_CMD` (a program and its leading arguments in place of `gh` / `az`; see
+`$env:FACTORY_REPO` (this repo's main checkout). For [Deploy](#deploy):
+`$env:FACTORY_AZ_CMD` (a program and its leading arguments in place of `az`; see
 [Implementations](#implementations)), `$env:FACTORY_DEPLOY_POLL_SECONDS` (default 15) and
 `$env:FACTORY_DEPLOY_TIMEOUT_MINUTES` (default 60).
 

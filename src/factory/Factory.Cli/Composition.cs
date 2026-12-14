@@ -57,7 +57,6 @@ public static class Composition
         });
         services.Configure<DeployOptions>(o =>
         {
-            o.GhCmd = host.Get("FACTORY_GH_CMD");
             o.AzCmd = host.Get("FACTORY_AZ_CMD");
             o.SigninCmd = host.Get("FACTORY_SIGNIN_CMD");
             o.CanaryScaffoldCmd = host.Get("FACTORY_CANARY_SCAFFOLD_CMD");

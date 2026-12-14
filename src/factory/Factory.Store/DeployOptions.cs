@@ -8,8 +8,7 @@ namespace Factory.Store;
 /// </summary>
 public sealed class DeployOptions
 {
-    /// <summary>FACTORY_GH_CMD / FACTORY_AZ_CMD: a program and its leading arguments in place of gh / az.</summary>
-    public string? GhCmd { get; set; }
+    /// <summary>FACTORY_AZ_CMD: a program and its leading arguments in place of az.</summary>
     public string? AzCmd { get; set; }
 
     /// <summary>FACTORY_SIGNIN_CMD: a program and its leading arguments in place of node signin-smoke.mjs.</summary>
