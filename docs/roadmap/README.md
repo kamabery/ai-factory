@@ -56,6 +56,7 @@ are merged.
 | 30 | [New UI through the factory uses the Frontend Design skill](30-frontend-design-skill.md) (drafted 2026-12-03, not grilled) | 5 | 27 | 1 session |
 | 31 | [More than one job building at a time](31-parallel-jobs.md) (drafted 2026-12-08, not grilled) | 5 | 30 | 2 sessions |
 | 34 | [Leave HCP Terraform: state in Azure Blob Storage, runs in GitHub Actions](34-leave-hcp-terraform.md) (grilled 2026-12-10; **done**, merged in PR #46, 2026-12-14; was ahead of 28: Kurt, 2026-12-10) | 5 | - | not estimated |
+| 35 | [Spec 34's follow-ups: the cloud root at the cloud release, and the HCP tokens](35-spec34-followups.md) (written 2026-12-14; the cloud root waits for the cloud release, the tokens for HashiCorp) | 5 | 34, the last spec | 1 session |
 
 Phase 6 (hosted) is out of scope. The `TenantId` seam (03, 13) and per-job containers (18) are
 what it needs from these specs.
