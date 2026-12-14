@@ -70,6 +70,10 @@ What it means for the build:
   grant on `FACTORY_DEPLOYS=on` and its `local.auto.tfvars` still sets `HCP_ORG` instead. That is the tfvars change already
   left for the cloud release, not drift in Azure. `factory shutdown` (list only) matched live Azure: no preview groups, the
   platform awake. `IToolRunner.Gh` and `FACTORY_GH_CMD`, which only set HCP's `TF_API_TOKEN`, are gone.
+- **HCP gone** (2026-12-14): `HCP_ORG` and `HCP_AZURE_VARSET` out of the live `.env`; `TF_CLOUD_ORGANIZATION` and the
+  `preview` environment's `TF_API_TOKEN` deleted from all nine target repos; flagboard's READMEs rewritten. The platform's
+  Postgres admin password is rotated through az (Terraform ignores it on the server and in the vault). Left: the cloud
+  root's `local.auto.tfvars` at the cloud release, and revoking `HCP_TOKEN` and `HCP_TEAM_TOKEN`, which waits on HCP.
 - Found: while HCP is down, each board page load waits 100 s on the canary fingerprint's HCP call and holds every other API
   call behind it (`CanaryDue`, `ApiGate`). Step 3 takes the call out.
 
