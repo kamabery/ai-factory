@@ -60,6 +60,11 @@ What it means for the build:
 - **Step 5 done** (2026-12-10): flagboard migrated (flagboard PR #10). Its previews now also give the QA user `FlagAdmin`.
 - **Step 6 done** (2026-12-10): the three HCP apps (two in the subscription's tenant, one in the External ID tenant) and their
   four role assignments are deleted. Spec 28 and J-053 can resume.
+- **Live on the board** (2026-12-14): the template pack and `aspire-addon` reinstalled from template-projects d0c77de,
+  `previews-env` and `FACTORY_DEPLOYS=on` in the live `.env`, the board republished from this branch (5b258ac). Canary 53
+  failed on a Static Web Apps "content distribution" error; canary 54 passed. J-053 then built, deployed, smoked and was
+  accepted (flagboard 78d44ec). Its first destroy failed on a 404 from Graph deleting the SPA redirect URIs a second after
+  the service principal went (the app still existed); `factory destroy J-053` succeeded. First "done when" item met.
 - Found: while HCP is down, each board page load waits 100 s on the canary fingerprint's HCP call and holds every other API
   call behind it (`CanaryDue`, `ApiGate`). Step 3 takes the call out.
 
