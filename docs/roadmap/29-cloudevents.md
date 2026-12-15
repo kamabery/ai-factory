@@ -123,8 +123,8 @@ bones as possible, so near-100% coverage is cheap: a todo event triggers a proje
 
 - Proposed, to settle in the idea's grill: the bootstrap scaffolds `Todo` with events (Postgres, Container Apps); the events are
   `todo.completed.v1`, `project.progressed.v1` and `initiative.progressed.v1`; all three hops are one trace.
-- **Open:** the template's Function consumes and never publishes, and the chain needs a consumer that does. Proposed: the
-  Function publishes the next event through the template's `IIntegrationEventPublisher`, with no state of its own: the todo event
+- **Stateless (Kurt, 2026-12-15: it only tests CloudEvents).** The template's Function consumes and never publishes today, and
+  the chain needs a consumer that does. The Function publishes the next event through the template's `IIntegrationEventPublisher`, with no state of its own: the todo event
   carries the project and initiative ids. It has no outbox, so a redelivery can publish twice; a next event's id derived
   from the incoming one lets consumers drop the duplicate.
 
