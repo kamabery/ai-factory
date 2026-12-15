@@ -1,6 +1,6 @@
 # 33: Previewing a Blazor MAUI Hybrid app, on an emulator, with no app store
 
-**Status:** roadmap item, drafted 2026-12-09, not grilled, not started. **Branch:** `feature/33-maui-previews`.
+**Status:** **pulled from the roadmap (Kurt, 2026-12-15), unscheduled.** Drafted 2026-12-09, not grilled, not started. **Branch:** `feature/33-maui-previews`.
 **Depends on:** 32 (run order to settle in the grill: before or after the first MAUI epic's features). Proven on the
 local board.
 
