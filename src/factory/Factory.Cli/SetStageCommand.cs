@@ -113,7 +113,7 @@ public sealed partial class SetStageCommand(
             var @base = git.Run(wt, "rev-parse", "--verify", "--quiet", "refs/remotes/factory/base").Code == 0 ? "factory/base" : $"origin/{MergeRules.BaseBranch(board, j)}";
             var d = git.Run(wt, "-c", "core.quotePath=false", "diff", "--name-only", $"{@base}...HEAD");
             if (d.Code != 0) throw new FactoryException($"build->review refused: cannot diff {@base}...HEAD: {d.Out}");
-            strays = Glob.Strays(globs, d.Out.Split('\n').Select(l => l.TrimEnd('\r')));
+            strays = [.. Glob.Strays(globs, d.Out.Split('\n').Select(l => l.TrimEnd('\r'))).Where(p => !OnlyTheFactorys(wt, @base, p))];
         }
 
         // Build check 2, base moved: build.md must say whether the spec holds against the new main.
@@ -163,6 +163,14 @@ public sealed partial class SetStageCommand(
             if (globs.Count == 0) events.Add(Events.Create(now, ("job", j.Id), ("kind", "note"), ("detail", "not scope-checked: the spec has no Scope: In globs")));
         }
         return events;
+    }
+
+    /// <summary>Whether every commit of the job that touched the path is checkout's own: the product or epic document.</summary>
+    private bool OnlyTheFactorys(string wt, string @base, string path)
+    {
+        var log = git.Run(wt, "log", "--format=%ae", $"{@base}..HEAD", "--", path);
+        var authors = (log?.Out ?? "").Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+        return log?.Code == 0 && authors.Length > 0 && authors.All(a => a == "factory@localhost");
     }
 
     [GeneratedRegex(@"(?m)^\s*Spec holds:\s*(yes|no)\b", RegexOptions.IgnoreCase)] private static partial Regex SpecHolds();
