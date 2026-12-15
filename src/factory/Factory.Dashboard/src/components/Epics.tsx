@@ -79,7 +79,7 @@ function FeatureEdit({ epic, f }: { epic: string; f: Product['features'][number]
     return (
       <form className="mt-2 flex flex-col gap-2" onSubmit={(e) => { e.preventDefault(); void send({ heading, text }) }}>
         <input data-feature-heading aria-label="Feature" required value={heading} onChange={(e) => setHeading(e.target.value)} className={control} />
-        <textarea data-feature-text aria-label="What it does" required rows={8} value={text} onChange={(e) => setText(e.target.value)} className={control} />
+        <textarea data-feature-text aria-label="What it does" required rows={14} value={text} onChange={(e) => setText(e.target.value)} className={control} />
         <div className="flex gap-2"><Button type="submit" size="sm" data-save-feature loading={busy}>Save</Button>{cancel}</div>
       </form>
     )
@@ -214,7 +214,7 @@ function FeaturePage({ i, k }: { i: Idea; k: number }) {
           <h2 className="m-0 text-2xl font-semibold">{f.heading}</h2>
           <p className="mt-1 mb-0 text-sm text-content-muted">Feature {f.k} of {product.features.length} · {i.target} · <Status s={s} /></p>
         </header>
-        <div className="md max-w-prose text-base leading-relaxed [&_code]:text-sm" dangerouslySetInnerHTML={{ __html: md(f.text) }} />
+        <div className="md text-base leading-relaxed [&_code]:text-sm" dangerouslySetInnerHTML={{ __html: md(f.text) }} />
         {specs.length > 0 && (
           <section className="text-sm">
             <h3 className="mt-0 mb-1 text-base font-semibold">Specs</h3>
@@ -234,7 +234,7 @@ export function Epics() {
   if (!feature) return <EpicsTable />
   const i = board.ideas.find((x) => x.id === feature.epic)
   return (
-    <main id="epics" className="mx-auto flex w-full max-w-4xl flex-col gap-4 p-4">
+    <main id="epics" className="mx-auto flex w-full max-w-6xl flex-col gap-4 p-4">
       {i ? <FeaturePage key={`${i.id}/${feature.k}`} i={i} k={feature.k} />
         : boardReadAt > 0 && <><Breadcrumb trail={[feature.epic]} /><Empty>{feature.epic} is not on the board. Clear removes a finished epic.</Empty></>}
     </main>
