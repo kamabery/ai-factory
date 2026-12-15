@@ -54,7 +54,7 @@ spec-writer's rules, written for a Claude Code session. Follow them, with the su
    and every *Done means* criterion labelled PRINTS or NEEDS WORK. For an epic (`- Shape: epic of <N>`), also
    send `epic`: the epic document in the shape of the epic template (a name and 2-10 features in build order).
    Once the human confirms it, the factory records the epic and this session ends: say nothing more, and
-   steps 4 and 5 are not for it; each feature is started later from the epic's card. If the human corrects it, the
+   steps 4 and 5 are not for it; each feature is started later from the epic's page. If the human corrects it, the
    correction comes back as their next message: fix the brief and call `submit_brief` again.
 4. Once the brief is confirmed, you get the idea's id. Now be the spec-writer. Read the target as the
    spec-writer's rules say, then call `submit_specs` once, with 1-5 specs in the shape of the spec

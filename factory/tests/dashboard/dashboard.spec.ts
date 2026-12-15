@@ -111,16 +111,20 @@ test.describe.serial('factory dashboard', () => {
     await modal(page).locator('[data-spec="1"] [data-decide="backlog"]').click();
     await expect(modal(page)).toBeHidden();
 
-    // Spec 32: the merged repo is off the board, its feature named by it in Ideas; its Epics card offers the next
-    // feature, and Dismiss closes the repo idea and its card.
+    // Spec 32: the merged repo is off the board, its feature named by it in Ideas; its page under Epics offers the next
+    // feature. Dismiss ends its actions, and it stays listed while its started feature still has a spec to approve.
     await expect(repoCard).toHaveCount(0);
     await expect(column(page, 'ideas').locator(`[data-idea="${featureIdea}"] .title`)).toHaveText('shelf · Shelve a book');
     await page.locator('[data-view="epics"]').click();
-    const epicCard = page.locator(`[data-epic="${repoIdea}"]`);
-    await expect(epicCard.locator('[data-feature="1"]')).toHaveAttribute('data-state', 'idea');
-    await expect(epicCard.locator('[data-implement]')).toHaveText('Implement Lend a book');
-    await epicCard.locator('[data-dismiss]').click();
-    await expect(epicCard).toHaveCount(0);
+    await page.locator(`[data-epic="${repoIdea}"]`).click();
+    await expect(page).toHaveURL(new RegExp(`#epics/${repoIdea}$`));
+    const epicPage = page.locator(`[data-epic-page="${repoIdea}"]`);
+    await expect(epicPage.locator('[data-feature="1"]')).toHaveAttribute('data-state', 'idea');
+    await expect(epicPage.locator('[data-implement]')).toHaveText('Implement Lend a book');
+    await epicPage.locator('[data-dismiss]').click();
+    await expect(epicPage.locator('[data-repo-actions]')).toHaveCount(0);
+    await page.goBack();
+    await expect(page.locator(`[data-epic="${repoIdea}"]`)).toBeVisible();
     expect(board().ideas.find((i: { id: string }) => i.id === repoIdea).status).toBe('done');
   });
 

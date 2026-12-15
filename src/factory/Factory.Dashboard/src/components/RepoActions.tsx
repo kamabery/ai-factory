@@ -6,15 +6,20 @@ import { api } from '@/lib/api'
 import { cn } from '@/lib/cn'
 import { Button } from './ui/button'
 import { phaseSteps, type Phase } from '@/lib/session'
-import type { Product, Result } from '@/lib/types'
+import type { Idea, Product, Result } from '@/lib/types'
 
-export const productKey = (idea: string) => ['product', idea]
+const productKey = (idea: string) => ['product', idea]
 
 /** GET /api/ideas/<I>/product answers the product, or { ok: false, message } when PRODUCT.md cannot be read. */
-export async function readProduct(idea: string): Promise<Product | Result> {
+async function readProduct(idea: string): Promise<Product | Result> {
   const r = await fetch(`/api/ideas/${idea}/product`, { cache: 'no-store' })
   try { return (await r.json()) as Product | Result } catch { return { ok: false, message: `HTTP ${r.status}` } }
 }
+
+/** A list epic's `product`: read again when a feature starts (its idea is recorded on the board), not only after 60 s. */
+export const productQuery = (i: Pick<Idea, 'id' | 'features'>) => ({
+  queryKey: [...productKey(i.id), i.features?.length ?? 0], queryFn: () => readProduct(i.id), staleTime: 60_000,
+})
 
 /** The New repo chip and its four steps, the current one lit (contract, "The phase"). */
 export function RepoSteps({ phase }: { phase: Phase }) {
@@ -32,7 +37,7 @@ export function RepoSteps({ phase }: { phase: Phase }) {
 }
 
 /**
- * A list epic's next move (specs 22, 32), on its Epics card: Implement its next feature in a session of its own, or Dismiss. While a session
+ * A list epic's next move (specs 22, 32), on its page: Implement its next feature in a session of its own, or Dismiss. While a session
  * works on a feature, the card shows it instead; a PRODUCT.md that cannot be read leaves Dismiss only.
  */
 export function RepoActions({ idea }: { idea: string }) {
@@ -40,9 +45,7 @@ export function RepoActions({ idea }: { idea: string }) {
   const { openModal, toast, refresh } = useUi()
   const qc = useQueryClient()
   const [busy, setBusy] = useState(false)
-  // Read again when a feature starts (its idea is recorded on the board), not only when the 60 s are up.
-  const started = board.ideas.find((i) => i.id === idea)?.features?.length ?? 0
-  const product = useQuery({ queryKey: [...productKey(idea), started], queryFn: () => readProduct(idea), staleTime: 60_000 }).data
+  const product = useQuery(productQuery(board.ideas.find((i) => i.id === idea) ?? { id: idea })).data
   const open = sessions.find((x) => x.from === idea)
   const stop = (e: React.MouseEvent) => e.stopPropagation()
   const write = async (action: 'implement' | 'dismiss') => {

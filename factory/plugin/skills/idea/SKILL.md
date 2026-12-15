@@ -82,7 +82,7 @@ document** in the shape of `<templates>/epic.md`. A feature (`feature=<k>`) is n
 - **An epic:** write the epic document to `.factory-runs/ideas/epic-<owner>-<name>.md`, then
   `F new-idea "<the epic's name>" -Target "<owner/name>" -Epic "<absolute path of that file>"` prints `I-NNN`.
   Delete the file, write the brief as below, tell the human to start each feature with **Implement** on the epic's
-  card (Epics page), or `factory idea <owner/name> --feature <k> --epic I-NNN`, and stop: an epic writes no specs.
+  page (the Epics tab), or `factory idea <owner/name> --feature <k> --epic I-NNN`, and stop: an epic writes no specs.
 - **New target:** write the confirmed product to `.factory-runs/ideas/product-<owner>-<name>.md`, then
   `F new-idea "<the product's app name>" -Target "<owner/name>" -Scaffold '<json>' -Product "<absolute path of that file>"`
   prints `I-NNN J-NNN` (a refused product says why: fix it with the human and run it again). Delete the file.

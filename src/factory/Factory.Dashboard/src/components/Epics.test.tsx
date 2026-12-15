@@ -9,12 +9,13 @@ const product = {
   features: [
     { k: 1, heading: 'Apps list', text: 'x', idea: 'I-041' },
     { k: 2, heading: 'Flag grid', text: 'y', idea: 'I-042' },
-    { k: 3, heading: 'Toggle a flag', text: 'z', idea: null },
+    { k: 3, heading: 'Toggle a flag', text: 'Switch it on and off.', idea: null },
   ],
   next: 3, home: null,
 }
 const board = (gridStatus = 'drafting', gridJob = 'build') => ({
-  jobs: [job('J-049', 'done', { idea: 'I-040', kind: 'bootstrap' }), job('J-052', gridJob, { idea: 'I-042' }), job('J-053', gridJob === 'done' ? 'done' : 'backlog', { idea: 'I-042' }),
+  jobs: [job('J-049', 'done', { idea: 'I-040', kind: 'bootstrap' }), job('J-052', gridJob, { idea: 'I-042' }),
+    job('J-053', gridJob === 'done' ? 'done' : 'backlog', { idea: 'I-042' }),
     job('J-054', 'done', { idea: 'I-044' }), job('J-055', 'ready', { idea: 'I-044' })],
   ideas: [
     { id: 'I-040', text: 'flagboard', status: 'drafting', target: 'kamabery/flagboard', kind: 'repo', jobs: ['J-049'],
@@ -24,52 +25,108 @@ const board = (gridStatus = 'drafting', gridJob = 'build') => ({
     { id: 'I-030', text: 'recipebox', status: 'done', target: 'kamabery/recipebox', kind: 'repo', jobs: [], features: [] },
   ],
 })
+const routes = { 'GET /api/ideas/I-040/product': product }
+const openTab = async () => fireEvent.click(await find('[data-view="epics"]'))
+const at = (hash: string) => history.replaceState(null, '', `/${hash}`)
 
-describe('the Epics page', () => {
-  it('lists each feature with its state, nests a multi-spec feature, and lists a spec epic', async () => {
-    fakeServer({ 'GET /api/ideas/I-040/product': product }, board())
-    renderApp()
-    fireEvent.click(await find('[data-view="epics"]'))
-    const card = await find('[data-epic="I-040"]')
-    expect(card).toHaveTextContent('flagboard')
-    await waitFor(() => expect([...card.querySelectorAll<HTMLElement>('[data-feature]')].map((r) => `${r.dataset.feature}:${r.dataset.state}`))
-      .toEqual(['1:done', '2:building', '3:next']))
-    expect(card.querySelector('[data-feature="2"]')).toHaveTextContent('J-052')
-    expect([...card.querySelectorAll<HTMLElement>('[data-feature="2"] [data-spec]')].map((r) => r.dataset.spec)).toEqual(['J-052', 'J-053'])
-    const specs = await find('[data-epic="I-044"]')
-    expect([...specs.querySelectorAll<HTMLElement>('[data-spec]')].map((r) => `${r.dataset.spec}:${r.dataset.stage}`)).toEqual(['J-054:done', 'J-055:ready'])
-    expect(document.querySelector('[data-epic="I-030"]')).toBeNull()
+describe('the epics list', () => {
+  it('has one row per open epic, with its progress and what is in flight', async () => {
+    fakeServer(routes, board())
+    const r = renderApp()
+    await openTab()
+    await waitFor(() => expect(r.$('[data-epic="I-040"]')).toHaveTextContent('1 of 3 done'))
+    expect(r.$('[data-epic="I-040"]')).toHaveTextContent('flagboard')
+    expect(r.$('[data-epic="I-040"]')).toHaveTextContent('Flag grid: J-052 building')
+    expect(r.$('[data-epic="I-044"]')).toHaveTextContent('1 of 2 done')
+    expect(r.$('[data-epic="I-030"]')).toBeNull()
+    expect(r.$('[data-feature]')).toBeNull()
   })
 
-  it('shows done epics behind Show closed', async () => {
-    fakeServer({ 'GET /api/ideas/I-040/product': product }, board())
+  it('shows closed epics behind Show closed', async () => {
+    fakeServer(routes, board())
     renderApp()
-    fireEvent.click(await find('[data-view="epics"]'))
+    await openTab()
     fireEvent.click(await find('[data-show-closed]'))
-    expect(await find('[data-epic="I-030"]')).toHaveTextContent('done')
+    expect(await find('[data-epic="I-030"]')).toHaveTextContent('recipebox')
   })
 
-  it('counts the epics waiting on you on the menu, and marks the card', async () => {
-    fakeServer({ 'GET /api/ideas/I-040/product': product }, board('done', 'done'))
-    renderApp()
-    await waitFor(async () => expect(await find('[data-view="epics"]')).toHaveTextContent('Epics (1)'))
-    fireEvent.click(await find('[data-view="epics"]'))
+  it('counts the epics waiting on you on the menu, and marks the row', async () => {
+    fakeServer(routes, board('done', 'done'))
+    const r = renderApp()
+    await waitFor(() => expect(r.$('[data-view="epics"]')).toHaveTextContent('Epics (1)'))
+    await openTab()
     expect(await find('[data-epic="I-040"]')).toHaveAttribute('data-wait', 'you')
+    expect(r.$('[data-epic="I-040"]')).toHaveTextContent('Next: Toggle a flag')
   })
 
   it('reads plain Epics while the epic has work in flight', async () => {
-    fakeServer({ 'GET /api/ideas/I-040/product': product }, board())
-    renderApp()
-    fireEvent.click(await find('[data-view="epics"]'))
-    await find('[data-epic="I-040"] [data-feature="3"]')
-    expect(await find('[data-view="epics"]')).toHaveTextContent(/^Epics$/)
+    fakeServer(routes, board())
+    const r = renderApp()
+    await openTab()
+    await waitFor(() => expect(r.$('[data-epic="I-040"]')).toHaveTextContent('1 of 3 done'))
+    expect(r.$('[data-view="epics"]')).toHaveTextContent(/^Epics$/)
+  })
+})
+
+describe('the page of one epic', () => {
+  it('opens from its row at its own address, and Back returns to the list', async () => {
+    fakeServer(routes, board())
+    const r = renderApp()
+    await openTab()
+    expect(location.hash).toBe('#epics')
+    fireEvent.click(await find('[data-epic="I-040"]'))
+    await find('[data-epic-page="I-040"]')
+    expect(location.hash).toBe('#epics/I-040')
+    expect(r.$('[data-epic="I-040"]')).toBeNull()
+    history.back()
+    await find('[data-epic="I-040"]')
+    expect(r.$('[data-epic-page]')).toBeNull()
   })
 
-  it('labels a feature in Ideas with its epic, and keeps the repo idea off the board', async () => {
-    fakeServer({ 'GET /api/ideas/I-040/product': product }, board())
+  it('opens from a link, with each feature, its text, its state and its specs, whose jobs open', async () => {
+    at('#epics/I-040')
+    fakeServer(routes, board())
     const r = renderApp()
-    expect(await find('[data-idea="I-042"]')).toHaveTextContent('flagboard · Flag grid')
-    expect(r.$('[data-idea="I-040"]')).toBeNull()
-    expect(await find('[data-idea="I-044"]')).toBeInTheDocument()
+    await find('[data-epic-page="I-040"] [data-feature="3"]')
+    expect(r.$$('[data-feature]').map((f) => `${f.dataset.feature}:${f.dataset.state}`)).toEqual(['1:done', '2:in flight', '3:next'])
+    expect(r.$('[data-feature="3"]')).toHaveTextContent('Switch it on and off.')
+    expect(r.$$('[data-feature="2"] [data-spec]').map((x) => `${x.dataset.spec}:${x.dataset.stage}`)).toEqual(['J-052:build', 'J-053:backlog'])
+    fireEvent.click(r.$('[data-spec="J-052"] button')!)
+    await waitFor(() => expect(r.$('#modal')).toHaveTextContent('J-052'))
   })
+
+  it('has the specs of a spec epic, and opens its idea', async () => {
+    at('#epics/I-044')
+    fakeServer(routes, board())
+    const r = renderApp()
+    await find('[data-epic-page="I-044"]')
+    await waitFor(() => expect(r.$$('[data-spec]').map((x) => `${x.dataset.spec}:${x.dataset.stage}`)).toEqual(['J-054:done', 'J-055:ready']))
+    expect(r.$('[data-implement]')).toBeNull()
+    fireEvent.click(r.$('[data-open-idea]')!)
+    await waitFor(() => expect(r.$('#modal')).toHaveTextContent('I-044'))
+  })
+
+  it('says so when the epic is no longer on the board', async () => {
+    at('#epics/I-999')
+    fakeServer({}, board())
+    const r = renderApp()
+    await waitFor(() => expect(r.$('[data-epic-page="I-999"]')).toHaveTextContent('I-999 is not on the board'))
+  })
+
+  it('leaves the address clean on another tab', async () => {
+    at('#epics/I-044')
+    fakeServer(routes, board())
+    renderApp()
+    fireEvent.click(await find('[data-view="board"]'))
+    await find('#board')
+    expect(location.hash).toBe('')
+  })
+})
+
+it('labels a feature in Ideas with its epic, and keeps the repo idea off the board', async () => {
+  fakeServer(routes, board())
+  const r = renderApp()
+  expect(await find('[data-idea="I-042"]')).toHaveTextContent('flagboard · Flag grid')
+  expect(r.$('[data-idea="I-040"]')).toBeNull()
+  expect(await find('[data-idea="I-044"]')).toBeInTheDocument()
 })

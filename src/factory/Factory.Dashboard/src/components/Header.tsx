@@ -1,7 +1,7 @@
 import { useConfig } from '@/app/data'
 import { AppAlerts } from '@/components/AppAlerts'
 import { CanaryDueChip } from '@/components/CanaryDueChip'
-import { useEpics } from '@/components/Epics'
+import { useEpicsWaiting } from '@/components/Epics'
 import { PlatformChip } from '@/components/PlatformChip'
 import { useUi, type View } from '@/app/ui'
 import { cn } from '@/lib/cn'
@@ -14,7 +14,7 @@ export function Header() {
   const { config, loaded } = useConfig()
   const chip = loaded ? modeChip(config) : null
   // The epics waiting on the human (spec 32), counted on the menu item from every page.
-  const waiting = useEpics().waiting
+  const waiting = useEpicsWaiting()
   return (
     <header className="flex flex-wrap items-start gap-3 border-b border-border-subtle bg-surface-raised px-4 py-3">
       <h1 className="mt-1.5 mr-2 text-base font-semibold whitespace-nowrap">Factory</h1>

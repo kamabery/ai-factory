@@ -291,7 +291,7 @@ public sealed partial class IdeaSessions(
         if (epic is not null)
         {
             // An epic writes no specs (spec 32): its features start from its card on the Epics page.
-            AddAnswer(s, messages, $"The human confirmed the brief as an epic; it is saved as epic idea {ids[0]}. This session is done: each feature is started on its own from the epic's card. Say nothing more.");
+            AddAnswer(s, messages, $"The human confirmed the brief as an epic; it is saved as epic idea {ids[0]}. This session is done: each feature is started on its own from the epic's page. Say nothing more.");
             sessions.SaveChat(id, messages);
             s["status"] = "closed";
             sessions.Save(s);

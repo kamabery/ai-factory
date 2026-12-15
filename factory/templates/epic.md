@@ -3,7 +3,7 @@
 <!-- Written by an idea session on an existing repo when the grill found two or more separately shippable
      features, and the human confirmed the brief's "- Shape: epic of <N>" (contract, "Ideas", "Epics", spec 32).
      The factory commits it to the repo as docs/epics/<slug>.md with the first feature, and never edits it again:
-     each feature below is started on its own with Implement, from the epic's card on the Epics page. -->
+     each feature below is started on its own with Implement, from the epic's page under Epics. -->
 <What the epic is for, in a paragraph, in the human's words.>
 
 ## Features

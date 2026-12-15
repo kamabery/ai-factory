@@ -54,6 +54,8 @@ export type Idea = {
   closeWhenDecided?: boolean
   /** A New repo idea (spec 22) or an epic idea (spec 32): its features started so far, by heading. */
   kind?: string
+  /** A new target's scaffold options: its first job is the bootstrap. */
+  scaffold?: unknown
   /** An epic idea's document on its target (spec 32). */
   epic?: string
   features?: { heading: string; idea: string }[]

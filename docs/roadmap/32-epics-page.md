@@ -29,6 +29,7 @@ were purged on 2026-12-14, so only the closed sessions, the events and the evals
 | E6 | **Cue: a count on the menu item.** The item reads `Epics (N)`, where N counts the list epics waiting on the human: one with a `next` feature while nothing of it is in flight (no open session, no idea in `waiting`/`drafting`, no job short of `done`/`discarded`). | A chip in the board header; both |
 | E7 | **A promoted idea becomes a spec-less list epic**, as a repo idea is after its bootstrap: `kind: "epic"`, its list in `ideas/I-NNN/epic.md` (`epic: "docs/epics/<slug>.md"` on the idea), and no specs. **Implement \<heading\>** on its Epics card opens the first feature session. `new-idea -From` accepts a `drafting` epic idea, and `factory product` reads the epic's file. The idea skill gets the Shape section and a `submit_brief` field for it. | The same session specs feature 1 too |
 | E8 | **Live proof on the local board:** a New idea on `kamabery/ai-factory-hello` that the grill promotes to an epic of 2 small CLI features. Implement feature 1, build it and merge it, walking the Epics page through each state, the menu count and Show closed. Flagboard's closed sessions are a test fixture only. | A new flagboard epic; fixtures only |
+| E9 | **List and detail** (Kurt, 2026-12-15, during the proof): the Epics tab is a list, and each epic has a detail page of its own (`#epics/I-NNN`). | One page of cards with every feature on each |
 
 ## When an idea is an epic (decided with Kurt, 2026-12-09)
 

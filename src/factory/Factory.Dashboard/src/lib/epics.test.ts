@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { job } from '@/test/server'
-import { epicName, featureLabel, featureState, ideasColumn, listEpics, specEpics, waitingOnYou } from './epics'
+import { epicName, epics, featureLabel, featureState, ideasColumn, ideaSpecs, waitingOnYou } from './epics'
 import type { Board, Idea, Product, SessionSummary } from './types'
 
 // Spec 32 (contract, "Epics are off the board", "The Epics page"): flagboard's shape, from its closed sessions.
@@ -53,31 +53,47 @@ describe('the Ideas column', () => {
 })
 
 describe('the Epics page', () => {
-  it('lists open list epics, and spec epics with 2+ specs and no parent; closed ones only when asked', () => {
+  it('lists open epics, and closed ones only when asked; a multi-spec feature is not an epic of its own', () => {
     const doneRepo: Idea = { ...repo, id: 'I-030', status: 'done', features: [] }
-    const doneSpecs: Idea = { ...polish, id: 'I-031', status: 'done', jobs: ['J-054', 'J-055'] }
+    const doneSpecs: Idea = { ...polish, id: 'I-031', status: 'done', jobs: ['J-050', 'J-051'] }
     const b = board({ ideas: [repo, apps, grid, polish, doneRepo, doneSpecs] })
 
-    expect(listEpics(b, false).map((i) => i.id)).toEqual(['I-040'])
-    expect(specEpics(b, false).map((i) => i.id)).toEqual(['I-044'])
-    expect(listEpics(b, true).map((i) => i.id)).toEqual(['I-030'])
-    expect(specEpics(b, true).map((i) => i.id)).toEqual(['I-031'])
+    expect(epics(b, false).map((i) => i.id)).toEqual(['I-040', 'I-044'])
+    expect(epics(b, true).map((i) => i.id)).toEqual(['I-030', 'I-031'])
+  })
+
+  // An idea goes done when its specs are decided, not when they are built.
+  it('keeps an epic open while a done idea still has a job in flight', () => {
+    const lastStarted = board({ ideas: [{ ...repo, status: 'done' }, { ...grid, status: 'done' }, { ...polish, status: 'done' }] })
+
+    expect(epics(lastStarted, false).map((i) => i.id)).toEqual(['I-040', 'I-044'])
+    expect(epics(lastStarted, true)).toEqual([])
+  })
+
+  it('counts a purged spec as cleared, and never the bootstrap', () => {
+    const b = board({ jobs: [job('J-055', 'ready', { idea: 'I-044' })] })
+
+    expect(ideaSpecs(b, polish).map((x) => `${x.id}:${x.stage}`)).toEqual(['J-054:cleared', 'J-055:ready'])
+    expect(epics(b, false).map((i) => i.id)).toContain('I-044')
+    expect(ideaSpecs(board(), repo)).toEqual([])
   })
 
   it('works out each feature state from the board and the sessions', () => {
-    const b = board()
     const p = product(3)
-    const open = [session({ id: 'S-028', from: 'I-040', feature: 'history' })]
-    const state = (k: number, sessions: SessionSummary[] = [], bb: Board = b) => featureState(p.features[k - 1], p.next, 'I-040', bb, sessions)
+    const state = (k: number, bb: Board = board(), sessions: SessionSummary[] = []) => featureState(p.features[k - 1], p.next, 'I-040', bb, sessions)
+    const gridIs = (status: string, stage: string) => board({ ideas: [repo, { ...grid, status }], jobs: [job('J-052', stage, { idea: 'I-042' })] })
 
     expect(state(1)).toEqual({ state: 'done' })
-    expect(state(2)).toEqual({ state: 'building', ref: 'J-052', stage: 'build' })
+    expect(state(1, board({ ideas: [repo, grid] }))).toEqual({ state: 'done' })
+    expect(state(2)).toEqual({ state: 'in flight', ref: 'J-052', stage: 'build' })
+    expect(state(2, gridIs('done', 'build'))).toEqual({ state: 'in flight', ref: 'J-052', stage: 'build' })
+    expect(state(2, gridIs('done', 'done'))).toEqual({ state: 'done' })
+    expect(state(2, gridIs('done', 'discarded'))).toEqual({ state: 'discarded' })
+    expect(state(2, gridIs('drafting', 'backlog'))).toEqual({ state: 'idea', ref: 'I-042' })
+    expect(state(2, gridIs('abandoned', 'discarded'))).toEqual({ state: 'abandoned' })
     expect(state(3)).toEqual({ state: 'next' })
     expect(state(4)).toEqual({ state: 'not started' })
-    expect(state(4, open)).toEqual({ state: 'in session', ref: 'S-028' })
-    expect(state(1, [], board({ ideas: [repo, grid] }))).toEqual({ state: 'done' })
-    expect(state(2, [], board({ jobs: [job('J-052', 'backlog', { idea: 'I-042' })] }))).toEqual({ state: 'idea', ref: 'I-042' })
-    expect(state(2, [], board({ ideas: [repo, { ...grid, status: 'abandoned' }] }))).toEqual({ state: 'abandoned', ref: 'I-042' })
+    expect(state(4, board(), [session({ id: 'S-028', from: 'I-040', feature: 'history' })])).toEqual({ state: 'in session', ref: 'S-028' })
   })
 
   it('is waiting on you when a next feature is ready and nothing of the epic is in flight', () => {
@@ -87,6 +103,7 @@ describe('the Epics page', () => {
     expect(waitingOnYou(repo, product(null), idle, [])).toBe(false)
     expect(waitingOnYou(repo, product(3), idle, [session({ from: 'I-040', feature: 'Toggle a flag' })])).toBe(false)
     expect(waitingOnYou(repo, product(3), board(), [])).toBe(false)
+    expect(waitingOnYou(repo, product(3), board({ ideas: [repo, { ...grid, status: 'done' }] }), [])).toBe(false)
     expect(waitingOnYou({ ...repo, status: 'done' }, product(3), idle, [])).toBe(false)
   })
 })
