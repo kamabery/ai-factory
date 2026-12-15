@@ -51,7 +51,7 @@ are merged.
 | 26 | [Telemetry proof: `factory check telemetry` on a preview, and the canary runs it](26-telemetry-proof.md) (observability spec 2; grilled 2026-11-30) | 5 | 25 (+ template-projects specs/application-insights-workbook.md, merged) | 1–2 sessions |
 | 27 | [The SRE agent: a live `sre` stage after deploy, and logs in the telemetry proof](27-sre-agent.md) (observability spec 3; grilled 2026-12-02) | 5 | 26 | 2 sessions |
 | 28 | [Feature flags: OpenFeature in the templates, a flag gate, and flagboard built by the factory](28-feature-flags.md) (grilled 2026-12-03; **done**, code merged in PR #46, flagboard live in prod, 2026-12-14) | 5 | 27 (+ template-projects specs feature-flags-openfeature.md and appservice-free-hosting.md, merged) | 2–3 sessions |
-| 32 | [Epics: when an idea is one (the grill decides), and a page of their own off the board](32-epics-page.md) (drafted 2026-12-09, not grilled; runs right after 28, before 29: Kurt, 2026-12-09) | 5 | 28 | 1–2 sessions |
+| 32 | [Epics: when an idea is one (the grill decides), and a page of their own off the board](32-epics-page.md) (**done 2026-12-15** on the local board; cloud with the release) | 5 | 28 | 1–2 sessions |
 | 30 | [New UI through the factory uses the Frontend Design skill](30-frontend-design-skill.md) (drafted 2026-12-03, not grilled) | 5 | 27 | 1 session |
 | 31 | [More than one job building at a time](31-parallel-jobs.md) (drafted 2026-12-08, not grilled) | 5 | 30 | 2 sessions |
 | 34 | [Leave HCP Terraform: state in Azure Blob Storage, runs in GitHub Actions](34-leave-hcp-terraform.md) (grilled 2026-12-10; **done**, merged in PR #46, 2026-12-14; was ahead of 28: Kurt, 2026-12-10) | 5 | - | not estimated |

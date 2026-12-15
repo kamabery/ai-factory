@@ -231,7 +231,7 @@ public class HumanCommandsTests
     }
 
     [Theory]
-    [InlineData("""{ "ideas": [], "jobs": [] }""", "2", "factory: idea refused: me/app has no drafting repo idea to start a feature of")]
+    [InlineData("""{ "ideas": [], "jobs": [] }""", "2", "factory: idea refused: me/app has no drafting repo or epic idea to start a feature of")]
     [InlineData(RepoIdeas, "5", "factory: idea refused: docs/PRODUCT.md on main has no feature 5")]
     [InlineData(RepoIdeas, "1", "factory: idea refused: feature 1 (Add a todo) already has I-004")]
     [InlineData(RepoIdeas, "x", "factory: idea refused: --feature takes a number, the feature's place in docs/PRODUCT.md")]
@@ -242,6 +242,31 @@ public class HumanCommandsTests
 
         Assert.Equal((1, refusal), Run(new IdeaCommand(_paths, _files, _processes, Host()), "me/app", "--feature", k));
         Assert.Empty(Attached);
+    }
+
+    private const string TwoEpics = """{ "ideas": [ { "id": "I-003", "target": "me/app", "status": "drafting", "kind": "repo" }, { "id": "I-008", "target": "me/app", "status": "drafting", "kind": "epic" } ], "jobs": [] }""";
+
+    [Fact]
+    public void Idea_with_a_feature_on_a_target_with_two_list_epics_needs_epic()
+    {
+        Cli("status", ["-Json"], TwoEpics);
+
+        Assert.Equal((1, "factory: idea refused: me/app has 2 drafting repo or epic ideas (I-003, I-008): name one with --epic"),
+            Run(new IdeaCommand(_paths, _files, _processes, Host()), "me/app", "--feature", "2"));
+    }
+
+    [Fact]
+    public void Idea_with_a_feature_and_epic_starts_that_feature_of_that_epic()
+    {
+        var clone = Path.Combine(Repo, "work", "cli", "me-app");
+        Cli("status", ["-Json"], TwoEpics);
+        Cli("product", ["I-008"], Features);
+        Cli("check-target", ["me/app"], "existing\n");
+        Cli("clone-target", ["me/app", clone], clone + "\n");
+
+        Run(new IdeaCommand(_paths, _files, _processes, Host()), "me/app", "--feature", "2", "--epic", "I-008");
+
+        Assert.Equal($"/factory:idea me/app clone={clone} feature=2 from=I-008", Attached.Single().Args[^1]);
     }
 
     [Fact]

@@ -62,7 +62,7 @@ public sealed partial class IdeaTools(IdeaFiles files, string session)
                 ("hosting", Obj(("type", "string"), ("enum", new JsonArray([.. ScaffoldHosting.Values.Select(h => JsonValue.Create(h))])),
                     ("description", "Azure hosting, default containerapps; appservice-free is App Service F1 (westus2), the API serving the UI: not with events or db sqlite")))),
                 "name", "resource", "db", "ui", "events")),
-            Tool("submit_brief", "Show the human the whole brief for confirmation. Ends your turn; a correction comes back as the next message.", Schema(Obj(("markdown", Str())), "markdown")),
+            Tool("submit_brief", "Show the human the whole brief for confirmation. Ends your turn; a correction comes back as the next message. On an existing repo, when the brief's Shape is 'epic of N', also send the epic document (the epic template: a name and 2-10 features) as epic; the factory then records an epic and this session writes no specs.", Schema(Obj(("markdown", Str()), ("epic", Str())), "markdown")),
             Tool("submit_product", "New repo session only, in place of submit_brief: show the human the whole product document (the product template: purpose, users, a Home decision and 1-10 features) for confirmation. Ends your turn; a correction comes back as the next message.",
                 Schema(Obj(("markdown", Str())), "markdown")),
         ];
@@ -117,7 +117,11 @@ public sealed partial class IdeaTools(IdeaFiles files, string session)
                 return null;
             case "submit_brief":
                 if (Text(s["kind"]) == "repo") return "this is a New repo session: call submit_product with the product document, not submit_brief";
-                return string.IsNullOrEmpty(Text(input["markdown"])) ? "markdown is required" : null;
+                if (string.IsNullOrEmpty(Text(input["markdown"]))) return "markdown is required";
+                if (Text(input["epic"]) is not { Length: > 0 } epic) return null;
+                if (string.IsNullOrEmpty(Text(s["target"])) || s["newTarget"] is JsonValue nt && nt.TryGetValue<bool>(out var isNew) && isNew) return "an epic is only for an existing repo";
+                if (Text(s["from"]) is { } from) return $"this session is a feature of {from}, which is never promoted to an epic: keep it as one feature";
+                return EpicText.Error(epic);
             case "submit_product":
                 if (Text(s["kind"]) != "repo") return "submit_product is only for a New repo session; call submit_brief";
                 return ProductText.Error(Text(input["markdown"]));

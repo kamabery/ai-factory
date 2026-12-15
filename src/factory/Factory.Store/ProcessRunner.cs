@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using System.Text;
 using Factory.Core.Abstractions;
 
 namespace Factory.Store;
@@ -19,6 +20,9 @@ public sealed class ProcessRunner : IProcessRunner
             // Always piped, if only to be closed at once: a child that inherited this process's stdin would wait on it.
             RedirectStandardInput = true,
             UseShellExecute = false,
+            // The factory CLI and git write UTF-8; a Windows service has no console to take that from, and would guess.
+            StandardOutputEncoding = Encoding.UTF8,
+            StandardErrorEncoding = Encoding.UTF8,
         };
         // Nobody is there to answer a prompt: a refused GitHub credential must fail, not wait (github.ps1 sets the same).
         psi.Environment["GIT_TERMINAL_PROMPT"] = "0";

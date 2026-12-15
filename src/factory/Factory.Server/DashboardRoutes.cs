@@ -66,6 +66,7 @@ public static class DashboardRoutes
         Get(app, "/api/ideas/{id:regex(^I-\\d+$)}/product", (ProductReads p, string id) => p.Read(id));
         Map(app, "POST", "/api/ideas/{id:regex(^I-\\d+$)}/implement", (IdeaSessions s, string id, string _) => s.Implement(id));
         Map(app, "POST", "/api/ideas/{id:regex(^I-\\d+$)}/dismiss", (IdeaSessions s, string id, string _) => s.Dismiss(id));
+        Map(app, "POST", "/api/ideas/{id:regex(^I-\\d+$)}/feature", (IdeaSessions s, string id, string body) => s.EditFeature(id, body));
 
         app.MapPost("/api/sessions", async (HttpContext ctx, IdeaSessions s) => await ReplyWriter.WriteAsync(ctx, s.New(await Body(ctx))));
         app.MapPost($"/api/sessions/{Session}/{{action:regex(^(reply|brief|write-specs|close)$)}}",

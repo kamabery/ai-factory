@@ -193,6 +193,24 @@ public class SetStageCommandTests : CommandTestBase
             ((string?)s.Job("J-001")["flag"]!["reason"], (string?)s.Job("J-001")["flag"]!["why"]));
     }
 
+    /// <summary>J-056 (2026-12-15): checkout's own commit of the epic document blocked the epic's first feature.</summary>
+    [Theory]
+    [InlineData("factory@localhost", "review")]
+    [InlineData("factory@localhost\nfactory@localhost\n", "review")]
+    [InlineData("kurt@example.com\nfactory@localhost", "ready")]
+    [InlineData("", "ready")]
+    public void A_path_only_the_factory_committed_is_not_outside_scope(string authors, string stage)
+    {
+        var s = FakeSession.With(Jobs.New("J-001", "build"));
+        Files.Put(JobFile("J-001", "round-1/build.md"), "# Build");
+        Files.Put(JobFile("J-001", "spec.md"), "## Scope\n- In:\n  - `src/**`\n");
+        Clone("J-001");
+        Diff("src/a.cs", "docs/epics/modes.md");
+        _git.Run(Path.Combine(Work, "jobs", "J-001"), "log", "--format=%ae", "origin/main..HEAD", "--", "docs/epics/modes.md").Returns(new GitResult(0, authors));
+
+        Assert.Equal([stage], Sut.Run(Args("set-stage", "J-001", "review"), s).Out);
+    }
+
     [Fact]
     public void Build_to_review_with_paths_outside_scope_blocks_a_deployable_job_listing_them()
     {

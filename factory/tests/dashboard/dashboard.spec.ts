@@ -62,7 +62,7 @@ test.describe.serial('factory dashboard', () => {
     await expect(card(page, 'J-001').locator('[data-cost]')).toBeVisible();
   });
 
-  test('a New repo: Review is lit, Merge in the session, then Implement first feature opens a session seeded with it, whose specs decide Home', { tag: '@smoke' }, async ({ page }) => {
+  test('a New repo: Review is lit, Merge in the session, then Implement first feature opens a session seeded with it, whose specs decide Home, and the epic moves to the Epics page', { tag: '@smoke' }, async ({ page }) => {
     // The simulator's S-001: a confirmed product for sim/shelf, whose bootstrap waits in Ready for review.
     const s1 = JSON.parse(readFileSync(path.join(simDir, 'sessions/S-001/session.json'), 'utf8'));
     const boot: string = s1.bootstrap;
@@ -111,10 +111,28 @@ test.describe.serial('factory dashboard', () => {
     await modal(page).locator('[data-spec="1"] [data-decide="backlog"]').click();
     await expect(modal(page)).toBeHidden();
 
-    // Back on the board, the repo card offers the next feature; Dismiss closes the repo idea and its card.
-    await expect(repoCard.locator('[data-implement]')).toHaveText('Implement Lend a book');
-    await repoCard.locator('[data-dismiss]').click();
+    // Spec 32: the merged repo is off the board, its feature named by it in Ideas; its page under Epics offers the next
+    // feature. Dismiss ends its actions, and it stays listed while its started feature still has a spec to approve.
     await expect(repoCard).toHaveCount(0);
+    await expect(column(page, 'ideas').locator(`[data-idea="${featureIdea}"] .title`)).toHaveText('shelf · Shelve a book');
+    await page.locator('[data-view="epics"]').click();
+    await page.locator(`[data-epic="${repoIdea}"]`).click();
+    await expect(page).toHaveURL(new RegExp(`#epics/${repoIdea}$`));
+    const epicPage = page.locator(`[data-epic-page="${repoIdea}"]`);
+    await expect(epicPage.locator('[data-feature="1"]')).toHaveAttribute('data-state', 'idea');
+    await expect(epicPage.locator('[data-implement]')).toHaveText('Implement Lend a book');
+    // A feature nothing has started can be changed, through the real CLI; the started one cannot.
+    await expect(epicPage.locator('[data-feature="1"] [data-edit-feature]')).toHaveCount(0);
+    await epicPage.locator('[data-feature="2"] [data-edit-feature]').click();
+    await epicPage.locator('[data-feature-heading]').fill('Lend two books');
+    await epicPage.locator('[data-feature-text]').fill('Both at once, à deux.');
+    await epicPage.locator('[data-save-feature]').click();
+    await expect(epicPage.locator('[data-implement]')).toHaveText('Implement Lend two books');
+    await expect(epicPage.locator('[data-feature="2"]')).toContainText('Both at once, à deux.');
+    await epicPage.locator('[data-dismiss]').click();
+    await expect(epicPage.locator('[data-repo-actions]')).toHaveCount(0);
+    await page.goBack();
+    await expect(page.locator(`[data-epic="${repoIdea}"]`)).toBeVisible();
     expect(board().ideas.find((i: { id: string }) => i.id === repoIdea).status).toBe('done');
   });
 

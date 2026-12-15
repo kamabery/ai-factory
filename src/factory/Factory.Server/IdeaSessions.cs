@@ -95,7 +95,8 @@ public sealed partial class IdeaSessions(
     public Reply Implement(string ideaId)
     {
         var idea = board.Ideas().FirstOrDefault(i => BoardFile.Str(i, "id") == ideaId);
-        if (idea is null || BoardFile.Str(idea, "kind") != "repo") return Reply.Of(CallResult.Refuse($"{ideaId} is not a repo idea"));
+        var isEpic = BoardFile.Str(idea, "kind") == "epic";
+        if (idea is null || (!isEpic && BoardFile.Str(idea, "kind") != "repo")) return Reply.Of(CallResult.Refuse($"{ideaId} is not a repo or epic idea"));
         if (BoardFile.Str(idea, "status") is var status && status != "drafting") return Reply.Of(CallResult.Refuse($"{ideaId} is {status}: its scaffold has not merged"));
         products.Drop(ideaId);
         var (product, error) = products.Get(ideaId);
@@ -108,10 +109,14 @@ public sealed partial class IdeaSessions(
             if (BoardFile.Str(open, "from") == ideaId && ProductText.SameHeading(BoardFile.Str(open, "feature"), heading))
                 return Reply.Of(CallResult.Refuse($"{BoardFile.Str(open, "id")} is already working on '{heading}'"));
         var first = features.All(f => BoardFile.Str(f, "idea") is null);
-        var home = first ? BoardFile.Str(product, "home") : null;
+        var home = first && !isEpic ? BoardFile.Str(product, "home") : null;
+        var list = isEpic
+            ? $"of the epic '{BoardFile.Str(idea, "text")}', whose features the human confirmed in an earlier brief; its document is {BoardFile.Str(idea, "epic")} (on main once its first feature merges, and this branch gets it if main has not). "
+            : "of the app's product document, docs/PRODUCT.md, which the human confirmed when the repo was created. ";
         var about = "This is an existing git repo on GitHub, cloned for you; read it with read_file, list_dir and grep. "
-            + $"This idea is feature {BoardFile.Str(next, "k")} of the app's product document, docs/PRODUCT.md, which the human confirmed when the repo was created. "
-            + "Read it and the code first, and grill only what they leave open, then call submit_brief as usual."
+            + $"This idea is feature {BoardFile.Str(next, "k")} {list}"
+            + "Where that document differs from the feature below, the feature below wins: the human changed it, and this feature's PR carries the change. "
+            + "Read it and the code first, and grill only what they leave open, then call submit_brief as usual (no epic: a feature is never promoted)."
             + $"\n\nFeature: {heading}\n{BoardFile.Str(next, "text")}"
             + (home is null ? "" : $"\n\nThis is the app's first feature, so its specs decide Home: docs/PRODUCT.md says `{home}`. Record it under the brief's ## Home, and one spec carries it in a ## Home section, as the spec-writer's rules say.");
         return Open(heading, BoardFile.Str(idea, "target"), false, null, about,
@@ -126,6 +131,26 @@ public sealed partial class IdeaSessions(
         products.Drop(ideaId);
         CloseRepoSessions(ideaId);
         return Reply.Of(r);
+    }
+
+    /// <summary>
+    /// Edit and Delete on a feature of the epic's page: <c>edit-feature</c>, unless a session is working on it. The epic
+    /// finishes when a deletion leaves nothing to start (contract, "Ideas", "Changing a feature").
+    /// </summary>
+    public Reply EditFeature(string ideaId, string body)
+    {
+        var req = JsonNode.Parse(body) as JsonObject ?? [];
+        var feature = BoardFile.Str(req, "feature") ?? "";
+        if (OpenSessions().FirstOrDefault(s => BoardFile.Str(s, "from") == ideaId && ProductText.SameHeading(BoardFile.Str(s, "feature"), feature)) is { } open)
+            return Reply.Of(CallResult.Refuse($"{BoardFile.Str(open, "id")} is working on '{feature}'; change it there"));
+        var delete = Truthy(req["delete"]);
+        var gone = delete ? factory.Run("edit-feature", ideaId, "-Feature", feature, "-Delete") : null;
+        var r = gone is not null ? Reply.Of(gone.Ok ? gone with { Message = "feature deleted" } : gone)
+            : ServerFiles.WithTempFile(paths.Home, $"feature-edit-{ideaId}.md", $"### {BoardFile.Str(req, "heading")}\n{BoardFile.Str(req, "text")}\n",
+                tmp => factory.Run("edit-feature", ideaId, "-Feature", feature, "-File", tmp), "feature saved");
+        products.Drop(ideaId);
+        if (gone is { Ok: true } && products.Get(ideaId).Product is { } p && p["next"] is null && factory.Run("idea-done", ideaId).Ok) CloseRepoSessions(ideaId);
+        return r;
     }
 
     private void CloseRepoSessions(string ideaId)
@@ -257,13 +282,18 @@ public sealed partial class IdeaSessions(
         if (BoardFile.Str(s["pending"], "name") != tool) return Reply.Of(CallResult.Refuse(repo ? "there is no product to confirm" : "there is no brief to confirm"));
         if (Truthy(s["newTarget"]) && !Truthy(s["scaffold"])) return Reply.Of(CallResult.Refuse("confirm the scaffold options first"));
         var md = BoardFile.Str(s["pending"]!["input"], "markdown") ?? "";
-        var title = (repo ? ProductTitle() : BriefTitle()).Match(md) is { Success: true } m ? m.Groups[1].Value : BoardFile.Str(s, "text") ?? "";
+        var epic = repo ? null : BoardFile.Str(s["pending"]!["input"], "epic") is { Length: > 0 } e ? e : null;
+        var title = epic is not null ? EpicText.Parse(epic).Name ?? BoardFile.Str(s, "text") ?? ""
+            : (repo ? ProductTitle() : BriefTitle()).Match(md) is { Success: true } m ? m.Groups[1].Value : BoardFile.Str(s, "text") ?? "";
         var target = BoardFile.Str(s, "target")!;
         var from = BoardFile.Str(s, "from");
         // Set-Content: UTF-8 without a BOM, and a trailing newline.
         var productFile = Path.Combine(sessions.Dir(id), "product.md");
         if (repo) files.WriteAtomic(productFile, Encoding.UTF8.GetBytes(md + Environment.NewLine));
-        var r = repo ? factory.Run("new-idea", title, "-Target", target, "-Scaffold", s["scaffold"]!.ToJsonString(Reply.Json), "-Product", productFile)
+        var epicFile = Path.Combine(sessions.Dir(id), "epic.md");
+        if (epic is not null) files.WriteAtomic(epicFile, Encoding.UTF8.GetBytes(epic + Environment.NewLine));
+        var r = epic is not null ? factory.Run("new-idea", title, "-Target", target, "-Epic", epicFile)
+            : repo ? factory.Run("new-idea", title, "-Target", target, "-Scaffold", s["scaffold"]!.ToJsonString(Reply.Json), "-Product", productFile)
             : Truthy(s["newTarget"]) ? factory.Run("new-idea", title, "-Target", target, "-Scaffold", s["scaffold"]!.ToJsonString(Reply.Json))
             : BoardFile.Str(s, "base") is { } b ? factory.Run("new-idea", title, "-Target", target, "-Base", b)
             : from is not null ? factory.Run("new-idea", title, "-Target", target, "-From", from, "-Feature", BoardFile.Str(s, "feature") ?? "")
@@ -279,7 +309,17 @@ public sealed partial class IdeaSessions(
             products.Drop(from);
             if (products.Get(from).Product is { } p && p["next"] is null && factory.Run("idea-done", from).Ok) CloseRepoSessions(from);
         }
-        if (BoardFile.Str(s, "bootstrap") is { } bootstrap)
+        if (epic is not null)
+        {
+            // An epic writes no specs (spec 32): its features start from its card on the Epics page.
+            AddAnswer(s, messages, $"The human confirmed the brief as an epic; it is saved as epic idea {ids[0]}. This session is done: each feature is started on its own from the epic's page. Say nothing more.");
+            sessions.SaveChat(id, messages);
+            s["status"] = "closed";
+            sessions.Save(s);
+            Share(s);
+            try { files.DeleteDirectory(sessions.Clone(id)); } catch (IOException) { } catch (UnauthorizedAccessException) { }
+        }
+        else if (BoardFile.Str(s, "bootstrap") is { } bootstrap)
         {
             AddAnswer(s, messages, repo
                 ? $"The human confirmed the product; it is saved as repo idea {ids[0]}. Bootstrap job {bootstrap} scaffolds the repo with it as docs/PRODUCT.md. This session is done: each feature is started on its own from the idea's card once the scaffold merges. Say nothing more."

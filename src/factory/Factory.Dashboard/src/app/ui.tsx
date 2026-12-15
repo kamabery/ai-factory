@@ -9,12 +9,14 @@ import { keys } from './data'
 
 export type OpenKind = 'job' | 'idea' | 'session' | 'new-session'
 export type Open = { kind: OpenKind; id: string | null; focusRework?: boolean; n: number }
-export type View = 'board' | 'evals' | 'lessons'
+export type View = 'board' | 'epics' | 'evals' | 'lessons'
 export type ToastState = { text: string; error: boolean; sticky: boolean; n: number } | null
 
 type Ui = {
   view: View
   setView: (v: View) => void
+  /** The epic whose page is open, or null for the list (spec 32). */
+  epic: string | null
   open: Open | null
   openModal: (kind: OpenKind, id: string | null, opts?: { focusRework?: boolean }) => void
   /** Asks first while the spec has unsaved edits; `force` skips that, for a close that follows a write. */
@@ -43,13 +45,30 @@ export function useUi(): Ui {
   return ui
 }
 
+/** The Epics view is the one with an address: #epics, and #epics/I-NNN for an epic's page (contract, "The Epics page"). */
+function epicsAddress(): { view: View; epic: string | null } | null {
+  const m = /^#epics(?:\/(I-\d+))?$/.exec(location.hash)
+  return m ? { view: 'epics', epic: m[1] ?? null } : null
+}
+
 const TOAST_MS = 4000
 const ARM_MS = 4000
 let opened = 0
 
 export function UiProvider({ children }: { children: ReactNode }) {
   const qc = useQueryClient()
-  const [view, setView] = useState<View>('board')
+  const [{ view, epic }, setAt] = useState(() => epicsAddress() ?? { view: 'board' as View, epic: null })
+  // A link, Back and Forward change the hash; leaving it by one of them goes back to the board.
+  useEffect(() => {
+    const follow = () => setAt((was) => epicsAddress() ?? (was.view === 'epics' ? { view: 'board', epic: null } : was))
+    window.addEventListener('hashchange', follow)
+    return () => window.removeEventListener('hashchange', follow)
+  }, [])
+  const setView = useCallback((v: View) => {
+    const hash = v === 'epics' ? '#epics' : ''
+    if (location.hash !== hash) history.pushState(null, '', hash || location.pathname + location.search)
+    setAt({ view: v, epic: null })
+  }, [])
   const [open, setOpen] = useState<Open | null>(null)
   const [toastState, setToast] = useState<ToastState>(null)
   const [moving, setMoving] = useState<ReadonlySet<string>>(new Set())
@@ -134,8 +153,8 @@ export function UiProvider({ children }: { children: ReactNode }) {
   const setDirty = useCallback((on: boolean) => { dirty.current = on }, [])
 
   const value = useMemo<Ui>(() => ({
-    view, setView, open, openModal, closeModal, isDirty, setDirty, toastState, toast, dismissToast, moving, refusals, move, refresh, armed, abandon,
-  }), [view, open, openModal, closeModal, isDirty, setDirty, toastState, toast, dismissToast, moving, refusals, move, refresh, armed, abandon])
+    view, setView, epic, open, openModal, closeModal, isDirty, setDirty, toastState, toast, dismissToast, moving, refusals, move, refresh, armed, abandon,
+  }), [view, setView, epic, open, openModal, closeModal, isDirty, setDirty, toastState, toast, dismissToast, moving, refusals, move, refresh, armed, abandon])
 
   return <UiContext.Provider value={value}>{children}</UiContext.Provider>
 }

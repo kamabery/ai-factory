@@ -6,6 +6,12 @@
 ## Target
 - Repo: <owner/name>
 
+## Shape
+<!-- Existing repo only, and not for a feature of an epic (spec 32): `- Shape: feature`, or, when the grill found two or
+     more separately shippable features or more than 5 specs' worth and the human confirmed it, `- Shape: epic of <N>`,
+     with the epic document (factory/templates/epic.md) sent beside this brief. Delete this section for a new repo. -->
+- Shape: feature
+
 ## Who uses it, and what they do first
 <As a <persona>, I open this to ... One line per persona.>
 

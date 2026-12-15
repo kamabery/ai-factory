@@ -52,10 +52,16 @@ export type Idea = {
   base?: string
   /** idea-done ran while specs waited in backlog: it closes when the last is decided (spec 22). */
   closeWhenDecided?: boolean
-  /** A New repo idea (spec 22): its features started so far, by heading. */
+  /** A New repo idea (spec 22) or an epic idea (spec 32): its features started so far, by heading. */
   kind?: string
+  /** A new target's scaffold options: its first job is the bootstrap. */
+  scaffold?: unknown
+  /** A list epic's changed features, until a PR carries them (spec 32). */
+  edits?: unknown[]
+  /** An epic idea's document on its target (spec 32). */
+  epic?: string
   features?: { heading: string; idea: string }[]
-  /** A feature idea started from a repo idea. */
+  /** A feature idea started from a repo or epic idea. */
   from?: string
   feature?: string
 }

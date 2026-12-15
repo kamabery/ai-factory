@@ -21,7 +21,8 @@ const board = (ideaStatus = 'drafting') => ({
   ideas: [{ id: 'I-1', text: 'a todo app', status: ideaStatus, target: 'sim/todo', kind: 'repo', features: [], jobs: ['J-1'] }],
 })
 
-// Spec 22: a New repo idea's card in Ideas runs Grill → Scaffold → Review → Merged, then starts each feature.
+// Spec 22: a New repo idea's card in Ideas runs Grill → Scaffold → Review; spec 32: once merged it leaves Ideas, and
+// its page under Epics starts each feature.
 describe('the repo card', () => {
   it('is marked New repo and shows its steps with the current one lit', async () => {
     fakeServer({ 'GET /api/sessions': [repoSession({ name: 'scaffold', job: 'J-1', stage: 'build', pr: null })] }, board('waiting'))
@@ -33,7 +34,15 @@ describe('the repo card', () => {
     expect(r.$('[data-implement]')).toBeNull()
   })
 
-  it('once merged offers Implement first feature, which opens the feature session', async () => {
+  it('leaves Ideas once merged, with no Implement there', async () => {
+    fakeServer({ 'GET /api/sessions': [repoSession({ name: 'merged' })], 'GET /api/ideas/I-1/product': product(1) }, board())
+    const r = renderApp()
+    await find('[data-column="ideas"]')
+    await waitFor(() => expect(r.$('[data-session="S-1"]')).toBeNull())
+    expect(r.$('[data-idea="I-1"]')).toBeNull()
+  })
+
+  it('on its epic page offers Implement first feature, which opens the feature session', async () => {
     const calls = fakeServer({
       'GET /api/sessions': [repoSession({ name: 'merged' })],
       'GET /api/ideas/I-1/product': product(1),
@@ -41,75 +50,49 @@ describe('the repo card', () => {
       'GET /state/sessions/S-2/session.json': { id: 'S-2', text: 'Add a todo', status: 'running', target: 'sim/todo', from: 'I-1', feature: 'Add a todo' },
     }, board())
     renderApp()
-    const button = await find('[data-session="S-1"] [data-implement]')
+    fireEvent.click(await find('[data-view="epics"]'))
+    fireEvent.click(await find('[data-epic="I-1"]'))
+    const button = await find('[data-epic-page="I-1"] [data-implement]')
     expect(button).toHaveTextContent('Implement first feature')
-    expect(await find('[data-session="S-1"] [data-next-feature]')).toHaveTextContent('Add a todo')
+    expect(button).toHaveAttribute('data-cta')
+    expect(button).toHaveClass('w-full', 'bg-brand')
     fireEvent.click(button)
     await waitFor(() => expect(writes(calls)).toContainEqual({ method: 'POST', url: '/api/ideas/I-1/implement', body: {} }))
     await waitFor(() => expect(document.querySelector('#modal')).toHaveTextContent('S-2'))
   })
 
   it('names a later feature, and Dismiss closes the repo idea', async () => {
-    const calls = fakeServer({
-      'GET /api/sessions': [repoSession({ name: 'merged' })],
-      'GET /api/ideas/I-1/product': product(2, ['I-2', null]),
-    }, board())
+    const calls = fakeServer({ 'GET /api/ideas/I-1/product': product(2, ['I-2', null]) }, board())
     renderApp()
-    expect(await find('[data-session="S-1"] [data-implement]')).toHaveTextContent('Implement Share a list')
-    fireEvent.click(await find('[data-session="S-1"] [data-dismiss]'))
+    fireEvent.click(await find('[data-view="epics"]'))
+    fireEvent.click(await find('[data-epic="I-1"]'))
+    expect(await find('[data-epic-page="I-1"] [data-implement]')).toHaveTextContent('Implement Share a list')
+    fireEvent.click(await find('[data-epic-page="I-1"] [data-dismiss]'))
     await waitFor(() => expect(writes(calls)).toContainEqual({ method: 'POST', url: '/api/ideas/I-1/dismiss', body: {} }))
   })
 
-  it('shows the open feature session in place of Implement', async () => {
+  it('shows the open feature session in place of Implement, on its row too', async () => {
     fakeServer({
-      'GET /api/sessions': [repoSession({ name: 'merged' }), { id: 'S-2', from: 'I-1', feature: 'Add a todo', text: 'Add a todo', target: 'sim/todo', status: 'idle', phase: { name: 'brief' } }],
+      'GET /api/sessions': [{ id: 'S-2', from: 'I-1', feature: 'Add a todo', text: 'Add a todo', target: 'sim/todo', status: 'idle', phase: { name: 'brief' } }],
       'GET /api/ideas/I-1/product': product(1),
     }, board())
     const r = renderApp()
-    expect(await find('[data-session="S-1"] [data-feature-open]')).toHaveTextContent('S-2 is working on Add a todo')
-    expect(r.$('[data-session="S-1"] [data-implement]')).toBeNull()
-  })
-
-  // The card's next move is its call to action: a full-width primary button on its own row, Dismiss a quiet chip.
-  it('makes the next move, Implement or the open feature session, the primary full-width action', async () => {
-    fakeServer({
-      'GET /api/sessions': [repoSession({ name: 'merged' })],
-      'GET /api/ideas/I-1/product': product(1),
-    }, board())
-    renderApp()
-    const implement = await find('[data-session="S-1"] [data-implement]')
-    expect(implement).toHaveAttribute('data-cta')
-    expect(implement).toHaveClass('w-full', 'bg-brand')
-    expect(implement).not.toHaveClass('chip')
-    expect(await find('[data-session="S-1"] [data-dismiss]')).not.toHaveAttribute('data-cta')
-  })
-
-  it('makes an open feature session the primary full-width action too', async () => {
-    fakeServer({
-      'GET /api/sessions': [repoSession({ name: 'merged' }), { id: 'S-2', from: 'I-1', feature: 'Add a todo', text: 'Add a todo', target: 'sim/todo', status: 'idle', phase: { name: 'brief' } }],
-      'GET /api/ideas/I-1/product': product(1),
-    }, board())
-    renderApp()
-    const open = await find('[data-session="S-1"] [data-feature-open]')
-    expect(open).toHaveAttribute('data-cta')
+    fireEvent.click(await find('[data-view="epics"]'))
+    fireEvent.click(await find('[data-epic="I-1"]'))
+    const open = await find('[data-epic-page="I-1"] [data-feature-open]')
+    expect(open).toHaveTextContent('S-2 is working on Add a todo')
     expect(open).toHaveClass('w-full', 'bg-brand')
+    expect(r.$('[data-epic-page="I-1"] [data-implement]')).toBeNull()
+    expect(await find('[data-epic-page="I-1"] [data-feature="1"]')).toHaveAttribute('data-state', 'in session')
   })
 
   it('says why when PRODUCT.md cannot be read, and offers Dismiss only', async () => {
-    fakeServer({
-      'GET /api/sessions': [repoSession({ name: 'merged' })],
-      'GET /api/ideas/I-1/product': { ok: false, message: 'product refused: docs/PRODUCT.md on main has no feature to start' },
-    }, board())
+    fakeServer({ 'GET /api/ideas/I-1/product': { ok: false, message: 'product refused: docs/PRODUCT.md on main has no feature to start' } }, board())
     const r = renderApp()
-    expect(await find('[data-session="S-1"] [data-product-error]')).toHaveTextContent('docs/PRODUCT.md on main has no feature to start')
-    expect(r.$('[data-session="S-1"] [data-implement]')).toBeNull()
-    expect(r.$('[data-session="S-1"] [data-dismiss]')).toBeInTheDocument()
-  })
-
-  it('a repo idea with no open session gets the same actions on its idea card', async () => {
-    fakeServer({ 'GET /api/ideas/I-1/product': product(1) }, board())
-    renderApp()
-    expect(await find('[data-idea="I-1"] [data-implement]')).toHaveTextContent('Implement first feature')
-    expect(await find('[data-idea="I-1"] [data-repo-chip]')).toHaveTextContent('New repo')
+    fireEvent.click(await find('[data-view="epics"]'))
+    fireEvent.click(await find('[data-epic="I-1"]'))
+    expect(await find('[data-epic-page="I-1"] [data-product-error]')).toHaveTextContent('docs/PRODUCT.md on main has no feature to start')
+    expect(r.$('[data-epic-page="I-1"] [data-implement]')).toBeNull()
+    expect(r.$('[data-epic-page="I-1"] [data-dismiss]')).toBeInTheDocument()
   })
 })

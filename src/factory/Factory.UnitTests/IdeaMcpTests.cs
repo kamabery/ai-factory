@@ -116,6 +116,22 @@ public class IdeaMcpTests : CommandTestBase
         Assert.Equal((true, error), ((bool)r[0]["result"]!["isError"]!, (string?)r[0]["result"]!["content"]![0]!["text"]));
     }
 
+    private const string EpicMd = "# Epic: Goodbye modes\n## Features\n### Bye\nx\n### Wave\ny\n";
+
+    [Theory]
+    [InlineData("""{"id":"S-001","target":"a/b"}""", EpicMd, null)]
+    [InlineData("""{"id":"S-001","target":"a/b"}""", "# Epic: X\n## Features\n### Only\nx\n", "epic refused: list 2 to 10 features, each a ### heading under ## Features (it has 1)")]
+    [InlineData("""{"id":"S-001","target":"a/b","from":"I-004","feature":"Bye"}""", EpicMd, "this session is a feature of I-004, which is never promoted to an epic: keep it as one feature")]
+    [InlineData("""{"id":"S-001","target":null,"newTarget":true}""", EpicMd, "an epic is only for an existing repo")]
+    public void A_brief_may_carry_an_epic_on_an_existing_repo_only(string session, string epic, string? error)
+    {
+        Files.Put(SessionFile, session);
+
+        var r = Talk(Call(1, "submit_brief", $$"""{"markdown":"# Brief: x","epic":{{Json(epic)}}}"""));
+
+        Assert.Equal((error is not null, error ?? IdeaTools.Shown), ((bool)r[0]["result"]!["isError"]!, (string?)r[0]["result"]!["content"]![0]!["text"]));
+    }
+
     [Fact]
     public void An_unknown_tool_or_a_missing_session_is_an_error_result()
     {

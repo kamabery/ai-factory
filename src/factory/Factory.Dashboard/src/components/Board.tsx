@@ -6,6 +6,7 @@ import { useUi } from '@/app/ui'
 import { Button } from '@/components/ui/button'
 import { api } from '@/lib/api'
 import { COLUMNS, DROP_TARGETS, dropAction } from '@/lib/board'
+import { ideasColumn } from '@/lib/epics'
 import { cn } from '@/lib/cn'
 import type { Board as BoardData, Job } from '@/lib/types'
 import { IdeaCard, SessionCard } from './IdeaCards'
@@ -70,7 +71,8 @@ export function Board() {
   }
 
   const inSession = new Set(sessions.map((x) => x.idea).filter(Boolean))
-  const shownIdeas = board.ideas.filter((i) => i.status !== 'done' && i.status !== 'abandoned' && !inSession.has(i.id))
+  // Epics are off the board (spec 32): a drafting list epic and a merged repo session are on the Epics page.
+  const { sessions: shownSessions, ideas: shownIdeas } = ideasColumn(board, sessions)
   // A backlog spec is listed on its idea's card, or its session's; one whose idea is not shown has a card of its own.
   const listed = new Set([...inSession, ...shownIdeas.filter((i) => i.status !== 'failed').map((i) => i.id)])
   const loose = board.jobs.filter((j) => j.stage === 'backlog' && !(j.idea && listed.has(j.idea)))
@@ -78,7 +80,7 @@ export function Board() {
     <main id="board" ref={root} className="grid grid-cols-[repeat(6,78vw)] items-start gap-3 overflow-x-auto p-4 md:grid-cols-[repeat(6,minmax(200px,1fr))]">
       {COLUMNS.map((c) => {
         const items = c.key === 'ideas'
-          ? [...sessions.map((x) => <SessionCard key={x.id} x={x} />),
+          ? [...shownSessions.map((x) => <SessionCard key={x.id} x={x} />),
             ...shownIdeas.map((i) => <IdeaCard key={i.id} i={i} stage={board.jobs.find((j) => j.id === i.jobs?.[0])?.stage} />),
             ...loose.map((j) => <SpecCard key={j.id} j={j} />)]
           : board.jobs.filter((j) => c.stages!.includes(j.stage)).map((j) => (

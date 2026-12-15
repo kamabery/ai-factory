@@ -58,6 +58,7 @@ public sealed partial class JobWork(
         {
             r = git.Run(wt, "checkout", "-q", "-b", branch, $"origin/{start}");
             if (r.Code == 0 && CommitProduct(board, j, wt) is { } why) return why;
+            if (r.Code == 0 && CommitEpic(board, j, wt) is { } epicWhy) return epicWhy;
         }
         else return $"{target} has no {start} branch";
         return r.Code == 0 ? null : $"checkout {branch} failed: {r.Out}";
@@ -78,6 +79,34 @@ public sealed partial class JobWork(
         var r = git.Run(wt, "add", "--", "docs/PRODUCT.md");
         if (r.Code == 0) r = git.Run(wt, "-c", "user.name=factory", "-c", "user.email=factory@localhost", "commit", "-q", "-m", "docs: product");
         return r.Code == 0 ? null : $"checkout: cannot commit docs/PRODUCT.md: {r.Out}";
+    }
+
+    /// <summary>
+    /// A feature of a list epic, on its new branch: an epic idea's document goes in at its <c>epic</c> path when main has
+    /// not got it yet, and the human's changes to the features go into either kind's document (contract, "Ideas", "Epics"
+    /// and "Changing a feature", spec 32). This feature's PR carries both.
+    /// </summary>
+    private string? CommitEpic(JsonObject board, Job j, string wt)
+    {
+        if (string.IsNullOrEmpty(j.Idea)) return null;
+        var feature = board.Ideas().FirstOrDefault(i => PsJsonReader.Is(i.Id, j.Idea));
+        var from = PsJsonReader.Str(feature?.Node["from"]);
+        var epic = from is null ? null : board.Ideas().FirstOrDefault(i => PsJsonReader.Is(i.Id, from));
+        if (epic is null || !EpicDocument.IsList(epic)) return null;
+        var isEpic = EpicDocument.IsEpic(epic);
+        var path = EpicDocument.PathOf(epic);
+        var file = Path.Combine([wt, .. path.Split('/')]);
+        var there = files.ReadText(file);
+        var doc = there ?? (isEpic ? files.ReadText(Path.Combine(paths.Home, "ideas", epic.Id, "epic.md")) : null);
+        if (doc is null) return isEpic ? $"checkout: {epic.Id} has no epic.md" : null;
+        var now = FeatureEdits.Apply(doc, epic.Node["edits"] as JsonArray);
+        if (now == there) return null;
+        files.EnsureDirectory(Path.GetDirectoryName(file)!);
+        files.WriteAtomic(file, new UTF8Encoding(false).GetBytes(now));
+        var r = git.Run(wt, "add", "--", path);
+        var subject = isEpic ? $"docs: epic {PsJsonReader.Str(epic.Node["text"])}" : "docs: product";
+        if (r.Code == 0) r = git.Run(wt, "-c", "user.name=factory", "-c", "user.email=factory@localhost", "commit", "-q", "-m", subject);
+        return r.Code == 0 ? null : $"checkout: cannot commit {path}: {r.Out}";
     }
 
     /// <summary>Ensure-GitHubRepo: creates the target if it is missing, and pushes main with an empty first commit if it has none.</summary>

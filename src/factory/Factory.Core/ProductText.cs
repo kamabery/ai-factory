@@ -27,7 +27,7 @@ public static partial class ProductText
             if (Section().Match(line) is { Success: true } s)
             {
                 Flush();
-                inFeatures = string.Equals(s.Groups[1].Value, "Features", StringComparison.OrdinalIgnoreCase);
+                inFeatures = IsFeatures(s);
                 continue;
             }
             if (inFeatures && Feature().Match(line) is { Success: true } f) { Flush(); heading = f.Groups[1].Value; continue; }
@@ -55,7 +55,10 @@ public static partial class ProductText
     /// <summary>A feature is matched by its heading, without case and surrounding space.</summary>
     public static bool SameHeading(string? a, string? b) => string.Equals(a?.Trim(), b?.Trim(), StringComparison.OrdinalIgnoreCase);
 
+    /// <summary>Whether a <see cref="Section"/> match is the feature list's heading.</summary>
+    internal static bool IsFeatures(Match section) => string.Equals(section.Groups[1].Value, "Features", StringComparison.OrdinalIgnoreCase);
+
     [GeneratedRegex(@"^#\s+Product:\s*(.+?)\s*$", RegexOptions.IgnoreCase)] private static partial Regex Title();
-    [GeneratedRegex(@"^##\s+(.*?)\s*$")] private static partial Regex Section();
-    [GeneratedRegex(@"^###\s+(.*?)\s*$")] private static partial Regex Feature();
+    [GeneratedRegex(@"^##\s+(.*?)\s*$")] internal static partial Regex Section();
+    [GeneratedRegex(@"^###\s+(.*?)\s*$")] internal static partial Regex Feature();
 }

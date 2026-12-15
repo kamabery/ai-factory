@@ -83,7 +83,7 @@ public class IdeaCommandsTests : CommandTestBase
     }
 
     [Theory]
-    [InlineData(new[] { "new-idea" }, "usage: new-idea <text> -Target <owner/name> [-Scaffold <json> [-Product <file>]] [-Base <J-NNN>] [-From <I-NNN> -Feature <heading>]")]
+    [InlineData(new[] { "new-idea" }, "usage: new-idea <text> -Target <owner/name> [-Scaffold <json> [-Product <file>]] [-Base <J-NNN>] [-From <I-NNN> -Feature <heading>] [-Epic <file>]")]
     [InlineData(new[] { "new-idea", "x" }, "new-idea refused: a target repo (owner/name) is required")]
     [InlineData(new[] { "new-idea", "x", "-Target", "a/b/c" }, "new-idea refused: target 'a/b/c' is not a GitHub repo written owner/name")]
     [InlineData(new[] { "new-idea", "x", "-Target", "o/r", "-Scaffold", Scaffold }, "new-idea refused: 'o/r' is an existing repo; scaffold options are only for a new one")]
@@ -171,7 +171,7 @@ public class IdeaCommandsTests : CommandTestBase
         { ["-From", "I-001"], null, "new-idea refused: -From and -Feature go together" },
         { ["-Feature", "Add a todo"], null, "new-idea refused: -From and -Feature go together" },
         { ["-From", "I-009", "-Feature", "Add a todo"], null, "new-idea refused: no idea I-009" },
-        { ["-From", "I-001", "-Feature", "Add a todo"], "waiting", "new-idea refused: I-001 is waiting, not a drafting repo idea" },
+        { ["-From", "I-001", "-Feature", "Add a todo"], "waiting", "new-idea refused: I-001 is waiting, not a drafting repo or epic idea" },
         { ["-From", "I-001", "-Feature", "Add a todo"], "other", "new-idea refused: I-001 is a repo idea on o/other, not o/r" },
         { ["-From", "I-001", "-Feature", " add A TODO"], "started", "new-idea refused: feature 'Add a todo' of I-001 already has I-005" },
     };
@@ -197,8 +197,60 @@ public class IdeaCommandsTests : CommandTestBase
     {
         var s = WithIdea("drafting");
 
-        Assert.Equal("new-idea refused: I-001 is not a repo idea",
+        Assert.Equal("new-idea refused: I-001 is not a repo or epic idea",
             Assert.Throws<FactoryException>(() => NewIdea.Run(Args("new-idea", "x", "-Target", "o/r", "-From", "I-001", "-Feature", "A"), s)).Message);
+    }
+
+    private static readonly string EpicFile = Path.Combine(Path.GetTempPath(), "S-002", "epic.md");
+    private const string EpicMd = "# Epic: Goodbye modes\nWays to say goodbye.\n## Features\n### Bye flag\nSay bye.\n### Wave flag\nWave.\n";
+
+    [Fact]
+    public void NewIdea_with_an_epic_is_a_drafting_epic_idea_with_no_specs()
+    {
+        Files.Put(EpicFile, EpicMd);
+        var s = FakeSession.With();
+
+        var r = NewIdea.Run(Args("new-idea", "Goodbye modes", "-Target", "o/r", "-Epic", EpicFile), s);
+
+        Assert.Equal(["I-001"], r.Out);
+        Assert.Equal(("epic", "drafting", "docs/epics/goodbye-modes.md", "[]", "[]"),
+            ((string?)Idea(s)["kind"], (string?)Idea(s)["status"], (string?)Idea(s)["epic"], Idea(s)["features"]!.ToJsonString(), Idea(s)["jobs"]!.ToJsonString()));
+        Assert.Equal(EpicMd, Files.Text(Path.Combine(Home, "ideas", "I-001", "epic.md")));
+    }
+
+    public static TheoryData<string[], string?, string> EpicRefusals => new()
+    {
+        { ["-Target", "o/new", "-Scaffold", Scaffold], EpicMd, "new-idea refused: 'o/new' is a new repo; an epic is only for an existing one" },
+        { ["-Target", "o/r", "-From", "I-001", "-Feature", "A"], EpicMd, "new-idea refused: an epic is a new idea of its own: no -Base or -From" },
+        { ["-Target", "o/r"], null, "new-idea refused: no epic file" },
+        { ["-Target", "o/r"], "# Epic: X\n## Features\n### Only\nx\n", "new-idea refused: list 2 to 10 features, each a ### heading under ## Features (it has 1)" },
+        { ["-Target", "o/r", "-Same"], EpicMd, "new-idea refused: I-001 already has the epic docs/epics/goodbye-modes.md on o/r" },
+    };
+
+    [Theory]
+    [MemberData(nameof(EpicRefusals))]
+    public void NewIdea_refuses_an_epic_it_cannot_take(string[] args, string? epic, string refusal)
+    {
+        _gh.Lookup("o/new").Returns(RepoState.Missing);
+        if (epic is not null) Files.Put(EpicFile, epic);
+        var s = FakeSession.With();
+        if (args.Contains("-Same"))
+            s.Board["ideas"]!.AsArray().Add(new JsonObject { ["id"] = "I-001", ["text"] = "x", ["target"] = "o/r", ["status"] = "drafting", ["kind"] = "epic", ["epic"] = "docs/epics/goodbye-modes.md", ["jobs"] = new JsonArray() });
+
+        Assert.Equal(refusal, Assert.Throws<FactoryException>(() => NewIdea.Run(Args(["new-idea", "Goodbye modes", .. args.Where(a => a != "-Same"), "-Epic", EpicFile]), s)).Message);
+        Assert.Equal(0, s.Saves);
+    }
+
+    [Fact]
+    public void NewIdea_from_an_epic_idea_starts_that_feature()
+    {
+        var s = WithRepoIdea();
+        Idea(s)["kind"] = "epic";
+
+        var r = NewIdea.Run(Args("new-idea", "Bye flag", "-Target", "o/r", "-From", "I-001", "-Feature", "Bye flag"), s);
+
+        Assert.Equal(["I-002"], r.Out);
+        Assert.Equal("""[{"heading":"Bye flag","idea":"I-002"}]""", Idea(s)["features"]!.ToJsonString());
     }
 
     [Fact]
