@@ -1,6 +1,6 @@
 # 32: Epics: when an idea is one, and a page of their own off the board
 
-**Status:** **done 2026-12-15** on the local board (decisions E1-E11 and "Proof" below); the cloud board gets it with the cloud release. **Branch:** `feature/32-epics-page`.
+**Status:** **done 2026-12-15** on the local board (decisions E1-E12 and "Proof" below); the cloud board gets it with the cloud release. **Branch:** `feature/32-epics-page`.
 **Depends on:** 28 (run order only; Kurt moved it ahead of 29, 30 and 31 on 2026-12-09). Proven on the local board first, then the cloud board (README, "Both boards at
 the end").
 
@@ -32,6 +32,7 @@ were purged on 2026-12-14, so only the closed sessions, the events and the evals
 | E9 | **List and detail** (Kurt, 2026-12-15, during the proof): the Epics tab is a list, and each epic has a detail page of its own (`#epics/I-NNN`). | One page of cards with every feature on each |
 | E10 | **Clear keeps an epic until its last feature is built** (Kurt, 2026-12-15; replaces E5's "purge is unchanged"): `purge` leaves a list epic while any of its feature ideas is on the board. | Purge unchanged: the epic left the page while its last feature was building |
 | E11 | **A feature that has not started can be changed or deleted** on the epic's page (Kurt, 2026-12-15; replaces "never edited" in E1). The change is kept on the board and applies at once; the next feature's PR carries it to the document. | Edit the document on GitHub only; a PR of its own per edit |
+| E12 | **One table, and a page per feature** (Kurt, 2026-12-15, after PR #54; replaces E9): the Epics tab is a table of features grouped by epic, and a feature's link opens its own page (`#epics/I-NNN/<k>`) with a breadcrumb back. | A list of epics, then a page per epic with every feature's full text: hard to read |
 
 ## Proof (local board, 2026-12-15)
 

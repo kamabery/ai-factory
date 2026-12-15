@@ -86,24 +86,14 @@ export const stateText = (s: FeatureState): string =>
     : s.state === 'in session' ? `in session ${s.ref}`
       : s.state === 'idea' ? `${s.ref} has specs to approve` : s.state
 
-export type Progress = { done: number; total: number; now: string }
-
-/** The list's line for an epic: how many of its features (or specs) are done, and what is in flight or next. */
-export function progress(i: Idea, product: Product | null, board: Board, sessions: SessionSummary[]): Progress | null {
+/** How many of an epic's features (or specs) are done, or null while its `product` is not read. */
+export function progress(i: Idea, product: Product | null, board: Board, sessions: SessionSummary[]): { done: number; total: number } | null {
   if (!isListEpic(i)) {
     const specs = ideaSpecs(board, i)
-    const now = specs.find(unfinished)
-    return { done: specs.filter((s) => DONE.includes(s.stage)).length, total: specs.length, now: now ? `${now.id} ${stageText(now.stage)}` : '' }
+    return { done: specs.filter((s) => DONE.includes(s.stage)).length, total: specs.length }
   }
   if (!product) return null
-  const states = product.features.map((f) => ({ f, s: featureState(f, product.next, i.id, board, sessions) }))
-  const now = states.find(({ s }) => ['in flight', 'idea', 'in session'].includes(s.state))
-  const next = i.status === 'drafting' ? states.find(({ s }) => s.state === 'next') : undefined
-  return {
-    done: states.filter(({ s }) => s.state === 'done').length,
-    total: states.length,
-    now: now ? `${now.f.heading}: ${stateText(now.s)}` : next ? `Next: ${next.f.heading}` : '',
-  }
+  return { done: product.features.filter((f) => featureState(f, product.next, i.id, board, sessions).state === 'done').length, total: product.features.length }
 }
 
 /** A drafting list epic with a next feature and nothing of it in flight is waiting on the human. */

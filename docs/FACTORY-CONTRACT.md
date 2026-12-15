@@ -2311,8 +2311,8 @@ empty text, so a thinking block shows only as a marker.
 
 ### The Epics page (spec 32)
 
-The header's **Epics** tab, between **Board** and **Evaluations**, shows a list of epics (`#epics`), and each epic has a
-detail page of its own (`#epics/I-NNN`). Both are URL hashes, so Back, a reload and a link work; the other views have
+The header's **Epics** tab, between **Board** and **Evaluations**, shows a table of the epics' features (`#epics`), and each
+feature has a detail page of its own (`#epics/I-NNN/<k>`). Both are URL hashes, so Back, a reload and a link work; the other views have
 none. The page reads `board.json`, `GET /api/sessions` and each list epic's
 `GET /api/ideas/<I>/product`.
 
@@ -2321,22 +2321,25 @@ for finished work. An idea is in flight while it is `waiting` or `drafting`, or 
 `discarded`. An epic is **open** while a list epic is `drafting` or a feature of it is in flight, or while a spec epic
 is in flight or `failed`; otherwise it is closed. A spec whose job `purge` removed reads `cleared` and counts as done.
 
-- **The list** has one row per open epic (`data-epic="I-NNN"`), a link to its detail page: its name (the repo's for a
-  repo idea, the idea's text otherwise), its target, how many of its features or specs are done, and what is in flight
-  or next. A spec epic is an idea with 2+ specs and no `from`. **Show closed** (off by default) adds the closed epics
+- **The table** has the columns Feature, Status and Specs, and a group per open epic (`data-epic="I-NNN"`). The group's
+  heading row has the epic's name (the repo's for a repo idea, the idea's text otherwise), its id and target, how many of
+  its features or specs are done, and the actions the repo card had while a list epic is `drafting` (see [Idea
+  sessions](#idea-sessions-dashboard), "New repo and its features"): **Implement \<heading\>**, the open feature session,
+  and **Dismiss**. When `product` refuses, it shows the refusal. **Show closed** (off by default) adds the closed epics
   still on the board.
-- **A list epic's page** (`data-epic-page="I-NNN"`) has every feature of its list in order (`data-feature="<k>"`), with its
-  text, its specs (title, stage, PR; each opens its job) and its state: `not started`; `next` (the one Implement
+- **A list epic's rows** are its features in order (`data-feature="<k>"`): the heading, a link to the feature's page; its
+  state; and its specs, each opening its job, with its PR. The states: `not started`; `next` (the one Implement
   starts); `in session` (an open session with that `from` and `feature`); `in flight` (its first job past `backlog` and
   short of `done` or `discarded`, with its stage); `idea` (`waiting` or `drafting` otherwise); `abandoned`, `failed`;
-  `discarded` (every spec was); or `done` (also when `purge` removed the idea). It has the actions the repo card had
-  (see [Idea sessions](#idea-sessions-dashboard), "New repo and its features"): **Implement \<heading\>**, the open
-  feature session, and **Dismiss**, while the epic is `drafting`. When `product` refuses, the page shows the refusal.
-  While the epic is `drafting`, a `next` or `not started` feature has **Edit** (its heading and text) and **Delete**
-  (asked twice); see [Ideas](#ideas), "Changing a feature".
-- **A spec epic's page** has its specs the same way, and opens its idea.
+  `discarded` (every spec was); or `done` (also when `purge` removed the idea).
+- **A spec epic's rows** are its specs (an idea with 2+ specs and no `from`), each opening its job; its heading opens the
+  idea.
+- **A feature's page** (`data-feature-page="<k>"`) has a breadcrumb back to the table (Epics / the epic / the feature), the
+  feature's text, its state and its specs. The `next` one has **Implement**. While the epic is `drafting`, a `next` or
+  `not started` feature has **Edit** (its heading and text) and **Delete** (asked twice, then back to the table); see
+  [Ideas](#ideas), "Changing a feature".
 - **Waiting on you.** A `drafting` list epic is waiting on the human when `product` has a `next`, no open session has
-  its `from`, and no feature of it is in flight. Its row is marked (`data-wait="you"`), and the tab reads `Epics (N)`,
+  its `from`, and no feature of it is in flight. Its group is marked (`data-wait="you"`), and the tab reads `Epics (N)`,
   N being how many are waiting (plain `Epics` at 0), on every page.
 
 ## Runner

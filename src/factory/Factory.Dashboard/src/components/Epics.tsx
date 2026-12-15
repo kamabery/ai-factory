@@ -1,4 +1,4 @@
-// The Epics page (spec 32; contract, "The Epics page"): the list at #epics, and a page per epic at #epics/I-NNN.
+// The Epics page (spec 32; contract, "The Epics page"): a table of features at #epics, and a page per feature at #epics/I-NNN/<k>.
 // Its actions are RepoActions' and a feature's Edit and Delete; every state is worked out from the board, the sessions and `product`.
 import { useState } from 'react'
 import { useQueries, useQuery, useQueryClient } from '@tanstack/react-query'
@@ -6,7 +6,7 @@ import { useData } from '@/app/data'
 import { useUi } from '@/app/ui'
 import { api } from '@/lib/api'
 import { cn } from '@/lib/cn'
-import { epicName, epics, featureState, ideaSpecs, isListEpic, progress, stateText, waitingOnYou, type Spec } from '@/lib/epics'
+import { epicName, epics, featureState, ideaSpecs, isListEpic, progress, stateText, waitingOnYou, type FeatureState, type Spec } from '@/lib/epics'
 import { md } from '@/lib/markdown'
 import { stageText } from '@/lib/session'
 import type { Idea, Product, Result } from '@/lib/types'
@@ -25,44 +25,33 @@ export function useEpicsWaiting(): number {
   return drafting.filter((i, n) => waitingOnYou(i, asProduct(reads[n]?.data), board, sessions)).length
 }
 
-function useProduct(i: Idea): Product | null {
-  return asProduct(useQuery({ ...productQuery(i), enabled: isListEpic(i) }).data)
+/** A list epic's product, or why it cannot be read. */
+function useProduct(i: Idea): { product: Product | null; refused: string | null } {
+  const read = useQuery({ ...productQuery(i), enabled: isListEpic(i) }).data
+  const product = asProduct(read)
+  return { product, refused: read && !product ? (read as Result).message : null }
 }
 
-function EpicRow({ i }: { i: Idea }) {
-  const { board, sessions } = useData()
-  const product = useProduct(i)
-  const p = progress(i, product, board, sessions)
-  const yours = isListEpic(i) && waitingOnYou(i, product, board, sessions)
-  return (
-    <a href={`#epics/${i.id}`} data-epic={i.id} data-wait={yours ? 'you' : undefined}
-      className={cn('grid gap-x-4 gap-y-1 rounded-surface border border-border-subtle bg-surface-raised px-4 py-3 text-content no-underline hover:border-brand md:grid-cols-[5rem_minmax(0,2fr)_minmax(0,2fr)_8rem]',
-        yours && 'border-brand')}>
-      <span className="text-xs text-content-muted">{i.id}</span>
-      <span>
-        <span className="block font-semibold">{epicName(i)}</span>
-        <span className="block text-xs text-content-muted">{i.target}</span>
-      </span>
-      <span className={cn('text-sm', yours ? 'font-semibold text-brand' : 'text-content-muted')}>{p?.now}</span>
-      <span className="text-sm whitespace-nowrap md:text-right">{p && `${p.done} of ${p.total} done`}</span>
-    </a>
-  )
-}
-
-/** One spec: its title opens its job, beside its stage and PR. A cleared one has no job left to open. */
-function SpecLine({ s }: { s: Spec }) {
+/** One spec: it opens its job, beside its stage and PR. A cleared one has no job left to open. */
+function SpecLine({ s, title }: { s: Spec; title?: boolean }) {
   const { openModal } = useUi()
+  const name = title && s.job ? `${s.id} · ${s.job.title}` : s.id
   return (
-    <div data-spec={s.id} data-stage={s.stage} className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1 border-t border-border-subtle py-2 text-sm">
+    <div data-spec={s.id} data-stage={s.stage} className="flex flex-wrap items-baseline gap-x-3 py-0.5">
       {s.job
-        ? <button type="button" className="cursor-pointer text-left text-content hover:text-brand" onClick={() => openModal('job', s.id)}>{s.id} · {s.job.title}</button>
-        : <span className="text-content-muted">{s.id}</span>}
-      <span className="text-xs text-content-muted">
-        {stageText(s.stage)}
-        {s.job?.pr && <> · <a href={s.job.pr.url} target="_blank" rel="noreferrer" className="text-brand">PR #{s.job.pr.number}</a></>}
-      </span>
+        ? <button type="button" className="cursor-pointer text-left text-brand hover:underline" onClick={() => openModal('job', s.id)}>{name}</button>
+        : <span className="text-content-muted">{name}</span>}
+      <span className="text-content-muted">{stageText(s.stage)}</span>
+      {s.job?.pr && <a href={s.job.pr.url} target="_blank" rel="noreferrer" className="text-brand hover:underline">PR #{s.job.pr.number}</a>}
     </div>
   )
+}
+
+/** A feature's state in words; a session's opens the session. */
+function Status({ s }: { s: FeatureState }) {
+  const { openModal } = useUi()
+  if (s.state === 'in session') return <button type="button" className="cursor-pointer text-brand hover:underline" onClick={() => openModal('session', s.ref)}>{stateText(s)}</button>
+  return <span className={s.state === 'next' ? 'font-semibold text-brand' : 'text-content-muted'}>{stateText(s)}</span>
 }
 
 /** Edit and Delete for a feature nothing has started (contract, "Changing a feature"). The text is the document's markdown. */
@@ -80,6 +69,7 @@ function FeatureEdit({ epic, f }: { epic: string; f: Product['features'][number]
       await qc.invalidateQueries({ queryKey: productKey(epic) })
       await refresh()
       setMode(null)
+      if ('delete' in body) location.hash = '#epics'
     }
     setBusy(false)
     toast(r.message, !r.ok)
@@ -89,7 +79,7 @@ function FeatureEdit({ epic, f }: { epic: string; f: Product['features'][number]
     return (
       <form className="mt-2 flex flex-col gap-2" onSubmit={(e) => { e.preventDefault(); void send({ heading, text }) }}>
         <input data-feature-heading aria-label="Feature" required value={heading} onChange={(e) => setHeading(e.target.value)} className={control} />
-        <textarea data-feature-text aria-label="What it does" required rows={5} value={text} onChange={(e) => setText(e.target.value)} className={control} />
+        <textarea data-feature-text aria-label="What it does" required rows={14} value={text} onChange={(e) => setText(e.target.value)} className={control} />
         <div className="flex gap-2"><Button type="submit" size="sm" data-save-feature loading={busy}>Save</Button>{cancel}</div>
       </form>
     )
@@ -110,90 +100,143 @@ function FeatureEdit({ epic, f }: { epic: string; f: Product['features'][number]
   )
 }
 
-function Features({ i, product }: { i: Idea; product: Product }) {
+const cell = 'px-4 py-3 align-top'
+
+/** An epic's group in the table: its heading row with its actions, then a row per feature, or per spec for a spec epic. */
+function EpicGroup({ i }: { i: Idea }) {
   const { board, sessions } = useData()
   const { openModal } = useUi()
+  const { product, refused } = useProduct(i)
+  const p = progress(i, product, board, sessions)
+  const list = isListEpic(i)
+  const acts = list && i.status === 'drafting'
   return (
-    <ol className="m-0 flex list-none flex-col gap-3 p-0">
-      {product.features.map((f) => {
+    <tbody data-epic={i.id} data-wait={list && waitingOnYou(i, product, board, sessions) ? 'you' : undefined}>
+      <tr className="border-t border-border-strong bg-surface-sunken">
+        <th scope="rowgroup" colSpan={3} className="px-4 py-3 text-left font-normal">
+          <div className="flex flex-wrap items-start justify-between gap-x-6 gap-y-2">
+            <div>
+              {list
+                ? <span className="text-base font-semibold">{epicName(i)}</span>
+                : <button type="button" data-open-idea className="cursor-pointer text-left text-base font-semibold hover:underline" onClick={() => openModal('idea', i.id)}>{epicName(i)}</button>}
+              <div className="text-content-muted">{[i.id, i.target, p && `${p.done} of ${p.total} done`].filter(Boolean).join(' · ')}</div>
+              {refused && !acts && <div data-product-error className="text-intent-danger">{refused.replace(/^product refused: /, '')}</div>}
+            </div>
+            {acts && <div className="-mt-2 w-full md:w-72"><RepoActions idea={i.id} /></div>}
+          </div>
+        </th>
+      </tr>
+      {product?.features.map((f) => {
         const s = featureState(f, product.next, i.id, board, sessions)
         const idea = board.ideas.find((x) => x.id === f.idea)
         return (
-          <li key={f.k} data-feature={f.k} data-state={s.state} className="rounded-surface border border-border-subtle bg-surface-raised px-4 py-3">
-            <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
-              <h3 className="m-0 text-sm font-semibold">{f.k}. {f.heading}</h3>
-              <span className={cn('text-xs', s.state === 'next' ? 'font-semibold text-brand' : 'text-content-muted')}>
-                {s.state === 'in session'
-                  ? <button type="button" className="cursor-pointer text-brand" onClick={() => openModal('session', s.ref)}>{stateText(s)}</button>
-                  : stateText(s)}
-              </span>
-            </div>
-            <div className="md text-sm" dangerouslySetInnerHTML={{ __html: md(f.text) }} />
-            {idea && ideaSpecs(board, idea).map((x) => <SpecLine key={x.id} s={x} />)}
-            {i.status === 'drafting' && (s.state === 'next' || s.state === 'not started') && <FeatureEdit epic={i.id} f={f} />}
-          </li>
+          <tr key={f.k} data-feature={f.k} data-state={s.state} className="border-t border-border-subtle">
+            <td className={cell}><a href={`#epics/${i.id}/${f.k}`} className="font-medium text-brand hover:underline">{f.heading}</a></td>
+            <td className={cell}><Status s={s} /></td>
+            <td className={cell}>{idea && ideaSpecs(board, idea).map((x) => <SpecLine key={x.id} s={x} />)}</td>
+          </tr>
         )
       })}
-    </ol>
+      {!list && ideaSpecs(board, i).map((s) => (
+        <tr key={s.id} className="border-t border-border-subtle">
+          <td className={cell}>{s.job?.title ?? s.id}</td>
+          <td className={cn(cell, 'text-content-muted')}>{stageText(s.stage)}</td>
+          <td className={cell}><SpecLine s={s} /></td>
+        </tr>
+      ))}
+    </tbody>
   )
 }
 
-function EpicBody({ i }: { i: Idea }) {
-  const { board, sessions } = useData()
-  const { openModal } = useUi()
-  const read = useQuery({ ...productQuery(i), enabled: isListEpic(i) }).data
-  const product = asProduct(read)
-  // RepoActions says why while the epic is drafting; a closed one has no actions.
-  const refused = i.status !== 'drafting' && read && !product ? (read as Result).message : null
-  const p = progress(i, product, board, sessions)
-  return (
-    <>
-      <header>
-        <h2 className="m-0 text-xl font-semibold">{epicName(i)}</h2>
-        <p className="m-0 text-sm text-content-muted">{[i.id, i.target, p && `${p.done} of ${p.total} done`].filter(Boolean).join(' · ')}</p>
-      </header>
-      {isListEpic(i) && i.status === 'drafting' && <div className="max-w-md"><RepoActions idea={i.id} /></div>}
-      {refused && <p data-product-error className="m-0 text-sm text-intent-danger">{refused}</p>}
-      {isListEpic(i)
-        ? product && <Features i={i} product={product} />
-        : (
-          <>
-            <div><Button type="button" variant="secondary" size="sm" data-open-idea onClick={() => openModal('idea', i.id)}>Open {i.id}</Button></div>
-            <div className="rounded-surface border border-border-subtle bg-surface-raised px-4 pb-1">{ideaSpecs(board, i).map((s) => <SpecLine key={s.id} s={s} />)}</div>
-          </>
-        )}
-    </>
-  )
-}
-
-function EpicPage({ id }: { id: string }) {
-  const { board, boardReadAt } = useData()
-  const i = board.ideas.find((x) => x.id === id)
-  return (
-    <main id="epics" data-epic-page={id} className="mx-auto flex w-full max-w-4xl flex-col gap-4 p-4">
-      <a href="#epics" className="text-sm text-content-muted hover:text-content">← Epics</a>
-      {i ? <EpicBody i={i} /> : boardReadAt > 0 && <Empty>{id} is not on the board. Clear removes a finished epic.</Empty>}
-    </main>
-  )
-}
-
-function EpicList() {
+function EpicsTable() {
   const { board } = useData()
   const [closed, setClosed] = useState(false)
   const shown = [...epics(board, false), ...(closed ? epics(board, true) : [])]
   return (
-    <main id="epics" className="flex flex-col gap-2 p-4">
+    <main id="epics" className="mx-auto flex w-full max-w-6xl flex-col gap-3 p-4">
       <label className="flex items-center gap-2 text-sm text-content-muted">
         <input type="checkbox" data-show-closed checked={closed} onChange={(e) => setClosed(e.target.checked)} />
         Show closed
       </label>
-      {shown.map((i) => <EpicRow key={i.id} i={i} />)}
-      {!shown.length && <Empty>No open epics. A New repo makes one, and so does a New idea the grill finds is several features.</Empty>}
+      {shown.length ? (
+        <div className="overflow-x-auto rounded-surface border border-border-subtle bg-surface-raised">
+          <table className="w-full border-collapse text-left text-sm">
+            <thead>
+              <tr className="text-content-muted">
+                <th scope="col" className="w-1/2 px-4 py-2 font-medium">Feature</th>
+                <th scope="col" className="w-1/4 px-4 py-2 font-medium">Status</th>
+                <th scope="col" className="w-1/4 px-4 py-2 font-medium">Specs</th>
+              </tr>
+            </thead>
+            {shown.map((i) => <EpicGroup key={i.id} i={i} />)}
+          </table>
+        </div>
+      ) : <Empty>No open epics. A New repo makes one, and so does a New idea the grill finds is several features.</Empty>}
     </main>
   )
 }
 
+function Breadcrumb({ trail }: { trail: string[] }) {
+  return (
+    <nav aria-label="Breadcrumb" data-breadcrumb>
+      <ol className="m-0 flex list-none flex-wrap gap-x-2 p-0 text-sm text-content-muted">
+        <li><a href="#epics" className="text-brand hover:underline">Epics</a></li>
+        {trail.map((x, n) => (
+          <li key={n} aria-current={n === trail.length - 1 ? 'page' : undefined} className="before:mr-2 before:text-content-muted before:content-['/']">{x}</li>
+        ))}
+      </ol>
+    </nav>
+  )
+}
+
+function FeaturePage({ i, k }: { i: Idea; k: number }) {
+  const { board, sessions } = useData()
+  const { product, refused } = useProduct(i)
+  const f = product?.features.find((x) => x.k === k)
+  if (!product || !f) {
+    return (
+      <>
+        <Breadcrumb trail={[epicName(i)]} />
+        {refused && <p data-product-error className="m-0 text-sm text-intent-danger">{refused}</p>}
+        {(product || !isListEpic(i)) && <Empty>{epicName(i)} has no feature {k}.</Empty>}
+      </>
+    )
+  }
+  const s = featureState(f, product.next, i.id, board, sessions)
+  const idea = board.ideas.find((x) => x.id === f.idea)
+  const specs = idea ? ideaSpecs(board, idea) : []
+  const drafting = i.status === 'drafting'
+  return (
+    <>
+      <Breadcrumb trail={[epicName(i), f.heading]} />
+      <article data-feature-page={f.k} data-state={s.state} className="flex flex-col gap-5">
+        <header>
+          <h2 className="m-0 text-2xl font-semibold">{f.heading}</h2>
+          <p className="mt-1 mb-0 text-sm text-content-muted">Feature {f.k} of {product.features.length} · {i.target} · <Status s={s} /></p>
+        </header>
+        <div className="md text-base leading-relaxed [&_code]:text-sm" dangerouslySetInnerHTML={{ __html: md(f.text) }} />
+        {specs.length > 0 && (
+          <section className="text-sm">
+            <h3 className="mt-0 mb-1 text-base font-semibold">Specs</h3>
+            {specs.map((x) => <SpecLine key={x.id} s={x} title />)}
+          </section>
+        )}
+        {drafting && s.state === 'next' && <div className="max-w-xs"><RepoActions idea={i.id} dismiss={false} /></div>}
+        {drafting && (s.state === 'next' || s.state === 'not started') && <FeatureEdit epic={i.id} f={f} />}
+      </article>
+    </>
+  )
+}
+
 export function Epics() {
-  const { epic } = useUi()
-  return epic ? <EpicPage key={epic} id={epic} /> : <EpicList />
+  const { feature } = useUi()
+  const { board, boardReadAt } = useData()
+  if (!feature) return <EpicsTable />
+  const i = board.ideas.find((x) => x.id === feature.epic)
+  return (
+    <main id="epics" className="mx-auto flex w-full max-w-6xl flex-col gap-4 p-4">
+      {i ? <FeaturePage key={`${i.id}/${feature.k}`} i={i} k={feature.k} />
+        : boardReadAt > 0 && <><Breadcrumb trail={[feature.epic]} /><Empty>{feature.epic} is not on the board. Clear removes a finished epic.</Empty></>}
+    </main>
+  )
 }

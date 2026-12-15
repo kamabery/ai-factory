@@ -37,10 +37,11 @@ export function RepoSteps({ phase }: { phase: Phase }) {
 }
 
 /**
- * A list epic's next move (specs 22, 32), on its page: Implement its next feature in a session of its own, or Dismiss. While a session
+ * A list epic's next move (specs 22, 32), in its group of the Epics table, and on the next feature's page (`dismiss`
+ * false: the epic is not dismissed from there): Implement its next feature in a session of its own, or Dismiss. While a session
  * works on a feature, the card shows it instead; a PRODUCT.md that cannot be read leaves Dismiss only.
  */
-export function RepoActions({ idea }: { idea: string }) {
+export function RepoActions({ idea, dismiss = true }: { idea: string; dismiss?: boolean }) {
   const { sessions, board } = useData()
   const { openModal, toast, refresh } = useUi()
   const qc = useQueryClient()
@@ -75,11 +76,11 @@ export function RepoActions({ idea }: { idea: string }) {
           {first ? 'Implement first feature' : `Implement ${next.heading}`}
         </Button>
       ) : null}
-      <div className="meta">
+      {dismiss && <div className="meta">
         {!open && next && <span data-next-feature className="text-xs text-content-muted">{next.heading}</span>}
         {!open && !next && refused && <span data-product-error className="text-xs text-intent-danger">{refused.replace(/^product refused: /, '')}</span>}
         <button type="button" data-dismiss disabled={busy} className="chip action cursor-pointer bg-surface-raised text-content" onClick={() => write('dismiss')}>Dismiss</button>
-      </div>
+      </div>}
     </div>
   )
 }
