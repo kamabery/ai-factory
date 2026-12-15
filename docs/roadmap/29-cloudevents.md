@@ -1,7 +1,7 @@
 # 29: Integration events from the spec: an `- Events:` line, `factory check events`, and CloudEvents on the trace
 
-**Status:** grilled 2026-12-03, not started. **Branch:** `feature/29-cloudevents`, in the worktree `D:\code\ai-factory-29`,
-cut from `feature/28-feature-flags` and rebased onto main after 28 merges. **Depends on:** 28, and the template-projects
+**Status:** grilled 2026-12-03, checked against main and C8-C11 added 2026-12-15; the template half is first. **Branch:**
+`feature/29-cloudevents`, in the worktree `D:\code\ai-factory-29`, restacked on main (c993e5e) 2026-12-15. **Depends on:** 28, and the template-projects
 spec `specs/cloudevents-asyncapi.md` merged. Proven on the local board only (README, "Both boards at the end").
 
 ## Why
@@ -28,6 +28,10 @@ drift between the two, and the SRE agent checks that the event really crossed th
 | C5 | **The spec comes first, and the code is generated from it.** The contracts are generated from `asyncapi.yaml` at build time and never edited by hand. | Hand-written, then checked |
 | C6 | **The factory's own part:** (a) the grill asks which events a feature publishes or consumes, and writes an `- Events:` line; (b) a gate line, `factory check events`; (c) the SRE agent checks the CloudEvent on the preview trace. | Fewer of these |
 | C7 | **Spec 29, after 28.** The template spec goes first. | Before 28 |
+| C8 | **A write reaches the events service through the API** (2026-12-15): its ingress is internal, so the API forwards an events route. | Public ingress on previews, or everywhere |
+| C9 | **Event Grid delivers to the Service Bus queue, and the same Function consumes it** (2026-12-15). | The Function's Event Grid trigger; a webhook into the events host |
+| C10 | **One Event Grid topic per preview**, in its own resource group (2026-12-15). | A shared topic on the platform |
+| C11 | **The CLI makes the SRE check's write** (2026-12-15): `factory check telemetry` gets an event option, and the agent only runs it and judges. | The agent writes over HTTP; the deploy smoke writes |
 
 ## Scope
 
@@ -71,16 +75,20 @@ Contract first (`docs/FACTORY-CONTRACT.md`): "Gate", "`factory` commands", the s
 - `factory check telemetry` does not require events, since a read may publish none. The SRE agent's instructions
   (spec 27) add: for a job whose spec publishes a type, the feature's write on the preview produces a producer span
   and a consumer span in **one trace**, both carrying `cloudevents.event_type` = that type and the same
-  `cloudevents.event_id`. The agent reads this through `factory query telemetry`, read-only as before. A missing consumer
-  span is a finding, not a pass.
+  `cloudevents.event_id`.
+- The write is the CLI's (C11): an event option on `factory check telemetry` sends the feature's write through the API,
+  signed in as the QA user when the preview has one, and waits for both spans. The contract settles its arguments
+  first. The agent runs it, reads further with `factory query telemetry`, and never writes itself. A missing consumer span
+  is a finding, not a pass. The Functions host and its worker both record the delivery, so two consumer rows are not a fault.
 
 ### 4. Deploy
 
-- Nothing changes in v1. Previews run the transport the scaffold's IaC sets.
-- If the template's spike finds that Event Grid previews need factory changes, they are done here, and the build session
-  stops and asks before choosing between:
-  - a topic per `j<NNN>`, which `factory destroy` tears down with the preview;
-  - a shared topic on the preview platform, with a subscription per job.
+- Previews run the transport the scaffold's IaC sets, with a topic per `j<NNN>` that `factory destroy` removes (C10).
+- `factory/infra/tfstate`: **EventGrid Data Sender** joins `grantable_roles`, or a preview's apply cannot grant it.
+- `factory/infra/previews`: **`Microsoft.EventGrid`** joins `resource_providers_to_register`.
+- Both are applied by hand, each on Kurt's yes, before any Event Grid preview.
+- A scaffold with `"events": true` gets `include_events = true` in every `IaC/envs/*.tfvars` from the factory, as
+  `scaffold-hosting` does for hosting. Today it is a hand edit, and the events app's precondition fails without it.
 
 ### Out
 
