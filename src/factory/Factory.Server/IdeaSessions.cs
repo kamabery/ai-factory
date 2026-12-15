@@ -115,6 +115,7 @@ public sealed partial class IdeaSessions(
             : "of the app's product document, docs/PRODUCT.md, which the human confirmed when the repo was created. ";
         var about = "This is an existing git repo on GitHub, cloned for you; read it with read_file, list_dir and grep. "
             + $"This idea is feature {BoardFile.Str(next, "k")} {list}"
+            + "Where that document differs from the feature below, the feature below wins: the human changed it, and this feature's PR carries the change. "
             + "Read it and the code first, and grill only what they leave open, then call submit_brief as usual (no epic: a feature is never promoted)."
             + $"\n\nFeature: {heading}\n{BoardFile.Str(next, "text")}"
             + (home is null ? "" : $"\n\nThis is the app's first feature, so its specs decide Home: docs/PRODUCT.md says `{home}`. Record it under the brief's ## Home, and one spec carries it in a ## Home section, as the spec-writer's rules say.");
@@ -130,6 +131,26 @@ public sealed partial class IdeaSessions(
         products.Drop(ideaId);
         CloseRepoSessions(ideaId);
         return Reply.Of(r);
+    }
+
+    /// <summary>
+    /// Edit and Delete on a feature of the epic's page: <c>edit-feature</c>, unless a session is working on it. The epic
+    /// finishes when a deletion leaves nothing to start (contract, "Ideas", "Changing a feature").
+    /// </summary>
+    public Reply EditFeature(string ideaId, string body)
+    {
+        var req = JsonNode.Parse(body) as JsonObject ?? [];
+        var feature = BoardFile.Str(req, "feature") ?? "";
+        if (OpenSessions().FirstOrDefault(s => BoardFile.Str(s, "from") == ideaId && ProductText.SameHeading(BoardFile.Str(s, "feature"), feature)) is { } open)
+            return Reply.Of(CallResult.Refuse($"{BoardFile.Str(open, "id")} is working on '{feature}'; change it there"));
+        var delete = Truthy(req["delete"]);
+        var gone = delete ? factory.Run("edit-feature", ideaId, "-Feature", feature, "-Delete") : null;
+        var r = gone is not null ? Reply.Of(gone.Ok ? gone with { Message = "feature deleted" } : gone)
+            : ServerFiles.WithTempFile(paths.Home, $"feature-edit-{ideaId}.md", $"### {BoardFile.Str(req, "heading")}\n{BoardFile.Str(req, "text")}\n",
+                tmp => factory.Run("edit-feature", ideaId, "-Feature", feature, "-File", tmp), "feature saved");
+        products.Drop(ideaId);
+        if (gone is { Ok: true } && products.Get(ideaId).Product is { } p && p["next"] is null && factory.Run("idea-done", ideaId).Ok) CloseRepoSessions(ideaId);
+        return r;
     }
 
     private void CloseRepoSessions(string ideaId)

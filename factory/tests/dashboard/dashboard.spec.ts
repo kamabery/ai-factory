@@ -121,6 +121,14 @@ test.describe.serial('factory dashboard', () => {
     const epicPage = page.locator(`[data-epic-page="${repoIdea}"]`);
     await expect(epicPage.locator('[data-feature="1"]')).toHaveAttribute('data-state', 'idea');
     await expect(epicPage.locator('[data-implement]')).toHaveText('Implement Lend a book');
+    // A feature nothing has started can be changed, through the real CLI; the started one cannot.
+    await expect(epicPage.locator('[data-feature="1"] [data-edit-feature]')).toHaveCount(0);
+    await epicPage.locator('[data-feature="2"] [data-edit-feature]').click();
+    await epicPage.locator('[data-feature-heading]').fill('Lend two books');
+    await epicPage.locator('[data-feature-text]').fill('Both at once, à deux.');
+    await epicPage.locator('[data-save-feature]').click();
+    await expect(epicPage.locator('[data-implement]')).toHaveText('Implement Lend two books');
+    await expect(epicPage.locator('[data-feature="2"]')).toContainText('Both at once, à deux.');
     await epicPage.locator('[data-dismiss]').click();
     await expect(epicPage.locator('[data-repo-actions]')).toHaveCount(0);
     await page.goBack();

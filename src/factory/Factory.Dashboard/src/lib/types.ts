@@ -56,6 +56,8 @@ export type Idea = {
   kind?: string
   /** A new target's scaffold options: its first job is the bootstrap. */
   scaffold?: unknown
+  /** A list epic's changed features, until a PR carries them (spec 32). */
+  edits?: unknown[]
   /** An epic idea's document on its target (spec 32). */
   epic?: string
   features?: { heading: string; idea: string }[]

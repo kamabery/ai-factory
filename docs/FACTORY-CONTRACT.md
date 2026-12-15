@@ -462,7 +462,7 @@ refused (`product refused: ...`). The repo idea's one job is the bootstrap, and 
   says to leave it unchanged. A rework's checkout of the pushed branch already has it.
 - The bootstrap's merge releases the repo idea (`drafting`) as for any bootstrap. From then on its features are
   read from `docs/PRODUCT.md` on the target's `main` (`factory product I-NNN`), so edits made there count. The
-  factory never edits PRODUCT.md after its first commit.
+  factory edits PRODUCT.md after its first commit only to carry a human's change to a feature ("Changing a feature").
 - **A feature is started** by a feature idea that names it: `new-idea <text> -Target <repo> -From <I-NNN>
   -Feature <heading>` records `from` and `feature` on the new idea and `{ heading, idea }` in the repo idea's
   `features`, refused when `-From` is not a `drafting` repo idea on that target or the heading already has an idea.
@@ -505,10 +505,26 @@ listed twice, is refused (`epic refused: ...`).
 - `-From` accepts a `drafting` epic idea as it does a repo idea. A feature of an epic idea never needs a Home line.
 - `checkout`, creating the branch of a job whose idea's `from` is an epic idea, commits `ideas/<epic>/epic.md` as
   the epic's `epic` path (subject `docs: epic <name>`, author `factory`) before the builder starts, when the branch
-  does not have that file yet: the first feature's PR carries it, and later ones find it on `main`. The factory
-  never edits it after that.
+  does not have that file yet: the first feature's PR carries it, and later ones find it on `main`. After
+  that the factory edits it only as "Changing a feature" says.
 - `factory product <I-NNN>` reads an epic idea's `epic` path on `main`, and while that path is not there (a 404:
   its first feature has not merged) the idea's `ideas/I-NNN/epic.md`. It prints the same shape, with `home: null`.
+
+**Changing a feature (spec 32).** A human can change or delete a feature of a `drafting` list epic while nothing has
+started it: `edit-feature <I-NNN> -Feature <heading> -File <path>` (the file is the feature's new `###` heading and its
+text) or `-Delete`. A started feature is changed through its session or its specs.
+- It is refused (`edit-feature refused: ...`) when the idea is not a `drafting` repo or epic idea, no feature has that
+  heading, the feature has an idea, the file is not exactly one `###` heading and its text (a `##` heading ends the
+  list), another feature has the new heading, or it would delete the only feature left (dismiss the epic instead).
+  The server also refuses while an open session works on the feature.
+- It writes nothing to the target. It appends `{ heading, was, newHeading, text }` to the epic idea's `edits` (`was`
+  is the text it replaces; a deletion has neither `newHeading` nor `text`) and a `note` event.
+- `factory product` applies the `edits`, in order, to the document it read. One applies only where a feature still has
+  that heading **and** that `was` text, so one that has already merged does nothing, and a newer hand edit on GitHub wins.
+- `checkout`, creating the branch of a job whose idea's `from` is a list epic, applies them to the epic's document there
+  and commits what changed (`docs: product` or `docs: epic <name>`, author `factory`): the next feature's PR carries them.
+  A change made when no later feature is built stays on the board and never reaches the target.
+- When a deletion leaves no feature to start, the epic goes `done`, as when its last feature starts.
 
 ```
 board.ideas[] = { "id": "I-001", "text": "...", "target": "kamabery/todo-app",
@@ -517,6 +533,7 @@ board.ideas[] = { "id": "I-001", "text": "...", "target": "kamabery/todo-app",
                   "kind": "repo" | "epic",    // a New repo idea, or an epic idea (spec 32) (absent: a feature idea)
                   "epic": "docs/epics/tags.md",                                    // epic idea: its list on the target
                   "features": [ { "heading": "Borrow a book", "idea": "I-004" } ],   // repo or epic idea: the features started
+                  "edits": [ { "heading": "Lend a book", "was": "...", "newHeading": "Lend books", "text": "..." } ],  // repo or epic idea: "Changing a feature" (absent: none)
                   "from": "I-003", "feature": "Borrow a book",                     // feature idea started from a repo idea
                   "jobs": ["J-004", "J-005"], "createdAt": "..." }
 ```
@@ -939,7 +956,7 @@ facts. The board records each one on its own. Only a human drag to Done merges.
 ### Purge
 
 `factory purge` clears finished work off the board. It removes every job in `done` or
-`discarded` that has an evaluation (`evals/<id>.json`), and every idea in `done`, `failed` or `abandoned` none of whose jobs is left. For each it deletes
+`discarded` that has an evaluation (`evals/<id>.json`), and every idea in `done`, `failed` or `abandoned` none of whose jobs is left; a list epic (spec 32) also stays while any of its feature ideas does, so it is on the board until its last feature is built. For each it deletes
 `jobs/<id>/` or `ideas/<id>/`, and for a job also a work directory still left at `<work>\jobs\<id>`
 (one that a locked file kept `merge` or `discard` from deleting). It appends one `note` event (`purged J-001, ...`) and
 prints the removed ids, one per line. Ideas in `waiting` or `drafting` and jobs in any other stage
@@ -1587,7 +1604,7 @@ it writes no specs.
 
 | Command | Used by |
 | --- | --- |
-| `new-idea <text> -Target <path> [-Scaffold <json> [-Product <file>]] [-Base <J-NNN>] [-From <I-NNN> -Feature <heading>] [-Epic <file>]` · `add-spec <ideaId> <file>` · `idea-done <ideaId> [-Failed -Reason]` · `idea-abandon <ideaId>` · `product <I-NNN>` | `/factory:idea`, the server (idea sessions, **Abandon**, the epic's page) |
+| `new-idea <text> -Target <path> [-Scaffold <json> [-Product <file>]] [-Base <J-NNN>] [-From <I-NNN> -Feature <heading>] [-Epic <file>]` · `add-spec <ideaId> <file>` · `idea-done <ideaId> [-Failed -Reason]` · `idea-abandon <ideaId>` · `product <I-NNN>` · `edit-feature <I-NNN> -Feature <heading> (-File <path> \| -Delete)` | `/factory:idea`, the server (idea sessions, **Abandon**, the epic's page) |
 | `check-target <owner/name>` (prints `new` or `existing` from the GitHub API, or refuses as `new-idea` would) · `clone-target <owner/name> <dir> [-Base <J-NNN>]` (replaces `<dir>` with a `--depth 1` clone of `main`, or of `factory/<base>`) | the server (idea sessions), idea.ps1 |
 | `list-repos` (prints a JSON array of the token user's own repos, `owner/name`, newest push first, at most 100) | the server (New idea) |
 | `edit-spec <id> -File <path>` (`backlog`, or `blocked`: a human correcting the spec of a job that blocked on it, as J-053 did on a gate line that could never pass, then **Rework**. A blocked job's spec keeps its target, `edit-spec refused: <id> is blocked; its spec must keep the target <owner/name>`, and its gate gets approve's no-shell check, `edit-spec refused: <id>'s gate runs with no shell (contract, "Gate"): ...`) | the server |
@@ -2230,6 +2247,7 @@ and a refused move snaps the card back and shows the message.
 | `POST /api/platform/start` | `platform start`, started detached | **Start** on the chip; answers at once, and the chip shows `starting` until the status says `awake` |
 | `POST /api/platform/sleep` | `platform sleep` | **Sleep** on the chip; a `platform busy` refusal is shown sticky, as a refused approval is |
 | `POST /api/purge` | `purge` | |
+| `POST /api/ideas/<I>/feature` `{ "feature", "heading", "text" }` or `{ "feature", "delete": true }` | `edit-feature`, then `idea-done` when no feature is left to start | **Edit** and **Delete** on the epic's page; refused while an open session works on that feature |
 | `POST /api/jobs/<id>/destroy` | `destroy`, started detached | **Tear down** on a card with a live preview; answers at once, the card shows `destroying` until the board says `down` |
 | `GET /api/jobs/<id>/qa-login` | `qa-login` | `{ ok, message }` with the user and password; the card's **QA login** shows it, never stores it |
 | `GET /api/lessons` | (read-only) | every `lessons/<id>.json`, newest job first; the markdown is at `/state/lessons/<id>.md` |
@@ -2293,7 +2311,7 @@ empty text, so a thinking block shows only as a marker.
 
 The header's **Epics** tab, between **Board** and **Evaluations**, shows a list of epics (`#epics`), and each epic has a
 detail page of its own (`#epics/I-NNN`). Both are URL hashes, so Back, a reload and a link work; the other views have
-none. The page needs no endpoint of its own: it reads `board.json`, `GET /api/sessions` and each list epic's
+none. The page reads `board.json`, `GET /api/sessions` and each list epic's
 `GET /api/ideas/<I>/product`.
 
 **In flight.** An idea goes `done` when its specs are decided, not when they are built, so the page never takes `done`
@@ -2312,6 +2330,8 @@ is in flight or `failed`; otherwise it is closed. A spec whose job `purge` remov
   `discarded` (every spec was); or `done` (also when `purge` removed the idea). It has the actions the repo card had
   (see [Idea sessions](#idea-sessions-dashboard), "New repo and its features"): **Implement \<heading\>**, the open
   feature session, and **Dismiss**, while the epic is `drafting`. When `product` refuses, the page shows the refusal.
+  While the epic is `drafting`, a `next` or `not started` feature has **Edit** (its heading and text) and **Delete**
+  (asked twice); see [Ideas](#ideas), "Changing a feature".
 - **A spec epic's page** has its specs the same way, and opens its idea.
 - **Waiting on you.** A `drafting` list epic is waiting on the human when `product` has a `next`, no open session has
   its `from`, and no feature of it is in flight. Its row is marked (`data-wait="you"`), and the tab reads `Epics (N)`,

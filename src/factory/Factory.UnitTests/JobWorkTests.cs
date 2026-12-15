@@ -138,6 +138,37 @@ public class JobWorkTests : CommandTestBase
         Assert.Empty(_git.Ran("commit"));
     }
 
+    private static JsonArray WaveDeleted() => new(new JsonObject { ["heading"] = "Wave", ["was"] = "y" });
+
+    [Fact]
+    public void An_epics_first_document_is_committed_with_its_changed_features()
+    {
+        var s = EpicFeature();
+        s.Board.Idea("I-001").Node["edits"] = WaveDeleted();
+
+        Assert.Null(Sut.EnsureClone(s.Board, "J-001"));
+
+        Assert.Equal("# Epic: Goodbye modes\n## Features\n### Bye\nx\n", Files.Text(Path.Combine(Wt, "docs", "epics", "goodbye-modes.md")));
+    }
+
+    [Theory]
+    [InlineData("epic", "docs/epics/goodbye-modes.md", "docs: epic Goodbye modes")]
+    [InlineData("repo", "docs/PRODUCT.md", "docs: product")]
+    public void The_next_features_branch_carries_a_changed_feature_to_the_document(string kind, string path, string subject)
+    {
+        var s = EpicFeature();
+        s.Board.Idea("I-001").Node["kind"] = kind;
+        s.Board.Idea("I-001").Node["edits"] = WaveDeleted();
+        var file = Path.Combine([Wt, .. path.Split('/')]);
+        _git.On("checkout -q -b factory/J-001 origin/main", () => { Files.Put(file, EpicMd); return new GitResult(0, ""); });
+
+        Assert.Null(Sut.EnsureClone(s.Board, "J-001"));
+
+        Assert.DoesNotContain("Wave", Files.Text(file));
+        Assert.Equal((Wt, $"add -- {path}"), _git.Ran("add --").Single());
+        Assert.Equal((Wt, $"-c user.name=factory -c user.email=factory@localhost commit -q -m {subject}"), _git.Ran("commit").Single());
+    }
+
     [Fact]
     public void A_pushed_branch_is_checked_out_again_after_a_rework()
     {

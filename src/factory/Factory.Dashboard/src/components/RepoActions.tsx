@@ -8,7 +8,7 @@ import { Button } from './ui/button'
 import { phaseSteps, type Phase } from '@/lib/session'
 import type { Idea, Product, Result } from '@/lib/types'
 
-const productKey = (idea: string) => ['product', idea]
+export const productKey = (idea: string) => ['product', idea]
 
 /** GET /api/ideas/<I>/product answers the product, or { ok: false, message } when PRODUCT.md cannot be read. */
 async function readProduct(idea: string): Promise<Product | Result> {
@@ -16,9 +16,9 @@ async function readProduct(idea: string): Promise<Product | Result> {
   try { return (await r.json()) as Product | Result } catch { return { ok: false, message: `HTTP ${r.status}` } }
 }
 
-/** A list epic's `product`: read again when a feature starts (its idea is recorded on the board), not only after 60 s. */
-export const productQuery = (i: Pick<Idea, 'id' | 'features'>) => ({
-  queryKey: [...productKey(i.id), i.features?.length ?? 0], queryFn: () => readProduct(i.id), staleTime: 60_000,
+/** A list epic's `product`: read again when a feature starts or changes (the board records both), not only after 60 s. */
+export const productQuery = (i: Pick<Idea, 'id' | 'features' | 'edits'>) => ({
+  queryKey: [...productKey(i.id), i.features?.length ?? 0, i.edits?.length ?? 0], queryFn: () => readProduct(i.id), staleTime: 60_000,
 })
 
 /** The New repo chip and its four steps, the current one lit (contract, "The phase"). */

@@ -4,7 +4,8 @@ namespace Factory.Core;
 
 /// <summary>
 /// What <c>purge</c> removes: done and discarded jobs that have been evaluated (an unevaluated job's run logs are
-/// what its evaluation is written from), and finished ideas none of whose jobs are left.
+/// what its evaluation is written from), and finished ideas none of whose jobs are left. A list epic has no jobs of its
+/// own for its features, so it stays while any of its feature ideas does (spec 32).
 /// </summary>
 public sealed record PurgePlan(IReadOnlyList<Job> Jobs, IReadOnlyList<Idea> Ideas)
 {
@@ -19,6 +20,8 @@ public sealed record PurgePlan(IReadOnlyList<Job> Jobs, IReadOnlyList<Idea> Idea
             .Where(i => PsJsonReader.In(i.Status, "done", "failed", "abandoned"))
             .Where(i => !(i.Node["jobs"] is JsonArray a ? a.Select(PsJsonReader.Text) : []).Any(id => kept.Any(k => PsJsonReader.Is(k, id))))
             .ToList();
+        var stay = board.Ideas().Where(i => !ideas.Any(g => PsJsonReader.Is(g.Id, i.Id))).Select(i => PsJsonReader.Str(i.Node["from"])).ToList();
+        ideas.RemoveAll(i => stay.Any(from => PsJsonReader.Is(from, i.Id)));
         return new PurgePlan(jobs, ideas);
     }
 

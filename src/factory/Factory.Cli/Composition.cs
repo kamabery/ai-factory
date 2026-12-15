@@ -132,6 +132,7 @@ public static class Composition
         services.AddSingleton<ICommand, EventCommand>();
         services.AddSingleton<ICommand, NewIdeaCommand>();
         services.AddSingleton<ICommand, ProductCommand>();
+        services.AddSingleton<ICommand, EditFeatureCommand>();
         services.AddSingleton<ICommand, AddSpecCommand>();
         services.AddSingleton<ICommand, IdeaDoneCommand>();
         services.AddSingleton<ICommand, IdeaAbandonCommand>();

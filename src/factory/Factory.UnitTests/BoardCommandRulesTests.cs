@@ -39,6 +39,23 @@ public class BoardCommandRulesTests
         Assert.Equal("J-013", Ids.Next(board, "J", []));
     }
 
+    /// <summary>Spec 32 (E10): the last feature's specs are decided, so its epic is done, but it is still building.</summary>
+    [Theory]
+    [InlineData("build", new string[0])]
+    [InlineData("done", new[] { "I-001", "I-002", "J-001" })]
+    public void Purge_keeps_a_list_epic_until_its_last_feature_is_built(string stage, string[] gone)
+    {
+        var board = new JsonObject
+        {
+            ["jobs"] = new JsonArray(new JsonObject { ["id"] = "J-001", ["stage"] = stage }),
+            ["ideas"] = new JsonArray(
+                new JsonObject { ["id"] = "I-001", ["status"] = "done", ["kind"] = "epic" },
+                new JsonObject { ["id"] = "I-002", ["status"] = "done", ["from"] = "I-001", ["jobs"] = new JsonArray("J-001") }),
+        };
+
+        Assert.Equal(gone, PurgePlan.For(board, _ => true).Gone);
+    }
+
     [Fact]
     public void Purge_plans_evaluated_finished_jobs_and_ideas_with_none_left()
     {

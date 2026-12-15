@@ -30,6 +30,8 @@ were purged on 2026-12-14, so only the closed sessions, the events and the evals
 | E7 | **A promoted idea becomes a spec-less list epic**, as a repo idea is after its bootstrap: `kind: "epic"`, its list in `ideas/I-NNN/epic.md` (`epic: "docs/epics/<slug>.md"` on the idea), and no specs. **Implement \<heading\>** on its Epics card opens the first feature session. `new-idea -From` accepts a `drafting` epic idea, and `factory product` reads the epic's file. The idea skill gets the Shape section and a `submit_brief` field for it. | The same session specs feature 1 too |
 | E8 | **Live proof on the local board:** a New idea on `kamabery/ai-factory-hello` that the grill promotes to an epic of 2 small CLI features. Implement feature 1, build it and merge it, walking the Epics page through each state, the menu count and Show closed. Flagboard's closed sessions are a test fixture only. | A new flagboard epic; fixtures only |
 | E9 | **List and detail** (Kurt, 2026-12-15, during the proof): the Epics tab is a list, and each epic has a detail page of its own (`#epics/I-NNN`). | One page of cards with every feature on each |
+| E10 | **Clear keeps an epic until its last feature is built** (Kurt, 2026-12-15; replaces E5's "purge is unchanged"): `purge` leaves a list epic while any of its feature ideas is on the board. | Purge unchanged: the epic left the page while its last feature was building |
+| E11 | **A feature that has not started can be changed or deleted** on the epic's page (Kurt, 2026-12-15; replaces "never edited" in E1). The change is kept on the board and applies at once; the next feature's PR carries it to the document. | Edit the document on GitHub only; a PR of its own per edit |
 
 ## When an idea is an epic (decided with Kurt, 2026-12-09)
 

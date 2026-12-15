@@ -1,6 +1,6 @@
 import { fireEvent, waitFor } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { fakeServer, find, job, renderApp } from '@/test/server'
+import { fakeServer, find, job, renderApp, writes } from '@/test/server'
 
 afterEach(() => vi.unstubAllGlobals())
 
@@ -93,6 +93,38 @@ describe('the page of one epic', () => {
     expect(r.$$('[data-feature="2"] [data-spec]').map((x) => `${x.dataset.spec}:${x.dataset.stage}`)).toEqual(['J-052:build', 'J-053:backlog'])
     fireEvent.click(r.$('[data-spec="J-052"] button')!)
     await waitFor(() => expect(r.$('#modal')).toHaveTextContent('J-052'))
+  })
+
+  it('changes a feature nothing has started, and shows the new text', async () => {
+    at('#epics/I-040')
+    let now = product
+    const s = fakeServer({ ...routes, 'GET /api/ideas/I-040/product': () => now, 'POST /api/ideas/I-040/feature': () => {
+      now = { ...product, features: [...product.features.slice(0, 2), { k: 3, heading: 'Flip a flag', text: 'One click.', idea: null }] }
+      return { ok: true, message: 'feature saved' }
+    } }, board())
+    const r = renderApp()
+    fireEvent.click(await find('[data-feature="3"] [data-edit-feature]'))
+    expect(r.$('[data-feature="1"] [data-edit-feature]')).toBeNull()
+    expect(r.$('[data-feature="2"] [data-delete-feature]')).toBeNull()
+    expect(r.$('[data-feature-heading]')).toHaveValue('Toggle a flag')
+    fireEvent.change(r.$('[data-feature-heading]')!, { target: { value: 'Flip a flag' } })
+    fireEvent.change(r.$('[data-feature-text]')!, { target: { value: 'One click.' } })
+    fireEvent.click(r.$('[data-save-feature]')!)
+    await waitFor(() => expect(r.$('[data-feature="3"]')).toHaveTextContent('One click.'))
+    expect(r.$('[data-feature-heading]')).toBeNull()
+    expect(writes(s).map((w) => w.body)).toEqual([{ feature: 'Toggle a flag', heading: 'Flip a flag', text: 'One click.' }])
+  })
+
+  it('asks twice before it deletes a feature, and keeps it on a refusal', async () => {
+    at('#epics/I-040')
+    const s = fakeServer({ ...routes, 'POST /api/ideas/I-040/feature': { ok: false, message: 'S-031 is working on it' } }, board())
+    const r = renderApp()
+    fireEvent.click(await find('[data-feature="3"] [data-delete-feature]'))
+    expect(writes(s).map((w) => w.body)).toEqual([])
+    fireEvent.click(await find('[data-feature="3"] [data-confirm-delete]'))
+    await waitFor(() => expect(document.body).toHaveTextContent('S-031 is working on it'))
+    expect(writes(s).map((w) => w.body)).toEqual([{ feature: 'Toggle a flag', delete: true }])
+    expect(r.$('[data-feature="3"]')).toBeInTheDocument()
   })
 
   it('has the specs of a spec epic, and opens its idea', async () => {

@@ -64,4 +64,67 @@ public class ServerEpicFlowTests : ServerTestBase
         Assert.Contains("Say bye.", chat);
         Assert.DoesNotContain("docs/PRODUCT.md", chat);
     }
+
+    private void OnBoard(string? openSessionOn = null)
+    {
+        Files.Put(Path.Combine(Home, "board.json"),
+            """{"jobs":[],"ideas":[{"id":"I-007","status":"drafting","target":"me/hello","text":"Goodbye modes","kind":"epic","epic":"docs/epics/goodbye-modes.md","features":[]}]}""");
+        if (openSessionOn is not null)
+            Files.Put(SessionFile("S-001", "session.json"), new JsonObject { ["id"] = "S-001", ["status"] = "idle", ["from"] = "I-007", ["feature"] = openSessionOn }.ToJsonString());
+    }
+
+    [Fact]
+    public void Changing_a_feature_hands_the_CLI_its_new_section_and_drops_the_cached_product()
+    {
+        OnBoard();
+        _products.Read("I-007");
+        string? file = null;
+        Factory.Run(Arg.Is<string[]>(a => a[0] == "edit-feature")).Returns(c =>
+        {
+            file = File.ReadAllText(c.Arg<string[]>()[5]);
+            return CallResult.Done("");
+        });
+
+        var r = Sut.EditFeature("I-007", """{"feature":"Wave flag","heading":"Wave twice","text":"Both hands."}""");
+
+        Assert.Equal("""{"ok":true,"message":"feature saved"}""", r.Body);
+        _products.Read("I-007");
+        Assert.Equal("### Wave twice\nBoth hands.\n", file);
+        Factory.Received(2).Run("product", "I-007");
+        Factory.DidNotReceive().Run("idea-done", "I-007");
+    }
+
+    [Fact]
+    public void Deleting_the_last_feature_to_start_finishes_the_epic()
+    {
+        OnBoard();
+        Factory.Run("edit-feature", "I-007", "-Feature", "Wave flag", "-Delete").Returns(CallResult.Done(""));
+        Factory.Run("product", "I-007").Returns(CallResult.Done("""{"features":[{"k":1,"heading":"Bye flag","text":"x","idea":"I-008"}],"next":null,"home":null}"""));
+        Factory.Run("idea-done", "I-007").Returns(CallResult.Done(""));
+
+        var r = Sut.EditFeature("I-007", """{"feature":"Wave flag","delete":true}""");
+
+        Assert.Equal("""{"ok":true,"message":"feature deleted"}""", r.Body);
+        Factory.Received(1).Run("idea-done", "I-007");
+    }
+
+    [Fact]
+    public void A_feature_in_session_is_not_changed()
+    {
+        OnBoard("wave flag");
+
+        var r = Sut.EditFeature("I-007", """{"feature":"Wave flag","delete":true}""");
+
+        Assert.Equal("""{"ok":false,"message":"S-001 is working on 'Wave flag'; change it there"}""", r.Body);
+        Factory.DidNotReceive().Run("edit-feature", "I-007", "-Feature", "Wave flag", "-Delete");
+    }
+
+    [Fact]
+    public void A_refused_change_says_why()
+    {
+        OnBoard();
+        Factory.Run("edit-feature", "I-007", "-Feature", "Nod", "-Delete").Returns(CallResult.Refuse("edit-feature refused: I-007 has no feature 'Nod'"));
+
+        Assert.Contains("I-007 has no feature", Sut.EditFeature("I-007", """{"feature":"Nod","delete":true}""").Body);
+    }
 }

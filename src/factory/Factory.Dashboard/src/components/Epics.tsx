@@ -1,17 +1,19 @@
 // The Epics page (spec 32; contract, "The Epics page"): the list at #epics, and a page per epic at #epics/I-NNN.
-// Read-only: the actions are RepoActions', and every state is worked out from the board, the sessions and `product`.
+// Its actions are RepoActions' and a feature's Edit and Delete; every state is worked out from the board, the sessions and `product`.
 import { useState } from 'react'
-import { useQueries, useQuery } from '@tanstack/react-query'
+import { useQueries, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useData } from '@/app/data'
 import { useUi } from '@/app/ui'
+import { api } from '@/lib/api'
 import { cn } from '@/lib/cn'
 import { epicName, epics, featureState, ideaSpecs, isListEpic, progress, stateText, waitingOnYou, type Spec } from '@/lib/epics'
 import { md } from '@/lib/markdown'
 import { stageText } from '@/lib/session'
 import type { Idea, Product, Result } from '@/lib/types'
 import { Empty } from './Evals'
-import { productQuery, RepoActions } from './RepoActions'
+import { productKey, productQuery, RepoActions } from './RepoActions'
 import { Button } from './ui/button'
+import { control } from './ui/control'
 
 const asProduct = (p: Product | Result | undefined): Product | null => (p && 'features' in p ? p : null)
 
@@ -63,6 +65,51 @@ function SpecLine({ s }: { s: Spec }) {
   )
 }
 
+/** Edit and Delete for a feature nothing has started (contract, "Changing a feature"). The text is the document's markdown. */
+function FeatureEdit({ epic, f }: { epic: string; f: Product['features'][number] }) {
+  const { toast, refresh } = useUi()
+  const qc = useQueryClient()
+  const [mode, setMode] = useState<'edit' | 'delete' | null>(null)
+  const [heading, setHeading] = useState('')
+  const [text, setText] = useState('')
+  const [busy, setBusy] = useState(false)
+  const send = async (body: object) => {
+    setBusy(true)
+    const r = await api('POST', `/api/ideas/${epic}/feature`, { feature: f.heading, ...body })
+    if (r.ok) {
+      await qc.invalidateQueries({ queryKey: productKey(epic) })
+      await refresh()
+      setMode(null)
+    }
+    setBusy(false)
+    toast(r.message, !r.ok)
+  }
+  const cancel = <Button type="button" variant="ghost" size="sm" disabled={busy} onClick={() => setMode(null)}>Cancel</Button>
+  if (mode === 'edit') {
+    return (
+      <form className="mt-2 flex flex-col gap-2" onSubmit={(e) => { e.preventDefault(); void send({ heading, text }) }}>
+        <input data-feature-heading aria-label="Feature" required value={heading} onChange={(e) => setHeading(e.target.value)} className={control} />
+        <textarea data-feature-text aria-label="What it does" required rows={5} value={text} onChange={(e) => setText(e.target.value)} className={control} />
+        <div className="flex gap-2"><Button type="submit" size="sm" data-save-feature loading={busy}>Save</Button>{cancel}</div>
+      </form>
+    )
+  }
+  if (mode === 'delete') {
+    return (
+      <div className="mt-2 flex flex-wrap items-center gap-2 text-sm">
+        Delete this feature from the epic?
+        <Button type="button" variant="danger" size="sm" data-confirm-delete loading={busy} onClick={() => send({ delete: true })}>Delete</Button>{cancel}
+      </div>
+    )
+  }
+  return (
+    <div className="mt-2 flex gap-2">
+      <Button type="button" variant="secondary" size="sm" data-edit-feature onClick={() => { setHeading(f.heading); setText(f.text); setMode('edit') }}>Edit</Button>
+      <Button type="button" variant="ghost" size="sm" data-delete-feature onClick={() => setMode('delete')}>Delete</Button>
+    </div>
+  )
+}
+
 function Features({ i, product }: { i: Idea; product: Product }) {
   const { board, sessions } = useData()
   const { openModal } = useUi()
@@ -83,6 +130,7 @@ function Features({ i, product }: { i: Idea; product: Product }) {
             </div>
             <div className="md text-sm" dangerouslySetInnerHTML={{ __html: md(f.text) }} />
             {idea && ideaSpecs(board, idea).map((x) => <SpecLine key={x.id} s={x} />)}
+            {i.status === 'drafting' && (s.state === 'next' || s.state === 'not started') && <FeatureEdit epic={i.id} f={f} />}
           </li>
         )
       })}
