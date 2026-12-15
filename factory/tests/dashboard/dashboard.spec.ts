@@ -116,23 +116,26 @@ test.describe.serial('factory dashboard', () => {
     await expect(repoCard).toHaveCount(0);
     await expect(column(page, 'ideas').locator(`[data-idea="${featureIdea}"] .title`)).toHaveText('shelf · Shelve a book');
     await page.locator('[data-view="epics"]').click();
-    await page.locator(`[data-epic="${repoIdea}"]`).click();
-    await expect(page).toHaveURL(new RegExp(`#epics/${repoIdea}$`));
-    const epicPage = page.locator(`[data-epic-page="${repoIdea}"]`);
-    await expect(epicPage.locator('[data-feature="1"]')).toHaveAttribute('data-state', 'idea');
-    await expect(epicPage.locator('[data-implement]')).toHaveText('Implement Lend a book');
-    // A feature nothing has started can be changed, through the real CLI; the started one cannot.
-    await expect(epicPage.locator('[data-feature="1"] [data-edit-feature]')).toHaveCount(0);
-    await epicPage.locator('[data-feature="2"] [data-edit-feature]').click();
-    await epicPage.locator('[data-feature-heading]').fill('Lend two books');
-    await epicPage.locator('[data-feature-text]').fill('Both at once, à deux.');
-    await epicPage.locator('[data-save-feature]').click();
-    await expect(epicPage.locator('[data-implement]')).toHaveText('Implement Lend two books');
-    await expect(epicPage.locator('[data-feature="2"]')).toContainText('Both at once, à deux.');
-    await epicPage.locator('[data-dismiss]').click();
-    await expect(epicPage.locator('[data-repo-actions]')).toHaveCount(0);
+    const epic = page.locator(`[data-epic="${repoIdea}"]`);
+    await expect(epic.locator('[data-feature="1"]')).toHaveAttribute('data-state', 'idea');
+    await expect(epic.locator('[data-implement]')).toHaveText('Implement Lend a book');
+    // A feature opens its own page. A started one cannot be changed there; another can, through the real CLI.
+    await epic.locator('[data-feature="1"] a').click();
+    await expect(page.locator('[data-feature-page="1"]')).toContainText('Shelve a book');
+    await expect(page.locator('[data-edit-feature]')).toHaveCount(0);
+    await page.locator('[data-breadcrumb] a').click();
+    await epic.locator('[data-feature="2"] a').click();
+    await expect(page).toHaveURL(new RegExp(`#epics/${repoIdea}/2$`));
+    await page.locator('[data-edit-feature]').click();
+    await page.locator('[data-feature-heading]').fill('Lend two books');
+    await page.locator('[data-feature-text]').fill('Both at once, à deux.');
+    await page.locator('[data-save-feature]').click();
+    await expect(page.locator('[data-feature-page="2"]')).toContainText('Both at once, à deux.');
     await page.goBack();
-    await expect(page.locator(`[data-epic="${repoIdea}"]`)).toBeVisible();
+    await expect(epic.locator('[data-implement]')).toHaveText('Implement Lend two books');
+    await epic.locator('[data-dismiss]').click();
+    await expect(epic.locator('[data-repo-actions]')).toHaveCount(0);
+    await expect(epic).toBeVisible();
     expect(board().ideas.find((i: { id: string }) => i.id === repoIdea).status).toBe('done');
   });
 

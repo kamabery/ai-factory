@@ -10,13 +10,15 @@ import { keys } from './data'
 export type OpenKind = 'job' | 'idea' | 'session' | 'new-session'
 export type Open = { kind: OpenKind; id: string | null; focusRework?: boolean; n: number }
 export type View = 'board' | 'epics' | 'evals' | 'lessons'
+/** A feature by its epic and its number in the epic's list. */
+export type FeatureAt = { epic: string; k: number }
 export type ToastState = { text: string; error: boolean; sticky: boolean; n: number } | null
 
 type Ui = {
   view: View
   setView: (v: View) => void
-  /** The epic whose page is open, or null for the list (spec 32). */
-  epic: string | null
+  /** The feature whose page is open, or null for the table (spec 32). */
+  feature: FeatureAt | null
   open: Open | null
   openModal: (kind: OpenKind, id: string | null, opts?: { focusRework?: boolean }) => void
   /** Asks first while the spec has unsaved edits; `force` skips that, for a close that follows a write. */
@@ -45,10 +47,10 @@ export function useUi(): Ui {
   return ui
 }
 
-/** The Epics view is the one with an address: #epics, and #epics/I-NNN for an epic's page (contract, "The Epics page"). */
-function epicsAddress(): { view: View; epic: string | null } | null {
-  const m = /^#epics(?:\/(I-\d+))?$/.exec(location.hash)
-  return m ? { view: 'epics', epic: m[1] ?? null } : null
+/** The Epics view is the one with an address: #epics, and #epics/I-NNN/<k> for a feature's page (contract, "The Epics page"). */
+function epicsAddress(): { view: View; feature: FeatureAt | null } | null {
+  const m = /^#epics(?:\/(I-\d+)\/(\d+))?$/.exec(location.hash)
+  return m ? { view: 'epics', feature: m[1] ? { epic: m[1], k: Number(m[2]) } : null } : null
 }
 
 const TOAST_MS = 4000
@@ -57,17 +59,17 @@ let opened = 0
 
 export function UiProvider({ children }: { children: ReactNode }) {
   const qc = useQueryClient()
-  const [{ view, epic }, setAt] = useState(() => epicsAddress() ?? { view: 'board' as View, epic: null })
+  const [{ view, feature }, setAt] = useState(() => epicsAddress() ?? { view: 'board' as View, feature: null })
   // A link, Back and Forward change the hash; leaving it by one of them goes back to the board.
   useEffect(() => {
-    const follow = () => setAt((was) => epicsAddress() ?? (was.view === 'epics' ? { view: 'board', epic: null } : was))
+    const follow = () => setAt((was) => epicsAddress() ?? (was.view === 'epics' ? { view: 'board', feature: null } : was))
     window.addEventListener('hashchange', follow)
     return () => window.removeEventListener('hashchange', follow)
   }, [])
   const setView = useCallback((v: View) => {
     const hash = v === 'epics' ? '#epics' : ''
     if (location.hash !== hash) history.pushState(null, '', hash || location.pathname + location.search)
-    setAt({ view: v, epic: null })
+    setAt({ view: v, feature: null })
   }, [])
   const [open, setOpen] = useState<Open | null>(null)
   const [toastState, setToast] = useState<ToastState>(null)
@@ -153,8 +155,8 @@ export function UiProvider({ children }: { children: ReactNode }) {
   const setDirty = useCallback((on: boolean) => { dirty.current = on }, [])
 
   const value = useMemo<Ui>(() => ({
-    view, setView, epic, open, openModal, closeModal, isDirty, setDirty, toastState, toast, dismissToast, moving, refusals, move, refresh, armed, abandon,
-  }), [view, setView, epic, open, openModal, closeModal, isDirty, setDirty, toastState, toast, dismissToast, moving, refusals, move, refresh, armed, abandon])
+    view, setView, feature, open, openModal, closeModal, isDirty, setDirty, toastState, toast, dismissToast, moving, refusals, move, refresh, armed, abandon,
+  }), [view, setView, feature, open, openModal, closeModal, isDirty, setDirty, toastState, toast, dismissToast, moving, refusals, move, refresh, armed, abandon])
 
   return <UiContext.Provider value={value}>{children}</UiContext.Provider>
 }
