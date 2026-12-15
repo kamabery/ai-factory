@@ -116,6 +116,18 @@ Contract first (`docs/FACTORY-CONTRACT.md`): "Gate", "`factory` commands", the s
   produces a `.v2` within its rounds.
 - Suites green locally (Windows; Linux in WSL), with counts in the PR.
 
+## The proof app (Kurt, 2026-12-15)
+
+Both proof jobs run on a **new repo, created as a New repo idea** on the local board once the template PR merges. It is as bare
+bones as possible, so near-100% coverage is cheap: a todo event triggers a project event, which triggers an initiative event.
+
+- Proposed, to settle in the idea's grill: the bootstrap scaffolds `Todo` with events (Postgres, Container Apps); the events are
+  `todo.completed.v1`, `project.progressed.v1` and `initiative.progressed.v1`; all three hops are one trace.
+- **Open:** the template's Function consumes and never publishes, and the chain needs a consumer that does. Proposed: the
+  Function publishes the next event through the template's `IIntegrationEventPublisher`, with no state of its own: the todo event
+  carries the project and initiative ids. It has no outbox, so a redelivery can publish twice; a next event's id derived
+  from the incoming one lets consumers drop the duplicate.
+
 ## Follow-ups
 
 - More bindings (Kafka through the CloudEvents Kafka binding, RabbitMQ), one transport class each.
