@@ -1,5 +1,6 @@
 using System.Text.Json.Nodes;
 using Factory.Cli;
+using Factory.Core;
 
 namespace Factory.UnitTests;
 
@@ -61,6 +62,29 @@ public class PurgeCommandTests : CommandTestBase
 
         Assert.Equal(0, s.Saves);
         Assert.Empty(s.Events);
+    }
+
+    [Fact]
+    public void A_named_finished_job_goes_without_an_evaluation_and_the_others_stay()
+    {
+        var s = Board();
+
+        Assert.Equal(["I-002", "J-003"], Sut.Run(Args("purge", "J-003"), s).Out);
+
+        Assert.Equal(["J-001", "J-002", "J-004"], s.Board["jobs"]!.AsArray().Select(j => (string?)j!["id"]));
+    }
+
+    [Theory]
+    [InlineData("J-004", "J-004 is in build: purge removes only done and discarded jobs")]
+    [InlineData("J-999", "no job J-999")]
+    public void A_named_job_that_is_not_finished_refuses_the_whole_purge(string id, string message)
+    {
+        var s = Board();
+
+        Assert.Equal(message, Assert.Throws<FactoryException>(() => Sut.Run(Args("purge", "J-003", id), s)).Message);
+
+        Assert.Equal(4, s.Board["jobs"]!.AsArray().Count);
+        Assert.Equal(0, s.Saves);
     }
 
     [Fact]

@@ -6,8 +6,8 @@ using Factory.Store.Abstractions;
 namespace Factory.Cli;
 
 /// <summary>
-/// <c>purge</c>: takes evaluated done and discarded jobs, and the finished ideas they leave behind, off the board with
-/// their folders and work dirs. Prints what it removed.
+/// <c>purge [&lt;id&gt;...]</c>: takes evaluated (or named) done and discarded jobs, and the finished ideas they
+/// leave behind, off the board with their folders and work dirs. Prints what it removed.
 /// </summary>
 public sealed class PurgeCommand(IFactoryPaths paths, IFileStore files, TimeProvider clock) : ICommand
 {
@@ -15,7 +15,15 @@ public sealed class PurgeCommand(IFactoryPaths paths, IFileStore files, TimeProv
 
     public CommandResult Run(CommandArgs args, IBoardSession session)
     {
-        var plan = PurgePlan.For(session.Board, id => files.Stat(Path.Combine(paths.Home, "evals", $"{id}.json")) is not null);
+        var named = args.Positional;
+        foreach (var id in named)
+        {
+            var stage = session.Board.Job(id).Stage;
+            if (!PsJsonReader.In(stage, Stages.Done, Stages.Discarded))
+                throw new FactoryException($"{id} is in {stage}: purge removes only done and discarded jobs");
+        }
+        var plan = PurgePlan.For(session.Board, id => named.Any(n => PsJsonReader.Is(n, id))
+            || files.Stat(Path.Combine(paths.Home, "evals", $"{id}.json")) is not null);
         foreach (var j in plan.Jobs) WorkDirs.Remove(paths, files, session, j, clock);
         var gone = plan.Gone;
         if (gone.Count == 0) return CommandResult.Ok();

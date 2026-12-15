@@ -938,7 +938,7 @@ event. The dashboard shows these facts as a **Gate, cost and time** grid above t
 
 Running `eval` again for the same job replaces both files, e.g. after the merge. It appends an
 `eval` event whose `detail` is the rating. `purge` never touches `evals/`, so an evaluation outlives
-its job's card, and `purge` keeps a finished job until it has one.
+its job's card, and `purge` keeps a finished job until it has one or is named ([Purge](#purge)).
 
 **Human feedback** is the human's own verdict after a hands-on check of the built product, kept
 apart from the session's evaluation. `factory feedback <id> -File <path>` takes any job that has
@@ -963,7 +963,9 @@ facts. The board records each one on its own. Only a human drag to Done merges.
 (one that a locked file kept `merge` or `discard` from deleting). It appends one `note` event (`purged J-001, ...`) and
 prints the removed ids, one per line. Ideas in `waiting` or `drafting` and jobs in any other stage
 are untouched. A finished job with no evaluation stays on the board, with its `jobs/<id>/`, until it
-is evaluated: purging it would delete the run logs an evaluation is written from. `events.jsonl`
+is evaluated: purging it would delete the run logs an evaluation is written from. A human who wants no
+evaluation names it: `factory purge <id>...` also removes the named jobs, evaluated or not. It refuses, and
+removes nothing, when a named job is not on the board or is not `done` or `discarded`. `events.jsonl`
 keeps its history, and `board.seq` stops a purged id being reused.
 
 ### Lessons
@@ -1611,7 +1613,7 @@ it writes no specs.
 | `list-repos` (prints a JSON array of the token user's own repos, `owner/name`, newest push first, at most 100) | the server (New idea) |
 | `edit-spec <id> -File <path>` (`backlog`, or `blocked`: a human correcting the spec of a job that blocked on it, as J-053 did on a gate line that could never pass, then **Rework**. A blocked job's spec keeps its target, `edit-spec refused: <id> is blocked; its spec must keep the target <owner/name>`, and its gate gets approve's no-shell check, `edit-spec refused: <id>'s gate runs with no shell (contract, "Gate"): ...`) | the server |
 | `approve <id>` | `/factory:idea` (on the human's yes), the server (human drag) |
-| `rework <id> <note>` · `discard <id>` (both from `ready` or `blocked`; `discard` also from `backlog` and `canary`) · `merge <id>` · `purge` | the server (human drags, the blocked card's buttons, and **Clear**) |
+| `rework <id> <note>` · `discard <id>` (both from `ready` or `blocked`; `discard` also from `backlog` and `canary`) · `merge <id>` · `purge [<id>...]` | the server (human drags, the blocked card's buttons, and **Clear**) |
 | `gate-check <id> [<name>]` (runs the spec's gate commands, or the one named, in the job's work directory exactly as `gate` does, and records nothing on the board; prints the output and exits with the first non-zero code; see [Gate and merge](#gate-and-merge)) · `provenance <id>` (prints this round's template-sourced paths) | the builder, the reviewers, the approver, `/factory run` |
 | `sync-prs` (moves each `ready` job whose PR was merged on GitHub to `done`; prints their ids) | the server (PR sync) |
 | `next` (prints the next runnable approved id, or nothing; nothing at all while any job is flagged `usage-limit`, since the limit holds for every job until the human resumes; a deployable job is runnable only after a canary pass for the current fingerprint, and `next -NeedsCanary` prints `canary` when that is all that holds it back) · `checkout <id>` (creates the GitHub repo if needed, then clones or reuses `<work>\jobs\<id>` on `factory/<id>`, fetches, and points `factory/base` at the base branch; prints the work directory. It builds on a `factory/<id>` already on GitHub only when the job has a PR, that is, when this board published it; otherwise the branch is another board's job of the same id, and checkout fails with `<owner/name> already has factory/<id>, which this board never published (another board's job?); delete or rename that branch, then approve the job again`, before anything is built or pushed) · `publish <id>` (`ready` or `blocked`: pushes `factory/<id>` and opens the job's PR if it has none; prints the PR url) · `set-cost <id> <usd> <ms>` | the runner |
