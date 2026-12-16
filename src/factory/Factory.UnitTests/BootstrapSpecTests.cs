@@ -41,6 +41,7 @@ public class BootstrapSpecTests
             "- test: `dotnet test todo.slnx`",
             "- apphost: `dotnet build .aspire/apphost.cs`",
             "- infra: `aspire-addon infra check`",
+            "- events: `factory check events`",
             "- ui-deps: `npm --prefix src/ui/react ci --no-audit --no-fund`",
             "- ui: `npm --prefix src/ui/react run build`",
             "## AC",
@@ -61,6 +62,7 @@ public class BootstrapSpecTests
         Assert.Equal("containerapps", BootstrapSpec.Lines(Sc("""{"name":"x","resource":"X","db":"sqlite","ui":"none"}"""), "o/x", "{{hosting}}", "t")[0]);
         Assert.Equal("appservice-free", BootstrapSpec.Lines(Sc("""{"name":"x","resource":"X","db":"none","ui":"none","hosting":"appservice-free"}"""), "o/x", "{{hosting}}", "t")[0]);
         Assert.DoesNotContain(lines, l => l.StartsWith("- ui", StringComparison.Ordinal));
+        Assert.DoesNotContain(lines, l => l.StartsWith("- events", StringComparison.Ordinal));
     }
 
     [Theory]
@@ -68,7 +70,7 @@ public class BootstrapSpecTests
     [InlineData("blazor")]
     public void Every_gate_line_runs_with_no_shell_so_approve_takes_it(string ui)
     {
-        var sc = Sc($$"""{"name":"x","resource":"X","db":"sqlite","ui":"{{ui}}"}""");
+        var sc = Sc($$"""{"name":"x","resource":"X","db":"sqlite","ui":"{{ui}}","events":true}""");
         var meta = SpecText.Meta(BootstrapSpec.Lines(sc, "o/x", "## Gate\n{{gate}}\n", "t"));
 
         Assert.NotEmpty(meta.Gate);
