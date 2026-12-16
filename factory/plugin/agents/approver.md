@@ -45,5 +45,8 @@ Write `<job>/decision.md`, following the `decision.md` template (absolute path f
   any `(cached at <sha>)` mark, as your evidence.
 - A spec with `- Flag: <key>`: check the key is in `flags.json` and that the feature is guarded by it on the server
   and in the UI, with tests for both states. A feature reachable with the flag off is an ESCALATE.
+- A spec with an `- Events:` line: check it matches the diff to `events/asyncapi.yaml` and the code: each type it publishes is
+  published, each it consumes has a handler, and no event changed that the line does not name. A mismatch is an ESCALATE. So is a
+  `check warning:` from `factory check events` that the spec does not explain.
 - Don't escalate over taste. Escalate for a missing AC, missing evidence, or a real conflict
   between the spec and what was built.

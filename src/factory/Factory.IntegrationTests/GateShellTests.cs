@@ -63,6 +63,47 @@ public sealed class GateShellTests : IDisposable
             + "check failed: flags.json has no 'beta', which --flag names" + Environment.NewLine), (r.Code, r.Out));
     }
 
+    // Spec 29: one repo, one commit on its base, then each family of failure and the .v2 that fixes the last.
+    [Fact]
+    public void A_factory_check_events_gate_line_compares_the_work_dir_with_its_base_in_git()
+    {
+        const string v1 = """{ "type": "object", "required": ["id"], "properties": { "id": { "type": "string" }, "note": { "type": "string" } } }""";
+        static string Message(string type) => $"    {type}:\n      headers:\n        properties:\n          type: {{ const: {type} }}\n          source: {{ const: /x }}\n"
+            + $"          dataschema: {{ const: 'urn:x:{type}' }}\n      payload: {{ $ref: ./schemas/{type}.json }}\n";
+        void Write(string path, string text)
+        {
+            var file = _dir[Path.Combine(path.Split('/'))];
+            Directory.CreateDirectory(Path.GetDirectoryName(file)!);
+            File.WriteAllText(file, text);
+        }
+        void Git(params string[] args) => Assert.Equal(0, new GitClient(new ProcessRunner()).Run(_dir.Path, args).Code);
+        const string head = "asyncapi: 3.0.0\ncomponents:\n  messages:\n";
+        Write("events/asyncapi.yaml", head + Message("todo.done.v1"));
+        Write("events/schemas/todo.done.v1.json", v1);
+        Write("src/Done.cs", "new TodoDoneV1(id)");
+        Git("init", "-q");
+        Git("add", "-A");
+        Git("-c", "user.name=t", "-c", "user.email=t@example.com", "commit", "-qm", "base");
+        Git("update-ref", "refs/remotes/factory/base", "HEAD");
+
+        var green = Run("factory check events --event todo.done.v1");
+        Write("events/schemas/todo.done.v1.json", v1.Replace(", \"note\": { \"type\": \"string\" }", ""));
+        Write("src/Done.cs", "new TodoDoneV1(id); Send(\"todo.done.v1\");");
+        var broken = Run("factory check events --event todo.done.v2");
+        Write("events/schemas/todo.done.v1.json", v1);
+        Write("events/schemas/todo.done.v2.json", v1.Replace(", \"note\": { \"type\": \"string\" }", ""));
+        Write("events/asyncapi.yaml", head + Message("todo.done.v1") + Message("todo.done.v2"));
+        Write("src/Done.cs", "new TodoDoneV1(id); new TodoDoneV2(id);");
+        var versioned = Run("factory check events --event todo.done.v2");
+
+        Assert.Equal((0, ""), (green.Code, green.Out));
+        Assert.Equal((1, string.Concat(
+            "check failed: events/asyncapi.yaml breaks 'todo.done.v1': 'note' was removed; a breaking change is a new .v2 message" + Environment.NewLine,
+            "check failed: events/asyncapi.yaml 'todo.done.v1' is written as a string in src/Done.cs:1; use CloudEventTypes" + Environment.NewLine,
+            "check failed: events/asyncapi.yaml has no 'todo.done.v2', which --event names" + Environment.NewLine)), (broken.Code, broken.Out));
+        Assert.Equal((0, ""), (versioned.Code, versioned.Out));
+    }
+
     [Fact]
     public void A_program_that_cannot_start_fails_the_command_with_127()
     {

@@ -62,6 +62,11 @@ These open the first round or two. Later rounds are whatever their answers open 
    letters, digits and `-`, named for the feature: `tags-page`), or no (a bug fix, a doc change, an internal
    refactor). The answer goes in the brief's `## Flag`: the key, or `none` and why.
 
+9. **Repo with an `events/asyncapi.yaml` only: "Does this publish or consume integration events?"** An integration event
+   tells another service that something happened; what stays inside one service is not one. Offer: none, or the types
+   you propose, named `<resource>.<past-tense>.v<n>` (`todo.completed.v1`), each published or consumed. A change that
+   would break an existing event is a new `.v<n+1>`. The answer goes in the brief's `## Events`.
+
 Each answer opens its own branch: name a screen and the frontier gains what is on it, who reaches
 it, and what happens when its data is missing.
 

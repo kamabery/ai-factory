@@ -70,6 +70,11 @@ id (the script assigns it).
   ``- flags: `factory check flags --flag <key>` ``, Scope: In covers `flags.json`, and the ACs cover the feature
   both off (unreachable, as before) and on. The dashboard session refuses a spec on such a repo with no flag
   decision, or a key with no `factory check flags --flag <key>` gate line. A repo with no `flags.json` has no `## Flag`.
+- **Events (repo with `events/asyncapi.yaml` only):** every spec gets an `## Events` section with one line, `- Events: none`
+  or `- Events: publishes <type>[, <type>]; consumes <type>[, <type>]` (leave out an empty half), from the brief's
+  `## Events`. With a type, the spec's Gate also has ``- events: `factory check events --event <type>` ``, one `--event`
+  per type on one line, Scope: In covers `events/**`, and an AC proves each event is published or handled. The dashboard
+  session refuses a spec on such a repo with no events decision, or a type the gate line does not name.
 - **Risks** names the security, data, contract or UX risks the reviewers should look at first.
 - Respect the target's own `CLAUDE.md` rules, if it has one.
 - If the brief is too vague to spec (you cannot write a single observable AC), write **no** spec

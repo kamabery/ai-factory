@@ -2,6 +2,7 @@ using System.Text.Json.Nodes;
 using Factory.Cli;
 using Factory.Cli.Abstractions;
 using Factory.Core;
+using Factory.Core.Abstractions;
 using Factory.Store.Abstractions;
 using NSubstitute;
 
@@ -32,7 +33,7 @@ public class CheckTelemetryCommandTests : CommandTestBase
     [Fact]
     public void Is_the_board_side_of_check_and_the_file_check_leaves_telemetry_to_it()
     {
-        IStandaloneCommand file = new CheckCommand(new CliEnvironment(new Dictionary<string, string?>(), "w", "\n", "a", "t", "b"), Files);
+        IStandaloneCommand file = new CheckCommand(new CliEnvironment(new Dictionary<string, string?>(), "w", "\n", "a", "t", "b"), Files, Substitute.For<IGitClient>());
 
         Assert.Equal("check", Sut.Name);
         Assert.False(file.Accepts(["telemetry", "J-001"]));

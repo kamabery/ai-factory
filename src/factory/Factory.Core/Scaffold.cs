@@ -10,6 +10,7 @@ public static partial class Scaffold
     /// <summary>The last command of an <c>appservice-free</c> scaffold: the factory CLI, which the canary runs in process.</summary>
     public const string HostingCommand = "factory scaffold-hosting appservice-free";
     public const string EntraCommand = "factory scaffold-entra";
+    public const string EventsCommand = "factory scaffold-events";
 
     /// <summary>The <c>db</c> values, in the order the idea session offers them.</summary>
     public static readonly IReadOnlyList<string> Dbs = ["sqlite", "sqlserver", "postgres", "none"];
@@ -53,7 +54,7 @@ public static partial class Scaffold
         if (PsJsonReader.Is(ui, "react")) cmds.Add("aspire-addon add ui-react");
         else if (PsJsonReader.Is(ui, "blazor")) cmds.Add("aspire-addon add ui-blazor --web true --maui false");
         else if (PsJsonReader.Is(ui, "blazor-maui")) cmds.Add("aspire-addon add ui-blazor --web true --maui true");
-        if (PsJsonReader.Truthy(sc["events"])) cmds.Add("aspire-addon add events");
+        if (PsJsonReader.Truthy(sc["events"])) cmds.AddRange(["aspire-addon add events", EventsCommand]);
         if (PsJsonReader.Truthy(sc["auth"])) cmds.AddRange(["aspire-addon add auth", EntraCommand]);
         if (PsJsonReader.Is(PsJsonReader.Str(sc["hosting"]), ScaffoldHosting.AppServiceFree)) cmds.Add(HostingCommand);
         return cmds;

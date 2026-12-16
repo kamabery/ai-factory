@@ -131,6 +131,24 @@ public sealed class PluginTests
         Assert.Contains("- Flag: <key>", File.ReadAllText(Plugin("agents", "approver.md")));
     }
 
+    // Spec 29: a feature on a repo with events/asyncapi.yaml names its integration events, and the document changes before the code.
+    [Fact]
+    public void The_grill_templates_and_agents_carry_the_events_decision()
+    {
+        string Template(string name) => File.ReadAllText(GitHubStub.RepoFile("factory", "templates", name));
+
+        Assert.Contains("## Events", Template("brief.md"));
+        Assert.Contains("- Events: <publishes <type>; consumes <type> | none>", Template("spec.md"));
+        Assert.Contains("Does this publish or consume integration events?", File.ReadAllText(Plugin("skills", "grill", "SKILL.md")));
+        foreach (var prompt in new[] { Plugin("agents", "spec-writer.md"), Plugin("prompts", "idea-api.md"), Plugin("skills", "idea", "SKILL.md") })
+            Assert.Contains("factory check events --event <type>", File.ReadAllText(prompt));
+        var builder = File.ReadAllText(Plugin("agents", "builder.md"));
+        Assert.Contains("- Events:", builder);
+        Assert.Contains("before the code", builder);
+        Assert.Contains("- Events:", File.ReadAllText(Plugin("agents", "approver.md")));
+        Assert.Contains("when AC1 lists `factory scaffold-events`, run it right after `aspire-addon add events`", Template("bootstrap.md"));
+    }
+
     // J-053: its spec's IaC gate line dropped -var-file, so two terraform test runs could never pass and the builder blocked.
     [Fact]
     public void The_spec_writer_copies_the_iac_test_gate_line_with_its_var_file()

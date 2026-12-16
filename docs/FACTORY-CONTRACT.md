@@ -139,7 +139,7 @@ Scaffold options (`-Scaffold <json>` on `new-idea`, `idea.scaffold` on the board
 | `resource` | `^[A-Z][A-Za-z0-9]*$`; the templates' `--resource`; not `Flag`, which the templates' feature-flag API already uses (its `FlagsController`, spec 28): `scaffold resource 'Flag' is taken by the templates' feature-flag API (FlagsController); name the resource something else` |
 | `db` | `sqlite`, `sqlserver`, `postgres`, `none` (no SQL database: the data lives in Table Storage, the templates' `--dbProvider none`) |
 | `ui` | `react`, `blazor`, `blazor-maui`, `none` |
-| `events` | `true` / `false`; the event store follows `db` (fisher, polecat, marten); refused with `db: none`, which has no event store |
+| `events` | `true` / `false`; the event store follows `db` (fisher, polecat, marten); refused with `db: none`, which has no event store. Adds the scaffold command [`factory scaffold-events`](#factory-commands) after `aspire-addon add events` (spec 29) |
 | `auth` | optional, `true` / `false`: sign-in (`aspire-addon add auth`: Keycloak locally, Entra External ID in Azure); refused with `ui: none`. Adds the scaffold command [`factory scaffold-entra`](#factory-commands) after `aspire-addon add auth` (spec 28 step 5i, J-050), so the target commits the previews' External tenant |
 | `hosting` | optional, `containerapps` (the default) / `appservice-free` (spec 28): the template's App Service F1 hosting, the API serving the UI. `appservice-free` is refused with `events: true` (the API alone is hosted) and with `db: sqlite` (its file share mounts into Container Apps), as the template's guards refuse them, and adds a last scaffold command, [`factory scaffold-hosting appservice-free`](#factory-commands) |
 
@@ -185,6 +185,8 @@ a shell is written instead as:
   (`factory check file docs/ADR-001.md --heading "^Decision$" --contains "Postgres"`);
 - a check of the target's feature flags: [`factory check flags`](#factory-commands) (spec 28), with a `--flag <key>`
   for the spec's `- Flag:` line (`factory check flags --flag tags-page`);
+- a check of the target's integration events: [`factory check events`](#factory-commands) (spec 29), with an
+  `--event <type>` for each type on the spec's `- Events:` line (`factory check events --event todo.completed.v1`);
 - a `cd`: the tool's own directory flag or path (`dotnet test src/api`, `npm --prefix src/ui run build`,
   `terraform -chdir=IaC validate`);
 - a sequence or a condition (`npm ci` only when the lock file changed): one gate line per step, or a script the target
@@ -438,6 +440,27 @@ human. So, when the session's clone (`session.json.checkout`) has a `flags.json`
   template's flag client on the server and in the UI, and tests the feature off and on. The approver checks the
   line was honoured: `ESCALATE` when the feature is reachable with the flag off. Factory jobs never write a flag's
   value in any environment (roadmap 28, F16).
+
+**A feature on an events repo names its events (spec 29).** A repo with an `events/asyncapi.yaml` (a template-projects
+scaffold with `events: true`) describes its integration events there, and its contracts are generated from it at build.
+So, when the session's clone (`session.json.checkout`) has an `events/asyncapi.yaml`:
+- The grill asks, for the idea, "Does this publish or consume integration events?", and the brief records the answer
+  under `## Events`: each type (`<resource>.<past-tense>.v<n>`, such as `todo.completed.v1`) and its direction, or `none`.
+- The spec-writer gives **every** spec an `## Events` section with one line, `- Events: none` or
+  `- Events: publishes <type>[, <type>]; consumes <type>[, <type>]`, with either half left out when it is empty. With a
+  type, the spec's `## Gate` has ``- events: `factory check events --event <type>` ``, one `--event` per type (see
+  [factory check events](#factory-commands)), and its Scope covers `events/**`. A repo with no `events/asyncapi.yaml`
+  has no `## Events`.
+- `submit_specs` and `revise_spec` answer a tool error, so the model rewrites the spec: `spec <k> has no events decision:
+  this repo has events/asyncapi.yaml, so add '## Events' with '- Events: publishes <type>; consumes <type>' or
+  '- Events: none'`, or, for types the gate does not name, `spec <k> names <type>[, <type>], so its ## Gate needs a
+  'factory check events --event <type>[ --event <type>]' line`, listing the missing ones. An `- Events:` line outside
+  `## Events`, or that is neither form, counts as no decision. In the CLI fallback the rule is the idea skill's check and
+  the spec-writer's instructions; nothing refuses there.
+- The builder, given types, changes `events/asyncapi.yaml` and `events/schemas/` **before** the code, builds (which
+  regenerates the contracts) and writes the publisher or handler against the generated types. A breaking change to an
+  existing event is a new `.v<n+1>` message beside the old one, never an edit to it. The approver checks that the line
+  matches the diff to `events/asyncapi.yaml`.
 
 **A New repo idea (spec 22).** Scaffolding a repo and building a feature are two ideas. A **New repo** idea
 (`kind: "repo"`) is grilled about the repo name, its scaffold options, the app's purpose and users, its Home and
@@ -1510,6 +1533,40 @@ key` or `flag '<key>' has no boolean default` (n counted from 1); `has '<key>' m
 argument that is not an option, a `--flag` with no value) prints `check refused: <reason>` and exits 2. It reads no
 state and takes no board lock.
 
+**`factory check events [--event <type>]...`** (spec 29) is a gate's check of the target's integration events, from the
+current directory (the clone's root). The document is `events/asyncapi.yaml` there, and each message under
+`components.messages` is an event. It is not a whole AsyncAPI or JSON Schema validator: it checks what the template's
+generator and the rules below rely on, and the build refuses what the generator cannot map. The generated contracts are
+made on every build and never committed, so there is no stale copy to check for. It prints nothing and exits 0, or prints
+one `check failed: events/asyncapi.yaml <what>` line per failed check and exits 1:
+- `is not valid YAML: <reason>` or `is not an AsyncAPI 3 document` (then nothing else);
+- for each message: `message '<name>' is not named <resource>.<past-tense>.v<n>`; `message '<name>' has no type, source and
+  dataschema consts in headers.properties` (naming those missing); `message '<name>' has the type '<type>'` when its type is not its name;
+  `declares the type '<type>' more than once`; `message '<name>' has no payload $ref`; `message '<name>': <path> does not
+  exist`, `is not valid JSON: <reason>`, `is not an object schema with properties`, or `requires '<p>', which it does not declare`;
+- `breaks '<type>': <change>; a breaking change is a new .v<n+1> message`, against the commit the branch
+  left its base at (`git merge-base HEAD <base>`, the base being `factory/base` in a job's clone, else `origin/main`). The changes are `'<p>' was removed`, `'<p>' changed type`, `'<p>' is
+  now required` (a new property or an old one) and `'<p>' is no longer required`. A property's type is everything in its
+  schema but `title`, `description`, `examples`, `default` and `$comment`. A new optional property passes. With neither base, or no document there
+  that can be read, nothing is compared;
+- `'<type>' is written as a string in <path>:<line>; use CloudEventTypes` for a C# or Razor string literal that is exactly a
+  declared type, in the files `check flags` scans (tests may write one out: they pin the wire);
+- `has no '<type>', which --event names`.
+A declared event whose generated record (`todo.completed.v1` is `TodoCompletedV1`) appears in none of those files is an
+orphan: `check warning: events/asyncapi.yaml has '<type>', published and consumed nowhere`. An event the base has and this document does not is
+`check warning: events/asyncapi.yaml no longer has '<type>'; nothing may still consume it`. A warning does not fail the check. With no
+`events/asyncapi.yaml` it prints `events: no events/asyncapi.yaml, nothing to check` and exits 0, unless an `--event` is
+given (`check failed: events/asyncapi.yaml does not exist`, exit 1). A usage error prints `check refused: <reason>` and
+exits 2. It reads no state and takes no board lock.
+
+**`factory scaffold-events`** (spec 29) is the scaffold command after `aspire-addon add events`: the template leaves
+`include_events = false` in `IaC/envs/<env>.tfvars`, and the events app's precondition refuses to plan without it. From
+the current directory (the scaffold's root), in every `IaC/envs/*.tfvars` it sets `include_events = true`: the line that
+sets it is replaced, and a missing one is added at the end. The file keeps its line endings. It prints `scaffold-events:
+<path> set` per file (the path relative, with `/`) and exits 0. It exits 2 with `scaffold-events refused: no
+IaC/envs/*.tfvars here; run it in the scaffold's root after dotnet new`, or, for any argument, `scaffold-events refused:
+usage: factory scaffold-events`. It reads no state and takes no board lock; run again, it changes nothing.
+
 **`factory scaffold-hosting appservice-free`** (spec 28) is the last scaffold command of a target whose
 [scaffold options](#targets) say `hosting: appservice-free`: the template sets hosting in `IaC/envs/<env>.tfvars`, not
 through a `dotnet new` option. From the current directory (the scaffold's root), in every `IaC/envs/*.tfvars` it sets
@@ -2144,7 +2201,7 @@ it is due" above) and exits 0.
 1a. Wakes the platform when it is not `awake` (phase `wake`), as `deploy` does.
 2. Scaffolds into `<work>\canary` (emptied first): `dotnet new aspire-base -n <name> -o .
    --dbProvider <db> --resource <resource>`, then `aspire-addon add ui-<ui>` (and `add auth` when
-   the options say so, and `factory scaffold-hosting appservice-free`, run in process, for that hosting) - the commands a bootstrap job runs, with no agent.
+   the options say so, `factory scaffold-events` for `events`, and `factory scaffold-hosting appservice-free` for that hosting, both run in process) - the commands a bootstrap job runs, with no agent.
 3. Creates the repo if it is missing (private, as `checkout` does) and force-pushes the scaffold to
    its `main`, where GitHub looks for `deploy.yml`.
 4. Deploys it as environment `j000` through the same steps as

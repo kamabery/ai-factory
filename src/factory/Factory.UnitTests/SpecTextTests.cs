@@ -219,4 +219,26 @@ public class SpecTextTests
     {
         Assert.Null(SpecText.FlagDecision(Lines($"# Spec: S\n{body}\n")));
     }
+
+    [Theory]
+    [InlineData("- Events: none", "")]
+    [InlineData("* Events: publishes todo.completed.v1", "todo.completed.v1")]
+    [InlineData("- Events: consumes todo.completed.v1, todo.closed.v2  ", "todo.completed.v1 todo.closed.v2")]
+    [InlineData("- Events: publishes project.progressed.v1; consumes todo.completed.v1", "project.progressed.v1 todo.completed.v1")]
+    public void An_events_line_names_its_types(string line, string types)
+    {
+        Assert.Equal(types, string.Join(' ', SpecText.EventsDecision(Lines($"# Spec: S\n## Events\n{line}\n## Risks\n- none"))!));
+    }
+
+    [Theory]
+    [InlineData("## Scope\n- Events: none")]                                       // outside the Events section
+    [InlineData("## Events\n- Events: publishes <type>; consumes <type>")]         // the template's placeholder
+    [InlineData("## Events\n- Events: todo.completed.v1")]                         // no direction
+    [InlineData("## Events\n- Events: publishes todo.completed")]                  // no version
+    [InlineData("## Events\n- Events: none, it is a bug fix")]                     // a reason belongs on its own line
+    [InlineData("## Events\n- Events:")]
+    public void Anything_else_is_no_events_decision(string body)
+    {
+        Assert.Null(SpecText.EventsDecision(Lines($"# Spec: S\n{body}\n")));
+    }
 }

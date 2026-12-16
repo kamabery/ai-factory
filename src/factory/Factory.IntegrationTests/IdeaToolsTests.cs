@@ -208,4 +208,29 @@ public sealed class IdeaToolsTests : IDisposable
         Assert.Equal(new ToolAnswer("wrote 1 spec(s); the human now decides each one in the panel"),
             Call("submit_specs", $$"""{"specs":[{"k":1,"markdown":{{Json("# Spec: Tags\n")}}}]}"""));
     }
+
+    // Spec 29: a repo with events/asyncapi.yaml names each feature's integration events, and its gate checks they are declared.
+    [Fact]
+    public void Every_spec_on_an_events_repo_names_its_events_and_the_gate_checks_each()
+    {
+        Directory.CreateDirectory(Path.Combine(_target, "events"));
+        File.WriteAllText(Path.Combine(_target, "events", "asyncapi.yaml"), "asyncapi: 3.0.0");
+        Session("""{"id":"S-001","target":"a/b","checkout":"CHECKOUT","idea":"I-001","scaffold":null,"specs":[]}""");
+        const string line = "## Events\n- Events: publishes b.done.v1; consumes a.done.v1\n";
+        var none = Json("# Spec: Fix\n## Events\n- Events: none\n");
+        var half = Json($"# Spec: B\n## Gate\n- events: `factory check events --event b.done.v1`\n{line}");
+        var both = Json($"# Spec: B\n## Gate\n- events: `factory check events --event b.done.v1 --event a.done.v1`\n{line}");
+        const string missing = "spec 2 names a.done.v1, so its ## Gate needs a 'factory check events --event a.done.v1' line";
+
+        Assert.Equal(new ToolAnswer("spec 2 has no events decision: this repo has events/asyncapi.yaml, so add '## Events' with '- Events: publishes <type>; consumes <type>' or '- Events: none'", true),
+            Call("submit_specs", $$"""{"specs":[{"k":1,"markdown":{{none}}},{"k":2,"markdown":{{Json("# Spec: B\n")}}}]}"""));
+        Assert.Equal(new ToolAnswer("spec 2 names b.done.v1, a.done.v1, so its ## Gate needs a 'factory check events --event b.done.v1 --event a.done.v1' line", true),
+            Call("submit_specs", $$"""{"specs":[{"k":1,"markdown":{{none}}},{"k":2,"markdown":{{Json($"# Spec: B\n{line}")}}}]}"""));
+        Assert.Equal(new ToolAnswer(missing, true), Call("submit_specs", $$"""{"specs":[{"k":1,"markdown":{{none}}},{"k":2,"markdown":{{half}}}]}"""));
+        Assert.Equal(new ToolAnswer("wrote 2 spec(s); the human now decides each one in the panel"),
+            Call("submit_specs", $$"""{"specs":[{"k":1,"markdown":{{none}}},{"k":2,"markdown":{{both}}}]}"""));
+
+        Assert.Equal(new ToolAnswer(missing, true), Call("revise_spec", $$"""{"k":2,"markdown":{{half}}}"""));
+        Assert.Equal(new ToolAnswer("spec 2 revised"), Call("revise_spec", $$"""{"k":2,"markdown":{{none}}}"""));
+    }
 }

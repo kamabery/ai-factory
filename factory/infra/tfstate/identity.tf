@@ -48,6 +48,7 @@ locals {
     "0a9a7e1f-b9d0-4cc4-a60d-0319b160aaa3", # Storage Table Data Contributor
     "b7e6dc6d-f1e8-4753-8033-0f276bb0955b", # Storage Blob Data Owner
     "090c5cfd-751d-490a-894a-3ce6f1109419", # Azure Service Bus Data Owner
+    "d5a91429-5739-47e2-a06b-3470a27159e7", # EventGrid Data Sender
   ]
   grantable = "ForAnyOfAnyValues:GuidEquals {${join(", ", local.grantable_roles)}}"
 }
