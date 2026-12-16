@@ -1,6 +1,7 @@
 # 29: Integration events from the spec: an `- Events:` line, `factory check events`, and CloudEvents on the trace
 
-**Status:** grilled 2026-12-03, checked against main and C8-C11 added 2026-12-15; the template half is first. **Branch:**
+**Status:** grilled 2026-12-03, checked against main and C8-C11 added 2026-12-15. The template half merged 2026-12-16
+(https://github.com/kamabery/template-projects/pull/24). The factory half is built, and `factory/infra/tfstate` is applied (2026-12-16; `previews` had nothing to change). The proof app is not started. **Branch:**
 `feature/29-cloudevents`, in the worktree `D:\code\ai-factory-29`, restacked on main (c993e5e) 2026-12-15. **Depends on:** 28, and the template-projects
 spec `specs/cloudevents-asyncapi.md` merged. Proven on the local board only (README, "Both boards at the end").
 
@@ -94,6 +95,20 @@ Contract first (`docs/FACTORY-CONTRACT.md`): "Gate", "`factory` commands", the s
 
 - Kafka, RabbitMQ and other bindings, a schema registry, an AsyncAPI docs page on the dashboard, domain events as
   CloudEvents, the cloud board (one release at the end), and Phase 6.
+
+## Built (2026-12-16)
+
+The contract has the details. What differs from the text above, and why:
+- **The gate names the types.** `factory check events --event <type>` takes them from the gate line, as `check flags --flag` does: the
+  spec is not in the job's clone. `submit_specs` refuses a spec whose gate leaves one out.
+- **No stale-contract check.** The template generates the contracts on every build and commits none, so nothing can be stale.
+- **Not a whole AsyncAPI validator.** It checks what the generator and these rules rely on. The build refuses the rest.
+- **The base is where the branch left it** (`git merge-base`), so an event merged later elsewhere is not called broken here.
+  A property that is no longer required also counts as a break: a consumer may rely on it.
+- **A removed event is a warning**, or none could ever be retired. The approver escalates one the spec does not explain.
+- **`check telemetry -Event <type> -Writes <file>`** sends 1 to 10 writes, because one event can take several (create, then
+  complete), under one new trace id with the read's authorization header. It needs a front end, as step 7b does, so **the proof app needs one**.
+- **`factory scaffold-events`** is the command that sets `include_events`.
 
 ## Tests
 

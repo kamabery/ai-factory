@@ -13,4 +13,10 @@ public interface ITelemetryProof
     /// <paramref name="lines"/> gets the <c>## Telemetry</c> section's lines, the read step's screenshots go to <paramref name="shots"/>.
     /// </summary>
     TelemetryOutcome Prove(IReadOnlyDictionary<string, string?> outputs, JsonObject? urls, string shots, List<string> lines);
+
+    /// <summary>
+    /// Proves one integration event (spec 29): the read step, then the writes in <paramref name="writes"/> (a checked JSON file)
+    /// under a trace of their own, in which <paramref name="type"/>'s producer and consumer spans must share an event id.
+    /// </summary>
+    TelemetryOutcome ProveEvent(IReadOnlyDictionary<string, string?> outputs, JsonObject? urls, string shots, string type, string writes, List<string> lines);
 }

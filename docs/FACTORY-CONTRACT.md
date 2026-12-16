@@ -866,6 +866,11 @@ the feature's read is `CHANGES` (the feature does not read its flag), with the f
 that is false is a Note: the flag store has not registered the key on `preview` (deploy step 6a skipped, or the
 row was turned off), which is not the job's code. `check telemetry` itself never requires a flag.
 
+**A job that publishes or consumes events (spec 29).** When the spec's `- Events:` line ([Ideas](#ideas)) names a type, the
+agent writes the feature's writes to a file in its scratch space and runs `check telemetry <id> -Event <type> -Writes <file>` for each
+type. `no consumer span` or `no producer span` that the job's code explains is `CHANGES`, with the file:line. A consumed
+type with no publisher in this repo cannot be written from here: it is judged from the code, and is a Note.
+
 **App Service's warm-up probe.** An App Service app logs `GET /robots933456.txt` answering 404 on every start: the
 platform's own warm-up request, not the app's. The agent never counts it as an application error or a failed request.
 
@@ -1605,6 +1610,23 @@ Windows path before the CLI sees it. A path that is a drive path (`C:/Program Fi
 telemetry refused: -Read '<path>' is a file path, not a page (Git Bash rewrites a leading /): write it without the
 /, as -Read notes`.
 
+`-Event <type> -Writes <file>` (spec 29, C11) proves one integration event instead: the CLI makes the write that publishes it,
+and the event's producer and consumer must share one trace. The agent never writes over HTTP itself. `<file>` is a JSON
+array of 1 to 10 writes, sent in order: `{ "path": "/api/events/todos/{todoId}/complete", "method": "POST", "body": { } }`, where
+`path` starts with `/api/` (the front end's way to the API), `method` is `POST` (the default), `PUT`, `PATCH` or `DELETE`,
+`body` is optional JSON, and `{todoId}` is that top-level property of the latest answer that had one. The steps:
+1. The read step runs as above (on `-Read`'s page, else `trace_page_path`), so the writes carry the signed-in user's
+   authorization header. Then it sends the writes to the front end's origin, all under one new trace id. One that does not answer 2xx is a
+   miss: `read step: write POST <path> answered <status>`.
+2. Application Insights is polled, as step 7b does, for the spans of that trace whose `cloudevents.event_type` is `<type>`:
+   `dependencies` are producers, `requests` are consumers. It passes when one of each has the same `cloudevents.event_id`, and
+   prints `event: <type> <event id>: <producer role> -> <consumer role>`. Two consumer rows for one delivery (the Functions host
+   and its worker) are not a fault.
+3. At the deadline the miss says which end is absent: `no producer span for <type> in trace <id>`, or `no consumer span for
+   <type> <event id> in trace <id>`, after a `row:` line per span seen.
+The skips are step 7b's, so an app with no front end has no event proof. Either option without the other, a type that is not
+`<name>.v<n>`, or a file that is missing or not of that shape is refused: `check telemetry refused: <reason>`.
+
 **`factory query telemetry <J-NNN> -File <kql>`** (spec 27) runs the KQL in the file once against the job's
 Application Insights (the preview's `application_insights_app_id` output), through the same `az rest` post to `/v1/apps/<id>/query`
 as step 7b, and prints the rows as a JSON array of objects, one per row, keyed by column. It is read-only by
@@ -1680,7 +1702,7 @@ it writes no specs.
 | `resume <id>` (`ready` or `blocked` with flag `usage-limit`: back to Approved, to continue its claude session in the stage it stopped in) | the server (**Resume**), a human |
 | `canary [-Force] [-Full] [-Retry] [-Due]` (see [Canary](#canary)) | the runner (before a deployable job), the server (**Run canary**; `-Due` for the due chip), a human |
 | `destroy <id>` (any stage; a no-op without a preview) · `qa-login <id>` (prints the preview's QA user and password) | the server (**Tear down**, **QA login**), and `merge`/`discard` |
-| `check telemetry <id> [-Read <path>]` (re-runs [deploy step 7b](#deploy) against the job's live preview, writing nothing to the board; see `factory check telemetry` above) · `query telemetry <id> -File <kql>` (one read-only query of its Application Insights) · `probe dependency <id> [-Restore]` (the advisory dependency probe; see above) | a human, the SRE agent (spec 27) |
+| `check telemetry <id> [-Read <path>] [-Event <type> -Writes <file>]` (re-runs [deploy step 7b](#deploy) against the job's live preview, writing nothing to the board; see `factory check telemetry` above) · `query telemetry <id> -File <kql>` (one read-only query of its Application Insights) · `probe dependency <id> [-Restore]` (the advisory dependency probe; see above) | a human, the SRE agent (spec 27) |
 | `platform status\|start\|sleep` (see [The platform](#the-platform)) | the server (the platform chip), `deploy` and `canary` (start), a human |
 | `sweep` · `canary-destroy` (see [Deploy](#deploy) and [Canary](#canary)) | the server at startup and the runner when it drains; `canary` and `sweep` start `canary-destroy` |
 | `event <json \| -Job -Idea -Kind -Agent>`, or `event` alone: a `SubagentStart` / `SubagentStop` hook payload on stdin, which appends `agent-start` or `agent-stop` for `FACTORY_JOB` (else `FACTORY_IDEA`; neither set, nothing), the plugin's `factory:` prefix stripped and an empty `agent_type` (Claude Code's internal agents) skipped; `agent-start` adds `agentId` and `transcript` (`<transcript_path without .jsonl>/subagents/agent-<agent_id>.jsonl`). The hook form prints nothing and always exits 0, so a hook never breaks a session | the plugin's hooks |

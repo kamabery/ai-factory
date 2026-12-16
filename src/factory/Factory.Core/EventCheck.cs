@@ -74,7 +74,7 @@ public static partial class EventCheck
         var before = failures.Count;
         void Fail(string what) => failures.Add(Failed(what));
 
-        if (!VersionedType().IsMatch(name)) Fail($"message '{name}' is not named <resource>.<past-tense>.v<n>");
+        if (!IsType(name)) Fail($"message '{name}' is not named <resource>.<past-tense>.v<n>");
         var attributes = Map(Map(message, "headers"), "properties");
         var missing = Attributes.Where(a => string.IsNullOrEmpty(Const(attributes, a))).ToList();
         if (missing.Count > 0) Fail($"message '{name}' has no {Join(missing)} const{(missing.Count > 1 ? "s" : "")} in headers.properties");
@@ -170,6 +170,9 @@ public static partial class EventCheck
     private static string Failed(string what) => $"check failed: {Manifest} {what}";
 
     private static string Warning(string what) => $"check warning: {Manifest} {what}";
+
+    /// <summary>Whether <paramref name="type"/> is named as an integration event is: <c>&lt;resource&gt;.&lt;past-tense&gt;.v&lt;n&gt;</c>.</summary>
+    public static bool IsType(string type) => VersionedType().IsMatch(type);
 
     // The template's generator takes exactly these names.
     [GeneratedRegex(@"^[a-z][a-z0-9-]*(\.[a-z][a-z0-9-]*)*\.v[1-9][0-9]{0,8}$")]

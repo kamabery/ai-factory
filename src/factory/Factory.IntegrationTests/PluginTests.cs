@@ -146,6 +146,7 @@ public sealed class PluginTests
         Assert.Contains("- Events:", builder);
         Assert.Contains("before the code", builder);
         Assert.Contains("- Events:", File.ReadAllText(Plugin("agents", "approver.md")));
+        Assert.Contains("factory check telemetry <id> -Event <type> -Writes <file>", File.ReadAllText(Plugin("agents", "sre.md")));
         Assert.Contains("when AC1 lists `factory scaffold-events`, run it right after `aspire-addon add events`", Template("bootstrap.md"));
     }
 

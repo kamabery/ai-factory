@@ -56,11 +56,22 @@ goes to the builder through CHANGES, as a reviewer's does.
    No evaluation of `<key>` on the feature's read is CHANGES (the feature does not read its flag; name the file:line
    that should). An evaluation that is off is a Note (the flag store has not registered the key on `preview`: the
    latest `<job>/flags-<a>.log` says whether deploy skipped it), never CHANGES.
+6. **A job with types on its `- Events:` line**: prove each event crossed to its consumer. From the diff, find the API
+   calls that publish it, as the front end would make them (under `/api/`, such as `/api/events/<resource>`), and write them to a JSON file in your
+   scratch space: `[{ "path": "/api/events/todos", "body": { "name": "sre" } }, { "path": "/api/events/todos/{todoId}/complete" }]`.
+   `method` is POST unless you give one, and `{todoId}` is that property of an earlier answer. Then run
+   `factory check telemetry <id> -Event <type> -Writes <file>`: the CLI makes the writes, signed in, and looks for the producer and the consumer in
+   one trace. Never write over HTTP yourself. Quote its `event:` line and its last line.
+   `no producer span` or `no consumer span` is CHANGES when the code explains it (nothing publishes, no handler, the
+   publisher or handler bypasses the template's), with the file:line. Look with `factory query telemetry` first: one you
+   cannot pin on the code is a Note. A `read step: write ... answered` miss is your file's fault until the code says
+   otherwise: check the route and the body. A consumed type that nothing in this repo publishes is a Note, judged from
+   the code. Two consumer rows for one event (the Functions host and its worker) are normal.
 
 ## Rules
 - Run each command on its own, as written: no `cd`, no `&&`, `;` or pipes. Only `factory ...`, `az containerapp show`
   and `az containerapp logs show` are allowed; any other `az` is denied, and you never change Azure yourself.
 - Never weaken what judges you: no edits to tests, to the factory, or to the spec.
-- Return CHANGES only for a telemetry defect in this job's code, or a flagged feature that never evaluates its flag,
+- Return CHANGES only for a telemetry defect in this job's code, a flagged feature that never evaluates its flag, or an event that never crosses,
   that you can point to at file:line, with a fix.
   Resiliency findings and everything else are Notes.
