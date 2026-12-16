@@ -114,7 +114,7 @@ the simulator at a stub.
   the project from the `template-projects` templates: the builder runs `/aspire-starter:boot-strap-app`
   with every answer supplied (no interview, no pack install, no graphify phase), so the add-ons go
   through the `aspire-addon` CLI and the gate adds `dotnet build .aspire/apphost.cs` and
-  `aspire-addon infra check`. Its acceptance criteria require a clean tree after every Gate command, with any file a
+  `aspire-addon infra check`, and `factory check events` when the options turn events on. Its acceptance criteria require a clean tree after every Gate command, with any file a
   command regenerates committed (J-049: `npm run build` re-sorted the scaffold's `routeTree.gen.ts`, and `merge`
   refuses a dirty work dir). The idea waits (`waiting`) until that job is
   merged; the merge releases it (`drafting`), and the human resumes it with `/factory:idea I-NNN`,

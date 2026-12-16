@@ -14,6 +14,7 @@ public static partial class BootstrapSpec
     {
         var n = PsJsonReader.Text(sc["name"]);
         List<string> gate = [$"- build: `dotnet build {n}.slnx`", $"- test: `dotnet test {n}.slnx`", "- apphost: `dotnet build .aspire/apphost.cs`", "- infra: `aspire-addon infra check`"];
+        if (PsJsonReader.Truthy(sc["events"])) gate.Add("- events: `factory check events`");
         if (PsJsonReader.Is(PsJsonReader.Str(sc["ui"]), "react")) gate.AddRange(UiGate);
         var values = new Dictionary<string, string>
         {
