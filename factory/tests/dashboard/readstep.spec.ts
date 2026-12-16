@@ -1,7 +1,7 @@
 import { test, expect } from '@playwright/test';
 import { spawn } from 'node:child_process';
 import { createServer, type Server } from 'node:http';
-import { mkdtempSync } from 'node:fs';
+import { mkdtempSync, writeFileSync } from 'node:fs';
 import type { AddressInfo } from 'node:net';
 import os from 'node:os';
 import path from 'node:path';
@@ -14,8 +14,20 @@ const script = path.resolve(import.meta.dirname, '../../scripts/signin-smoke.mjs
 // server-rendered front end.
 // /api/items/0 is the miss read (spec 27): it answers `miss` (404 by default) when it carries the list call's
 // authorization header, else 401, as a signed-in API would.
+const writes: { method?: string; url?: string; authorization?: string; traceparent?: string; type?: string; body: string }[] = [];
 function frontEnd(api: number, delay = 0, miss = 404): Promise<Server> {
   const server = createServer((req, res) => {
+    // Spec 29: the event proof's writes. A create answers its id; anything under /api/events/broken answers 500.
+    if (req.method !== 'GET') {
+      let body = '';
+      req.on('data', (d) => { body += d; });
+      req.on('end', () => {
+        writes.push({ method: req.method, url: req.url, authorization: req.headers.authorization, traceparent: req.headers.traceparent as string, type: req.headers['content-type'], body });
+        res.writeHead(req.url === '/api/events/broken' ? 500 : req.url === '/api/events/todos' ? 201 : 202, { 'content-type': 'application/json' });
+        res.end(req.url === '/api/events/todos' ? '{"todoId":"t 7"}' : '');
+      });
+      return;
+    }
     if (req.url === '/api/auth/config') { res.writeHead(200, { 'content-type': 'application/json' }); res.end('{}'); return; }
     if (req.url === '/api/items/0') { res.writeHead(req.headers.authorization === 'Bearer t1' ? miss : 401); res.end(); return; }
     if (req.url === '/api/items') { setTimeout(() => { res.writeHead(api, { 'content-type': 'application/json' }); res.end('[]'); }, delay); return; }
@@ -30,14 +42,61 @@ function frontEnd(api: number, delay = 0, miss = 404): Promise<Server> {
 }
 
 // Async: a spawnSync would block this process, and with it the front end above.
-function read(server: Server, page: string, seconds: number): Promise<{ code: number | null; out: string }> {
+function read(server: Server, page: string, seconds: number, ...extra: string[]): Promise<{ code: number | null; out: string }> {
   const url = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
   const shots = mkdtempSync(path.join(os.tmpdir(), 'readstep-'));
-  const child = spawn('node', [script, '--url', url, '--shots', shots, '--seconds', String(seconds), '--read', page], { stdio: ['ignore', 'pipe', 'pipe'] });
+  const child = spawn('node', [script, '--url', url, '--shots', shots, '--seconds', String(seconds), '--read', page, ...extra], { stdio: ['ignore', 'pipe', 'pipe'] });
   let out = '';
   child.stdout.on('data', (d) => { out += d; });
   return new Promise((resolve) => child.on('close', (code) => resolve({ code, out })));
 }
+
+// Spec 29 (C11): the CLI's writes that publish an event, signed in as the read was and under one trace.
+test.describe('the event writes', () => {
+  const trace = '0123456789abcdef0123456789abcdef';
+  const file = (steps: unknown) => {
+    const f = path.join(mkdtempSync(path.join(os.tmpdir(), 'writes-')), 'writes.json');
+    writeFileSync(f, JSON.stringify(steps));
+    return ['--writes', f, '--trace', trace];
+  };
+
+  test('are sent in order after the read, with its authorization header, one trace id and ids from earlier answers', async () => {
+    writes.length = 0;
+    const server = await frontEnd(200);
+    try {
+      const r = await read(server, '/items', 20, ...file([{ path: '/api/events/todos', body: { name: 'a' } }, { path: '/api/events/todos/{todoId}/complete', method: 'PUT' }]));
+      expect(r.out).toContain('step: write POST /api/events/todos 201');
+      expect(r.out).toContain('step: write PUT /api/events/todos/t%207/complete 202');
+      expect(r.code).toBe(0);
+      expect(writes.map((w) => [w.method, w.url, w.authorization, w.body])).toEqual([
+        ['POST', '/api/events/todos', 'Bearer t1', '{"name":"a"}'], ['PUT', '/api/events/todos/t%207/complete', 'Bearer t1', '']]);
+      expect(writes[0].type).toContain('application/json');
+      for (const w of writes) expect(w.traceparent).toMatch(new RegExp(`^00-${trace}-[0-9a-f]{16}-01$`));
+    } finally { server.close(); }
+  });
+
+  test('stop at the first that does not answer 2xx', async () => {
+    writes.length = 0;
+    const server = await frontEnd(200);
+    try {
+      const r = await read(server, '/items', 20, ...file([{ path: '/api/events/broken' }, { path: '/api/events/todos' }]));
+      expect(r.out).toContain('error: write POST /api/events/broken answered 500');
+      expect(r.code).toBe(1);
+      expect(writes.length).toBe(1);
+    } finally { server.close(); }
+  });
+
+  test('fail on a name no earlier answer had', async () => {
+    writes.length = 0;
+    const server = await frontEnd(200);
+    try {
+      const r = await read(server, '/items', 20, ...file([{ path: '/api/events/todos/{todoId}/complete' }]));
+      expect(r.out).toContain("error: write POST /api/events/todos/{todoId}/complete: no earlier answer had 'todoId'");
+      expect(r.code).toBe(1);
+      expect(writes.length).toBe(0);
+    } finally { server.close(); }
+  });
+});
 
 test.describe('the read step', () => {
   test('passes when the trace page loads and its /api/ call answers 200, with no sign-in', async () => {

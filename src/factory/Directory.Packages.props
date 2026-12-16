@@ -15,6 +15,8 @@
     <PackageVersion Include="OpenTelemetry.Instrumentation.AspNetCore" Version="1.17.0" />
     <PackageVersion Include="OpenTelemetry.Instrumentation.Http" Version="1.17.0" />
     <PackageVersion Include="OpenTelemetry.Instrumentation.Runtime" Version="1.17.0" />
+    <!-- factory check events (spec 29), at the version the template's contract generator reads the same file with. -->
+    <PackageVersion Include="YamlDotNet" Version="16.3.0" />
     <!-- The sqlite and sql state backends (spec 13), at the runtime's 10.0.14. -->
     <!-- Sqlite.Core without the e_sqlite3 bundle: SqliteNative picks e_sqlite3, else the OS's libsqlite3 (glibc < 2.33). -->
     <PackageVersion Include="Microsoft.EntityFrameworkCore.Sqlite.Core" Version="10.0.14" />

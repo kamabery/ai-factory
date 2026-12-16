@@ -33,7 +33,10 @@ public sealed class ScaffoldHostingCommand(CliEnvironment host, IFileStore files
     }
 
     /// <summary>Rewrites each <c>IaC/envs/*.tfvars</c> under <paramref name="root"/>; returns their paths, relative with <c>/</c>, in order.</summary>
-    public static IReadOnlyList<string> Apply(IFileStore files, string root)
+    public static IReadOnlyList<string> Apply(IFileStore files, string root) => Rewrite(files, root, ScaffoldHosting.Rewrite);
+
+    /// <summary>Puts <paramref name="rewrite"/> through each <c>IaC/envs/*.tfvars</c> under <paramref name="root"/>; returns their paths as <see cref="Apply"/> does.</summary>
+    internal static IReadOnlyList<string> Rewrite(IFileStore files, string root, Func<string, string> rewrite)
     {
         var envs = Path.Combine(root, "IaC", "envs");
         var tfvars = files.Files(envs)
@@ -43,7 +46,7 @@ public sealed class ScaffoldHostingCommand(CliEnvironment host, IFileStore files
             .Order(StringComparer.Ordinal)
             .ToList();
         foreach (var p in tfvars)
-            files.WriteAtomic(p, new UTF8Encoding(false).GetBytes(ScaffoldHosting.Rewrite(files.ReadText(p) ?? "")));
+            files.WriteAtomic(p, new UTF8Encoding(false).GetBytes(rewrite(files.ReadText(p) ?? "")));
         return [.. tfvars.Select(p => Path.GetRelativePath(root, p).Replace('\\', '/'))];
     }
 }

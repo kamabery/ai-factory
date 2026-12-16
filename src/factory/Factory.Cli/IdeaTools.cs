@@ -242,6 +242,7 @@ public sealed partial class IdeaTools(IdeaFiles files, string session)
         }
         RequireHome(s, specs.Select(sp => Text(sp?["markdown"])!));
         foreach (var sp in specs) RequireFlag(s, Text(sp?["k"]), Text(sp?["markdown"])!);
+        foreach (var sp in specs) RequireEvents(s, Text(sp?["k"]), Text(sp?["markdown"])!);
         var list = new JsonArray();
         foreach (var sp in specs)
         {
@@ -265,6 +266,7 @@ public sealed partial class IdeaTools(IdeaFiles files, string session)
         if (Title(md) is not { } title) throw new FactoryException("the new markdown has no '# Spec: <title>' line");
         RequireClearScope(md!);
         RequireFlag(s, Text(input["k"]), md!);
+        RequireEvents(s, Text(input["k"]), md!);
         var idea = Path.Combine(Home, "ideas", Text(s["idea"]) ?? "");
         RequireHome(s, (s["specs"] as JsonArray ?? []).OfType<JsonObject>()
             .Select(e => Number(e["k"]) == k ? md! : files.Text(Path.Combine(idea, $"spec-{(int)Number(e["k"])}.md")) ?? ""));
@@ -301,6 +303,23 @@ public sealed partial class IdeaTools(IdeaFiles files, string session)
             a.Count >= 3 && a[0] == "factory" && a[1] == "check" && a[2] == "flags"
             && Enumerable.Range(3, a.Count - 3).Any(i => a[i] == "--flag" && i + 1 < a.Count && a[i + 1] == flag));
         if (!gated) throw new FactoryException($"spec {k} ships behind '{flag}', so its ## Gate needs a 'factory check flags --flag {flag}' line");
+    }
+
+    /// <summary>
+    /// On a repo with <c>events/asyncapi.yaml</c>, every spec names its integration events, and the gate's
+    /// <c>factory check events</c> names each with <c>--event</c> (contract, "Ideas", spec 29).
+    /// </summary>
+    private static void RequireEvents(JsonObject s, string? k, string md)
+    {
+        if (Text(s["checkout"]) is not { Length: > 0 } c || !File.Exists(Path.Combine(c, "events", "asyncapi.yaml"))) return;
+        var lines = PsText.Lines(md);
+        var types = SpecText.EventsDecision(lines)
+            ?? throw new FactoryException($"spec {k} has no events decision: this repo has events/asyncapi.yaml, so add '## Events' with '- Events: publishes <type>; consumes <type>' or '- Events: none'");
+        var gated = SpecText.Meta(lines).Gate.Select(g => GateLine.Split(g.Cmd))
+            .Where(a => a.Count >= 3 && a[0] == "factory" && a[1] == "check" && a[2] == "events")
+            .SelectMany(a => Enumerable.Range(3, a.Count - 3).Where(i => a[i] == "--event" && i + 1 < a.Count).Select(i => a[i + 1]));
+        if (types.Except(gated).ToList() is { Count: > 0 } missing)
+            throw new FactoryException($"spec {k} names {string.Join(", ", missing)}, so its ## Gate needs a 'factory check events{string.Concat(missing.Select(t => $" --event {t}"))}' line");
     }
 
     /// <summary>A path written after other words on a Scope line is refused, so the model rewrites it (contract, "Targets").</summary>

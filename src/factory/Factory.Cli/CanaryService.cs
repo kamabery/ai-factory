@@ -287,7 +287,12 @@ public sealed partial class CanaryService(
             // Each is a program and its arguments, with no shell between: the options are validated, so none has a space.
             foreach (var c in commands)
             {
-                // The factory's own command runs in process: a canary needs no `factory` on PATH.
+                // The factory's own commands run in process: a canary needs no `factory` on PATH.
+                if (c == Scaffold.EventsCommand)
+                {
+                    if (ScaffoldEventsCommand.Apply(files, dir).Count == 0) return $"scaffold: {c}: {ScaffoldHostingCommand.NoTfvars}";
+                    continue;
+                }
                 if (c == Scaffold.HostingCommand)
                 {
                     if (ScaffoldHostingCommand.Apply(files, dir).Count == 0) return $"scaffold: {c}: {ScaffoldHostingCommand.NoTfvars}";

@@ -480,6 +480,23 @@ public class CanaryServiceTests : CommandTestBase
     }
 
     [Fact]
+    public void Events_are_turned_on_in_process_and_a_scaffold_without_env_tfvars_stops_the_canary()
+    {
+        _canary.Options().Returns(_ => new JsonObject { ["name"] = "canary", ["resource"] = "Item", ["db"] = "postgres", ["ui"] = "react", ["events"] = true });
+        string? committed = null;
+        _git.On("commit", () => { committed = Files.Text(Tfvars); return new Factory.Core.Abstractions.GitResult(0, ""); });
+
+        Sut.Run(_session, true, false);
+
+        Assert.Contains("include_events = true", committed);
+        _tools.DidNotReceive().Run(Arg.Any<string>(), "factory", Arg.Any<IReadOnlyList<string>>());
+
+        _tools.Run(default!, default!, default!).ReturnsForAnyArgs(new ToolResult(0, ""));
+        Assert.Throws<FactoryException>(() => Sut.Run(_session, true, false));
+        Assert.Equal("scaffold: factory scaffold-events: no IaC/envs/*.tfvars here; run it in the scaffold's root after dotnet new", (string?)Canary["error"]);
+    }
+
+    [Fact]
     public void A_failed_hosting_step_stops_the_canary_before_anything_deploys()
     {
         _canary.Options().Returns(_ => new JsonObject { ["name"] = "canary", ["resource"] = "Item", ["db"] = "none", ["ui"] = "react", ["hosting"] = "appservice-free" });

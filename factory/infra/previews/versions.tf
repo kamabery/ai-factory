@@ -46,7 +46,7 @@ provider "azurerm" {
   resource_providers_to_register = [
     "Microsoft.App", "Microsoft.ContainerRegistry", "Microsoft.KeyVault", "Microsoft.DBforPostgreSQL", "Microsoft.Sql",
     "Microsoft.Storage", "Microsoft.OperationalInsights", "Microsoft.Insights", "Microsoft.Web",
-    "Microsoft.ManagedIdentity", "Microsoft.ServiceBus", "Microsoft.Consumption",
+    "Microsoft.ManagedIdentity", "Microsoft.ServiceBus", "Microsoft.EventGrid", "Microsoft.Consumption",
   ]
 }
 

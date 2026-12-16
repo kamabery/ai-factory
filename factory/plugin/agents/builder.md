@@ -82,6 +82,11 @@ Without that section the factory refuses to move the job to review.
   template's other fields), read it through the template's flag client on the server and in the UI, so nothing of the
   feature is reachable with the flag off, and test both states. Never write a flag's value anywhere but a test's own
   fake: flags are turned on by a human. `factory check flags` in the gate checks the manifest against the code.
+- A spec with types on its `- Events:` line: change `events/asyncapi.yaml` and `events/schemas/` before the code, as a commit
+  of its own, then build, which regenerates the contracts, then write the publisher or handler against the generated types
+  and `CloudEventTypes`. Never write an event type as a string outside a test, and never edit generated code. A breaking
+  change to an event that exists (a property removed, retyped or newly required) is a new `.v<n+1>` message beside the
+  old one, never an edit to it. `factory check events` in the gate checks all of this.
 - Keep the deploy's telemetry proof working. It opens the page at `trace_page_path` (an `IaC/outputs.tf` output), takes
   the first `/api/` call that page makes, replays it as `<path>/0`, and needs a 404 that logs at Information inside an
   entity scope (`entity.type`, `entity.id` the id asked for), as the template's `GET /<resource>/{id}` does. If your

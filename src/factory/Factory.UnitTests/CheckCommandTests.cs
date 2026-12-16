@@ -1,4 +1,6 @@
 using Factory.Cli;
+using Factory.Core.Abstractions;
+using NSubstitute;
 
 namespace Factory.UnitTests;
 
@@ -7,19 +9,22 @@ public class CheckCommandTests
 {
     private static readonly string Cwd = Path.Combine(Path.GetTempPath(), "job");
     private readonly MemoryFiles _files = new();
+    private readonly IGitClient _git = Substitute.For<IGitClient>();
+
+    public CheckCommandTests() => _git.Run(default!, default!).ReturnsForAnyArgs(new GitResult(128, "fatal"));
 
     private (int Code, string Out, string Err) Run(params string[] args)
     {
         var host = new CliEnvironment(new Dictionary<string, string?>(), Cwd, "\n", "/appdata", "/tmp", "/bin");
         var (o, e) = (new StringWriter { NewLine = "\n" }, new StringWriter { NewLine = "\n" });
-        var code = new CheckCommand(host, _files).Run(args, TextReader.Null, o, e);
+        var code = new CheckCommand(host, _files, _git).Run(args, TextReader.Null, o, e);
         return (code, o.ToString(), e.ToString());
     }
 
     [Fact]
     public void Is_named_check()
     {
-        Assert.Equal("check", new CheckCommand(new CliEnvironment(new Dictionary<string, string?>(), "w", "\n", "a", "t", "b"), _files).Name);
+        Assert.Equal("check", new CheckCommand(new CliEnvironment(new Dictionary<string, string?>(), "w", "\n", "a", "t", "b"), _files, _git).Name);
     }
 
     [Fact]
@@ -71,6 +76,58 @@ public class CheckCommandTests
     public void Check_flags_with_no_manifest_says_so_and_passes()
     {
         Assert.Equal((0, "flags: no flags.json, nothing to check\n", ""), Run("flags"));
+    }
+
+    private const string EventSpec = "asyncapi: 3.0.0\ncomponents:\n  messages:\n    a.b.v1:\n      headers:\n        properties:\n"
+        + "          type: { const: a.b.v1 }\n          source: { const: /x }\n          dataschema: { const: 'urn:x' }\n      payload: { $ref: ./schemas/a.json }\n";
+
+    private void PutEvent(string properties = "{ \"id\": { \"type\": \"string\" } }")
+    {
+        _files.Put(Path.Combine(Cwd, "events", "asyncapi.yaml"), EventSpec);
+        _files.Put(Path.Combine(Cwd, "events", "schemas", "a.json"), $"{{ \"type\": \"object\", \"properties\": {properties} }}");
+    }
+
+    private void Git(string args, string answer) =>
+        _git.Run(Cwd, Arg.Is<string[]>(a => a != null && string.Join(' ', a) == args)).Returns(new GitResult(0, answer));
+
+    [Fact]
+    public void Check_events_reads_the_document_its_schemas_and_the_code()
+    {
+        PutEvent();
+        _files.Put(Path.Combine(Cwd, "src", "A.cs"), "new ABV1(id)");
+
+        Assert.Equal((0, "", ""), Run("events", "--event", "a.b.v1"));
+    }
+
+    [Fact]
+    public void Check_events_prints_warnings_without_failing()
+    {
+        PutEvent();
+
+        Assert.Equal((0, "check warning: events/asyncapi.yaml has 'a.b.v1', published and consumed nowhere\n", ""), Run("events"));
+    }
+
+    [Fact]
+    public void Check_events_with_no_document_says_so_and_passes_unless_an_event_is_named()
+    {
+        Assert.Equal((0, "events: no events/asyncapi.yaml, nothing to check\n", ""), Run("events"));
+        Assert.Equal((1, "check failed: events/asyncapi.yaml does not exist\n", ""), Run("events", "--event", "a.b.v1"));
+        Assert.Equal((2, "", "check refused: --event needs a value\n"), Run("events", "--event"));
+    }
+
+    [Theory]
+    [InlineData("refs/remotes/factory/base")]
+    [InlineData("refs/remotes/origin/main")]
+    public void Check_events_compares_with_where_the_branch_left_its_base(string reference)
+    {
+        PutEvent();
+        _files.Put(Path.Combine(Cwd, "src", "A.cs"), "new ABV1(id)");
+        Git($"rev-parse --verify --quiet {reference}", "tip");
+        Git($"merge-base HEAD {reference}", "c0ffee");
+        Git("show c0ffee:events/asyncapi.yaml", EventSpec);
+        Git("show c0ffee:events/schemas/a.json", "{ \"type\": \"object\", \"properties\": { \"id\": { \"type\": \"string\" }, \"gone\": { \"type\": \"string\" } } }");
+
+        Assert.Equal((1, "check failed: events/asyncapi.yaml breaks 'a.b.v1': 'gone' was removed; a breaking change is a new .v2 message\n", ""), Run("events"));
     }
 
     [Fact]

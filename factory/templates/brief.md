@@ -28,6 +28,11 @@
      `tags-page`) that starts off everywhere but previews, or `none` and why (a bug fix, a doc change).
      Delete this section when the repo has no flags.json. -->
 
+## Events
+<!-- Repo with events/asyncapi.yaml only: the integration events this idea publishes or consumes, each with its type
+     (`<resource>.<past-tense>.v<n>`, such as `todo.completed.v1`) and direction, or `none`. Events inside one service
+     are not integration events. Delete this section when the repo has no events/asyncapi.yaml. -->
+
 ## Empty and full
 <What the main screen shows with no data, and with a lot of it.>
 

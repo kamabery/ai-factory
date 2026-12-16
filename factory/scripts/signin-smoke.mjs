@@ -13,6 +13,11 @@
 // resource call again with /0 and its authorization header, which must answer 404 (`step: miss <path>/0 404`). A 500 from a preview still scaling from zero
 // is reloaded every 15 s until --seconds.
 //
+// --writes <file> --trace <32 hex> (spec 29) come with --read: after the read, it sends the file's writes (a JSON array of
+// { path, method = POST, body? }, already checked by the CLI) in order, with the read's authorization header and that
+// trace id. {name} in a path is that property of the latest answer that had it. It prints `step: write <method> <path>
+// <status>` for each, and fails on the first that does not answer 2xx.
+//
 // Opens the front end headless, clicks Sign in, completes the identity provider's form as the QA
 // user (Entra External ID: email, then password; Keycloak: both on one page), and passes when the
 // browser is back on the front end's origin, the header shows Sign out, and the app's own
@@ -20,7 +25,8 @@
 // (`step: ...`), then `url:` (no query), `error:` and `screenshot:` on a failure, and exits 1.
 // Never prints the password. Playwright comes from factory/tests/dashboard's node_modules.
 import { createRequire } from 'node:module'
-import { mkdirSync } from 'node:fs'
+import { mkdirSync, readFileSync } from 'node:fs'
+import { randomBytes } from 'node:crypto'
 import { join, dirname } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
@@ -36,6 +42,8 @@ const user = arg('user')
 const shots = arg('shots', '.')
 const seconds = Number(arg('seconds', '120'))
 const read = arg('read')
+const writes = arg('writes')
+const trace = arg('trace')
 if (!url || (!user && !read)) { console.log('error: usage: signin-smoke.mjs --url <front end> [--user <qa user>] --shots <dir> [--read <path>] (password on stdin)'); process.exit(2) }
 
 let password = ''
@@ -111,9 +119,9 @@ async function readPage() {
     const until = Date.now() + Math.min(15000, left())
     while (Date.now() < deadline && !calls.some(isResource) && (Date.now() < until || calls.length < asked)) await sleep(250)
     const ok = calls.find(isResource)
-    if (status === 200 && ok) { step(`read ${read} ${status}: ${ok}`); await missRead(hit); return }
+    if (status === 200 && ok) { step(`read ${read} ${status}: ${ok}`); await missRead(hit); await sendWrites(hit); return }
     // A server-rendered front end calls the API from its server, so the browser asks for no /api/ call at all.
-    if (status === 200 && asked === 0) { step(`read ${read} ${status}: no /api/ call from the browser`); return }
+    if (status === 200 && asked === 0) { step(`read ${read} ${status}: no /api/ call from the browser`); await sendWrites(null); return }
     if (Date.now() >= deadline) await fail(`read ${read} answered ${status}${calls.length ? `, then ${calls.join(', ')}` : ''}`)
   }
 }
@@ -128,6 +136,27 @@ async function missRead(q) {
   const status = r?.status() ?? 0
   if (status !== 404) await fail(`miss read GET ${path} answered ${status}, not 404`)
   step(`miss ${path} 404`)
+}
+
+// The event proof's writes (spec 29): what publishes the event, signed in as the read was, under a trace the CLI can look up.
+async function sendWrites(q) {
+  if (!writes) return
+  const auth = q ? (await q.allHeaders()).authorization : undefined
+  const known = {}
+  for (const { path, method = 'POST', body } of JSON.parse(readFileSync(writes, 'utf8'))) {
+    const absent = [...path.matchAll(/\{(\w+)\}/g)].map((m) => m[1]).find((n) => known[n] === undefined)
+    if (absent) await fail(`write ${method} ${path}: no earlier answer had '${absent}'`)
+    const to = path.replace(/\{(\w+)\}/g, (_, n) => encodeURIComponent(known[n]))
+    const headers = { traceparent: `00-${trace}-${randomBytes(8).toString('hex')}-01` }
+    if (auth) headers.authorization = auth
+    if (body !== undefined) headers['content-type'] = 'application/json'
+    const r = await page.request.fetch(new URL(to, origin).toString(),
+      { method, headers, data: body === undefined ? undefined : JSON.stringify(body), timeout: left(), failOnStatusCode: false }).catch(() => null)
+    if (!r?.ok()) await fail(`write ${method} ${to} answered ${r?.status() ?? 0}`)
+    step(`write ${method} ${to} ${r.status()}`)
+    const answer = await r.json().catch(() => null)
+    if (answer && typeof answer === 'object') for (const [n, v] of Object.entries(answer)) if (['string', 'number'].includes(typeof v)) known[n] = v
+  }
 }
 
 if (!user) {

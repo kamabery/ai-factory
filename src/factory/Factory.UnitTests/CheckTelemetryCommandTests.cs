@@ -2,6 +2,7 @@ using System.Text.Json.Nodes;
 using Factory.Cli;
 using Factory.Cli.Abstractions;
 using Factory.Core;
+using Factory.Core.Abstractions;
 using Factory.Store.Abstractions;
 using NSubstitute;
 
@@ -24,7 +25,7 @@ public class CheckTelemetryCommandTests : CommandTestBase
         });
     }
 
-    private CheckTelemetryCommand Sut => new(_state, _telemetry, Paths);
+    private CheckTelemetryCommand Sut => new(_state, _telemetry, Paths, Files);
 
     private static FakeSession Up(string status = "up") =>
         FakeSession.With(Jobs.New("J-001", "approve", target: "o/todo").With("deploy", new JsonObject { ["status"] = status }));
@@ -32,7 +33,7 @@ public class CheckTelemetryCommandTests : CommandTestBase
     [Fact]
     public void Is_the_board_side_of_check_and_the_file_check_leaves_telemetry_to_it()
     {
-        IStandaloneCommand file = new CheckCommand(new CliEnvironment(new Dictionary<string, string?>(), "w", "\n", "a", "t", "b"), Files);
+        IStandaloneCommand file = new CheckCommand(new CliEnvironment(new Dictionary<string, string?>(), "w", "\n", "a", "t", "b"), Files, Substitute.For<IGitClient>());
 
         Assert.Equal("check", Sut.Name);
         Assert.False(file.Accepts(["telemetry", "J-001"]));
@@ -121,12 +122,49 @@ public class CheckTelemetryCommandTests : CommandTestBase
             Assert.Throws<FactoryException>(() => Sut.Run(Args("check", "telemetry", "J-001"), s)).Message);
     }
 
+    // Spec 29 (C11): the SRE agent names the event and the writes; the CLI makes them.
+    [Fact]
+    public void Event_and_writes_prove_the_event_in_place_of_the_page()
+    {
+        var file = Path.Combine(Path.GetTempPath(), "writes.json");
+        Files.Put(file, """[{ "path": "/api/events/todos" }]""");
+        _outs["trace_page_path"] = "/items";
+        _telemetry.ProveEvent(default!, default, default!, default!, default!, default!).ReturnsForAnyArgs(TelemetryOutcome.Miss("no consumer span"));
+
+        var r = Sut.Run(Args("check", "telemetry", "J-001", "-Read", "todos", "-Event", "todo.completed.v1", "-Writes", file), Up());
+
+        Assert.Equal((1, "telemetry: miss: no consumer span"), (r.ExitCode, r.Out[^1]));
+        _telemetry.Received(1).ProveEvent(Arg.Is<IReadOnlyDictionary<string, string?>>(o => o["trace_page_path"] == "/todos"), Arg.Any<JsonObject?>(),
+            JobFile("J-001", "telemetry"), "todo.completed.v1", file, Arg.Any<List<string>>());
+        _telemetry.DidNotReceiveWithAnyArgs().Prove(default!, default, default!, default!);
+    }
+
+    [Theory]
+    [InlineData("-Event todo.completed.v1", null, "-Event and -Writes go together")]
+    [InlineData("-Writes w.json", "[]", "-Event and -Writes go together")]
+    [InlineData("-Event todo.completed -Writes w.json", "[]", "'todo.completed' is not an event type (<resource>.<past-tense>.v<n>)")]
+    [InlineData("-Event todo.completed.v1 -Writes w.json", null, "no file w.json")]
+    [InlineData("-Event todo.completed.v1 -Writes w.json", "{", "w.json is not a JSON array of 1 to 10 writes")]
+    [InlineData("-Event todo.completed.v1 -Writes w.json", "[]", "w.json is not a JSON array of 1 to 10 writes")]
+    [InlineData("-Event todo.completed.v1 -Writes w.json", "[{}]", "w.json's write 1 needs a path that starts with /api/")]
+    [InlineData("-Event todo.completed.v1 -Writes w.json", """[{ "path": "/api/a" }, { "path": "https://elsewhere/api/" }]""", "w.json's write 2 needs a path that starts with /api/")]
+    [InlineData("-Event todo.completed.v1 -Writes w.json", """[{ "path": "/api/../x" }]""", "w.json's write 1 needs a path that starts with /api/")]
+    [InlineData("-Event todo.completed.v1 -Writes w.json", """[{ "path": "/api/a", "method": "GET" }]""", "w.json's write 1 has a method that is not POST, PUT, PATCH or DELETE")]
+    public void A_malformed_event_proof_is_refused_before_anything_runs(string line, string? writes, string reason)
+    {
+        if (writes is not null) Files.Put("w.json", writes);
+
+        Assert.Equal($"check telemetry refused: {reason}",
+            Assert.Throws<FactoryException>(() => Sut.Run(Args(["check", "telemetry", "J-001", .. line.Split(' ')]), Up())).Message);
+        _telemetry.DidNotReceiveWithAnyArgs().ProveEvent(default!, default, default!, default!, default!, default!);
+    }
+
     [Fact]
     public void Anything_but_telemetry_and_an_id_is_a_usage_refusal()
     {
-        Assert.Equal("check refused: usage: factory check telemetry <J-NNN> [-Read <path>]",
+        Assert.Equal("check refused: usage: factory check telemetry <J-NNN> [-Read <path>] [-Event <type> -Writes <file>]",
             Assert.Throws<FactoryException>(() => Sut.Run(Args("check", "telemetry"), Up())).Message);
-        Assert.Equal("check refused: usage: factory check telemetry <J-NNN> [-Read <path>]",
+        Assert.Equal("check refused: usage: factory check telemetry <J-NNN> [-Read <path>] [-Event <type> -Writes <file>]",
             Assert.Throws<FactoryException>(() => Sut.Run(Args("check", "other", "J-001"), Up())).Message);
     }
 }

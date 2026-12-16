@@ -34,6 +34,13 @@
      and on. Delete this section when the repo has no flags.json. -->
 - Flag: <key | none>
 
+## Events
+<!-- Repo with events/asyncapi.yaml only, in every spec: the integration events this feature publishes or consumes, as one
+     line (`- Events: publishes a.done.v1, b.done.v1; consumes c.done.v1`; leave out an empty half). With a type, the
+     Gate also has - events: `factory check events --event <type>`, one --event per type, and Scope covers `events/**`.
+     Delete this section when the repo has no events/asyncapi.yaml. -->
+- Events: <publishes <type>; consumes <type> | none>
+
 ## Scope
 <!-- One sub-bullet per path the builder may touch: a backticked repo-relative glob first, prose after.
      `*` stays within one folder, `**` crosses folders. The factory compares the build's diff with these

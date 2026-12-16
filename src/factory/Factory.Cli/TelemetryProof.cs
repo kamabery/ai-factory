@@ -29,15 +29,7 @@ public sealed class TelemetryProof(IToolRunner tools, IFileStore files, IPause p
         var appId = outputs.GetValueOrDefault("application_insights_app_id");
         var page = outputs.GetValueOrDefault("trace_page_path");
         var frontend = PsJsonReader.Str(urls?["frontend"]);
-        var skip = string.IsNullOrEmpty(appId) ? "no application_insights_app_id"
-            : string.IsNullOrEmpty(page) ? "no trace_page_path"
-            : string.IsNullOrEmpty(frontend) ? "no front end" : null;
-        if (skip is not null)
-        {
-            lines.Add($"skipped: {skip}");
-            return TelemetryOutcome.Skipped(skip);
-        }
-        lines.Add($"app: {appId}");
+        if (Skip(outputs, urls, lines) is { } skipped) return skipped;
 
         // A minute early, for the clock skew between this machine and Azure's.
         var start = clock.GetUtcNow().AddMinutes(-1);
@@ -118,6 +110,67 @@ public sealed class TelemetryProof(IToolRunner tools, IFileStore files, IPause p
         finally { files.DeleteFile(file); }
     }
 
+    public TelemetryOutcome ProveEvent(IReadOnlyDictionary<string, string?> outputs, JsonObject? urls, string shots, string type, string writes, List<string> lines)
+    {
+        if (Skip(outputs, urls, lines) is { } skipped) return skipped;
+        var appId = outputs["application_insights_app_id"];
+        var trace = Guid.NewGuid().ToString("N");
+        var (failed, _) = Read(outputs, PsJsonReader.Str(urls?["frontend"])!, outputs["trace_page_path"]!, shots, lines, "--writes", writes, "--trace", trace);
+        if (failed is not null) return TelemetryOutcome.Miss($"read step: {failed}");
+
+        var file = Path.Combine(factory.Value.TempPath, $"tmp{Guid.NewGuid():N}.tmp");
+        files.EnsureDirectory(factory.Value.TempPath);
+        Query(file, EventKql(trace, type));
+        try
+        {
+            var began = clock.GetUtcNow();
+            var deadline = began.AddSeconds(O.Telemetry);
+            List<Func<string, string>> seen = [];
+            for (var poll = 1; ; poll++)
+            {
+                var r = tools.Az(["rest", "--method", "post", "--resource", Api, "--url", $"{Api}/v1/apps/{appId}/query", "--body", $"@{file}"]);
+                var rows = r.Code == 0 ? Rows(r.Out) : null;
+                lines.Add(rows is null ? $"poll {poll}: az failed: {Failure(r)}" : $"poll {poll}: spans {rows.Count}");
+                seen = rows ?? seen;
+                var producers = seen.Where(c => c("itemType") == "dependency").ToList();
+                foreach (var p in producers)
+                    if (seen.FirstOrDefault(c => c("itemType") == "request" && c("eventId") == p("eventId")) is { } consumer)
+                    {
+                        lines.Add($"event: {type} {p("eventId")}: {p("cloud_RoleName")} -> {consumer("cloud_RoleName")}");
+                        lines.Add($"pass in {Seconds(began)}s");
+                        return TelemetryOutcome.Pass;
+                    }
+                if (clock.GetUtcNow() < deadline) { pause.Sleep(Every); continue; }
+
+                lines.AddRange(seen.Select(c => $"row: {c("itemType")} {c("name")} {c("eventId")} ({c("cloud_RoleName")})"));
+                lines.Add($"miss after {Seconds(began)}s");
+                return TelemetryOutcome.Miss(producers.Count == 0 ? $"no producer span for {type} in trace {trace}"
+                    : $"no consumer span for {type} {producers[0]("eventId")} in trace {trace}");
+            }
+        }
+        finally { files.DeleteFile(file); }
+    }
+
+    /// <summary>The event query (spec 29): the producer (<c>dependencies</c>) and consumer (<c>requests</c>) spans of one event type in one trace.</summary>
+    public static string EventKql(string trace, string type) =>
+        $"union requests, dependencies | where operation_Id == \"{trace}\" and tostring(customDimensions[\"cloudevents.event_type\"]) == \"{type}\""
+        + " | project itemType, eventId = tostring(customDimensions[\"cloudevents.event_id\"]), name, cloud_RoleName | take 50";
+
+    /// <summary>The skip both proofs share, its line added: a preview with no Application Insights, trace page or front end.</summary>
+    private static TelemetryOutcome? Skip(IReadOnlyDictionary<string, string?> outputs, JsonObject? urls, List<string> lines)
+    {
+        var skip = string.IsNullOrEmpty(outputs.GetValueOrDefault("application_insights_app_id")) ? "no application_insights_app_id"
+            : string.IsNullOrEmpty(outputs.GetValueOrDefault("trace_page_path")) ? "no trace_page_path"
+            : string.IsNullOrEmpty(PsJsonReader.Str(urls?["frontend"])) ? "no front end" : null;
+        if (skip is null)
+        {
+            lines.Add($"app: {outputs["application_insights_app_id"]}");
+            return null;
+        }
+        lines.Add($"skipped: {skip}");
+        return TelemetryOutcome.Skipped(skip);
+    }
+
     private void Query(string file, string kql) =>
         files.WriteAtomic(file, new UTF8Encoding(false).GetBytes(new JsonObject { ["query"] = kql }.ToJsonString()));
 
@@ -173,14 +226,14 @@ public sealed class TelemetryProof(IToolRunner tools, IFileStore files, IPause p
     /// The read step: <c>failed</c> null when the page's /api/ call answered 200, else why not; <c>miss</c> the miss read's
     /// path from its <c>step: miss &lt;path&gt; 404</c> line, null when there was none (no browser call to replay).
     /// </summary>
-    private (string? failed, string? miss) Read(IReadOnlyDictionary<string, string?> outputs, string frontend, string page, string shots, List<string> lines)
+    private (string? failed, string? miss) Read(IReadOnlyDictionary<string, string?> outputs, string frontend, string page, string shots, List<string> lines, params string[] extra)
     {
         var user = outputs.GetValueOrDefault("qa_user");
         var pw = outputs.GetValueOrDefault("qa_password");
         var signedIn = !string.IsNullOrEmpty(user) && !string.IsNullOrEmpty(pw);
         List<string> a = ["--url", frontend];
         if (signedIn) a.AddRange(["--user", user!]);
-        a.AddRange(["--shots", shots, "--seconds", O.Signin.ToString(CultureInfo.InvariantCulture), "--read", page]);
+        a.AddRange(["--shots", shots, "--seconds", O.Signin.ToString(CultureInfo.InvariantCulture), "--read", page, .. extra]);
         files.EnsureDirectory(shots);
         var r = tools.Signin(a, signedIn ? pw! : "");
         var said = r.Lines.Select(l => signedIn ? l.Replace(pw!, "***", StringComparison.Ordinal) : l).ToList();

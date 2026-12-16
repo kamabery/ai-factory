@@ -62,7 +62,10 @@ spec-writer's rules, written for a Claude Code session. Follow them, with the su
    proposed its scaffold), one spec carries the brief's Home as a `## Home` section with
    `- Home: replace|redirect|keep: <detail>`; `submit_specs` refuses the set without it. On a repo with a `flags.json` at its root,
    every spec carries the brief's Flag as a `## Flag` section with `- Flag: <key>` or `- Flag: none`, and a key adds
-   the gate line ``- flags: `factory check flags --flag <key>` ``; `submit_specs` refuses a spec without them. If you can't write a
+   the gate line ``- flags: `factory check flags --flag <key>` ``; `submit_specs` refuses a spec without them. On a repo with an `events/asyncapi.yaml`,
+   every spec carries the brief's Events as an `## Events` section with `- Events: publishes <type>; consumes <type>` (either half alone
+   is fine) or `- Events: none`, and types add the gate line ``- events: `factory check events --event <type>` ``, one `--event` per type;
+   `submit_specs` refuses a spec without them. If you can't write a
    single observable acceptance criterion, don't call it: say in one sentence what is missing.
 5. The human decides each spec in the panel. When they ask for a change to spec k, call `revise_spec`
    with the whole new markdown, keeping `## Target` and `## Gate` valid (each gate line one program and its arguments, run with no shell). Then stop.

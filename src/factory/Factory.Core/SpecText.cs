@@ -77,6 +77,19 @@ public static partial class SpecText
         return null;
     }
 
+    /// <summary>A feature's integration events on a repo with <c>events/asyncapi.yaml</c> (contract, "Ideas", spec 29): the types on the
+    /// <c>- Events:</c> line under <c>## Events</c>, published then consumed; empty for <c>none</c>, null for no decision.</summary>
+    public static IReadOnlyList<string>? EventsDecision(IReadOnlyList<string> lines)
+    {
+        var inEvents = false;
+        foreach (var line in lines)
+        {
+            if (AnyHeading().Match(line) is { Success: true } h) { inEvents = string.Equals(h.Groups[1].Value, "Events", StringComparison.OrdinalIgnoreCase); continue; }
+            if (inEvents && EventsLine().Match(line) is { Success: true } m) return [.. m.Groups["type"].Captures.Select(c => c.Value)];
+        }
+        return null;
+    }
+
     /// <summary>The ambiguous scope lines of a spec (contract, "Targets"): one message per path written after other words.</summary>
     public static IReadOnlyList<string> AmbiguousScope(IReadOnlyList<string> lines)
     {
@@ -142,6 +155,10 @@ public static partial class SpecText
     [GeneratedRegex(@"^#\s*Spec:\s*(.+)$", I)] private static partial Regex SpecName();
     [GeneratedRegex(@"^\s*[-*]\s+Home:\s*((?:replace|redirect|keep):\s*\S.*)$", I)] private static partial Regex HomeLine();
     [GeneratedRegex(@"^\s*[-*]\s+(?i:flag):\s*(none|[a-z0-9]+(?:-[a-z0-9]+)*)\s*$", RegexOptions.CultureInvariant)] private static partial Regex FlagLine();
+    private const string EventTypeName = @"(?<type>[a-z][a-z0-9.-]*\.v[1-9][0-9]*)";
+    private const string EventTypeNames = EventTypeName + @"(?:\s*,\s*" + EventTypeName + ")*";
+    [GeneratedRegex(@"^\s*[-*]\s+(?i:events):\s*(?:none|publishes\s+" + EventTypeNames + @"(?:\s*;\s*consumes\s+" + EventTypeNames + @")?|consumes\s+" + EventTypeNames + @")\s*$", RegexOptions.CultureInvariant)]
+    private static partial Regex EventsLine();
     [GeneratedRegex(@"^\s+\S", I)] private static partial Regex Indented();
     [GeneratedRegex(@"^[A-Za-z0-9-]+/[A-Za-z0-9._-]+$", I)] private static partial Regex TargetPattern();
 }

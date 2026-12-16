@@ -13,7 +13,8 @@ resource `{{resource}}`, data store `{{db}}`, events `{{events}}`, front end `{{
 `{{auth}}`. Do not
 interview anyone and do not install the template pack or `aspire-addon`; if either is missing, give
 up and say so. Hosting is not a skill answer: when AC1 lists `factory scaffold-hosting`, run it last, as listed,
-and commit its tfvars change on its own with the subject `scaffold: hosting`. Likewise, when AC1 lists `factory scaffold-entra`, run it right after `aspire-addon add auth` (it writes the previews' External tenant
+and commit its tfvars change on its own with the subject `scaffold: hosting`. Likewise, when AC1 lists `factory scaffold-events`, run it right after `aspire-addon add events` (it turns events on in `IaC/envs/*.tfvars`),
+and commit that change on its own with the subject `scaffold: events`. And when AC1 lists `factory scaffold-entra`, run it right after `aspire-addon add auth` (it writes the previews' External tenant
 into `IaC/envs/ephemeral.tfvars` from the factory's `.env`), and commit that change on its own with the subject
 `scaffold: previews' External tenant`. **Skip Phase 5** (graphify) and list it as a follow-up in build.md. The template
 workspace is read-only. Commit each `dotnet new` and each `aspire-addon add` on its own, with a

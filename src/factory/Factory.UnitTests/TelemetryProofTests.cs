@@ -333,4 +333,75 @@ public class TelemetryProofTests : CommandTestBase
         Assert.Equal("telemetry: miss: why", TelemetryOutcome.Miss("why").ToString());
         Assert.Equal("telemetry: skipped: no front end", TelemetryOutcome.Skipped("no front end").ToString());
     }
+
+    // Spec 29: one integration event, its producer and its consumer, in the trace of the CLI's own write.
+    private const string Type = "todo.completed.v1";
+
+    private static string Spans(params string[] rows) => """{"tables":[{"name":"PrimaryResult","columns":[{"name":"itemType"},{"name":"eventId"},{"name":"name"},{"name":"cloud_RoleName"}],"rows":["""
+        + string.Join(",", rows) + "]}]}";
+    private const string Producer = """["dependency","e-1","todo.completed.v1 publish","events"]""";
+    private const string Consumer = """["request","e-1","todo.completed.v1 process","func"]""";
+
+    private TelemetryOutcome ProveEvent(List<string> lines, params string[] answers)
+    {
+        var n = 0;
+        Answer(_ => new ToolResult(0, answers[Math.Min(n++, answers.Length - 1)]), _ => new ToolResult(0, NoTrace));
+        return Sut.ProveEvent(_outs, _urls, "shots", Type, "w.json", lines);
+    }
+
+    [Fact]
+    public void An_event_passes_when_its_producer_and_consumer_share_the_writes_trace()
+    {
+        IReadOnlyList<string> args = [];
+        _tools.Signin(default!, default!).ReturnsForAnyArgs(c => { args = c.Arg<IReadOnlyList<string>>(); return new ToolResult(0, "step: write POST /api/events/todos 201"); });
+        List<string> lines = [];
+
+        var outcome = ProveEvent(lines, Spans(), Spans(Producer), Spans(Producer, Consumer, Consumer));
+
+        Assert.Equal(TelemetryOutcome.Pass, outcome);
+        Assert.Equal("--url https://web --user qa@x.test --shots shots --seconds 120 --read /items --writes w.json --trace", string.Join(' ', args.SkipLast(1)));
+        Assert.Matches("^[0-9a-f]{32}$", args[^1]);
+        Assert.Contains($"operation_Id == \\u0022{args[^1]}\\u0022", _bodies[^1]);
+        Assert.Contains("cloudevents.event_type", _bodies[^1]);
+        Assert.Contains(Type, _bodies[^1]);
+        Assert.Contains("step: write POST /api/events/todos 201", lines);
+        Assert.Contains($"event: {Type} e-1: events -> func", lines);
+        Assert.Equal(2, _pause.Sleeps.Count);
+    }
+
+    [Theory]
+    [InlineData("", "no producer span for todo.completed.v1 in trace ")]
+    [InlineData(Consumer, "no producer span for todo.completed.v1 in trace ")]
+    [InlineData(Producer, "no consumer span for todo.completed.v1 e-1 in trace ")]
+    [InlineData(Producer + "," + """["request","e-2","x","func"]""", "no consumer span for todo.completed.v1 e-1 in trace ")]
+    public void An_event_missing_an_end_is_a_miss_that_names_it_and_lists_what_arrived(string rows, string why)
+    {
+        _o.TelemetrySeconds = "60";
+        List<string> lines = [];
+
+        var outcome = ProveEvent(lines, rows.Length == 0 ? Spans() : Spans(rows));
+
+        Assert.Equal("miss", outcome.Status);
+        Assert.StartsWith($"telemetry: miss: {why}", outcome.ToString());
+        Assert.Equal(rows.Contains("e-1", StringComparison.Ordinal), lines.Any(l => l.StartsWith("row: ", StringComparison.Ordinal) && l.Contains("e-1")));
+    }
+
+    [Fact]
+    public void An_event_whose_write_fails_is_a_miss_and_one_with_no_front_end_is_skipped()
+    {
+        _tools.Signin(default!, default!).ReturnsForAnyArgs(new ToolResult(1, "error: write POST /api/events/todos answered 500"));
+
+        Assert.Equal(TelemetryOutcome.Miss("read step: write POST /api/events/todos answered 500"), ProveEvent([], Spans()));
+        Assert.Equal(TelemetryOutcome.Skipped("no front end"), Sut.ProveEvent(_outs, null, "shots", Type, "w.json", []));
+        Assert.Empty(_bodies);
+    }
+
+    [Fact]
+    public void An_event_query_that_fails_is_logged_and_retried()
+    {
+        List<string> lines = [];
+
+        Assert.Equal(TelemetryOutcome.Pass, ProveEvent(lines, "not json", Spans(Producer, Consumer)));
+        Assert.Contains(lines, l => l.StartsWith("poll 1: az failed: ", StringComparison.Ordinal));
+    }
 }

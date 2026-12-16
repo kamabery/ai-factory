@@ -106,7 +106,9 @@ feature (`F product` gave a `home` and no other feature has an idea), check that
 (`- Home: replace|redirect|keep: <detail>`, from the brief's Home or that `home` line; contract, "Ideas") before showing
 any, and send the spec-writer back if none does: nothing else refuses it in this door. Likewise, when the clone has
 a `flags.json` at its root, check that every spec has a `## Flag` line (`- Flag: <key>` or `- Flag: none`) and that a
-key has the gate line ``- flags: `factory check flags --flag <key>` `` (contract, "Ideas", spec 28). If it writes no spec,
+key has the gate line ``- flags: `factory check flags --flag <key>` `` (contract, "Ideas", spec 28), and when it has an
+`events/asyncapi.yaml`, that every spec has an `## Events` line (`- Events: publishes <type>; consumes <type>` or `- Events: none`) and
+that the gate line ``- events: `factory check events --event <type>` `` names each type (spec 29). If it writes no spec,
 show its reason, and ask whether to grill further (back to step 2 with the brief) or close the idea
 (`F idea-done I-NNN -Failed -Reason "<its reason>"`).
 

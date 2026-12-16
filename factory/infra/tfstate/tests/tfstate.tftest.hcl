@@ -122,9 +122,9 @@ run "what_the_apply_identity_may_do" {
   }
   assert {
     condition = azurerm_role_assignment.apply_grants.condition == join(" AND ", [
-      "((!(ActionMatches{'Microsoft.Authorization/roleAssignments/write'})) OR (@Request[Microsoft.Authorization/roleAssignments:RoleDefinitionId] ForAnyOfAnyValues:GuidEquals {7f951dda-4ed3-4680-a7ca-43fe172d538d, 4633458b-17de-408a-b874-0445c86b69e6, b86a8fe4-44ce-4948-aee5-eccb2c155cd7, 76199698-9eea-4c19-bc75-cec21354c6b6, 0a9a7e1f-b9d0-4cc4-a60d-0319b160aaa3, b7e6dc6d-f1e8-4753-8033-0f276bb0955b, 090c5cfd-751d-490a-894a-3ce6f1109419}))",
-      "((!(ActionMatches{'Microsoft.Authorization/roleAssignments/delete'})) OR (@Resource[Microsoft.Authorization/roleAssignments:RoleDefinitionId] ForAnyOfAnyValues:GuidEquals {7f951dda-4ed3-4680-a7ca-43fe172d538d, 4633458b-17de-408a-b874-0445c86b69e6, b86a8fe4-44ce-4948-aee5-eccb2c155cd7, 76199698-9eea-4c19-bc75-cec21354c6b6, 0a9a7e1f-b9d0-4cc4-a60d-0319b160aaa3, b7e6dc6d-f1e8-4753-8033-0f276bb0955b, 090c5cfd-751d-490a-894a-3ce6f1109419}))",
+      "((!(ActionMatches{'Microsoft.Authorization/roleAssignments/write'})) OR (@Request[Microsoft.Authorization/roleAssignments:RoleDefinitionId] ForAnyOfAnyValues:GuidEquals {7f951dda-4ed3-4680-a7ca-43fe172d538d, 4633458b-17de-408a-b874-0445c86b69e6, b86a8fe4-44ce-4948-aee5-eccb2c155cd7, 76199698-9eea-4c19-bc75-cec21354c6b6, 0a9a7e1f-b9d0-4cc4-a60d-0319b160aaa3, b7e6dc6d-f1e8-4753-8033-0f276bb0955b, 090c5cfd-751d-490a-894a-3ce6f1109419, d5a91429-5739-47e2-a06b-3470a27159e7}))",
+      "((!(ActionMatches{'Microsoft.Authorization/roleAssignments/delete'})) OR (@Resource[Microsoft.Authorization/roleAssignments:RoleDefinitionId] ForAnyOfAnyValues:GuidEquals {7f951dda-4ed3-4680-a7ca-43fe172d538d, 4633458b-17de-408a-b874-0445c86b69e6, b86a8fe4-44ce-4948-aee5-eccb2c155cd7, 76199698-9eea-4c19-bc75-cec21354c6b6, 0a9a7e1f-b9d0-4cc4-a60d-0319b160aaa3, b7e6dc6d-f1e8-4753-8033-0f276bb0955b, 090c5cfd-751d-490a-894a-3ce6f1109419, d5a91429-5739-47e2-a06b-3470a27159e7}))",
     ])
-    error_message = "it grants and removes exactly the seven data roles the templates use"
+    error_message = "it grants and removes exactly the eight data roles the templates use"
   }
 }

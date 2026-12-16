@@ -12,7 +12,7 @@ public class BootstrapSpecTests
     [InlineData("""{"name":"todo","resource":"Todo","db":"sqlite","ui":"react","events":false}""",
         new[] { "dotnet new aspire-base -n todo -o . --dbProvider sqlite --resource Todo", "aspire-addon add ui-react" })]
     [InlineData("""{"name":"shop","resource":"Product","db":"postgres","ui":"blazor-maui","events":true}""",
-        new[] { "dotnet new aspire-base -n shop -o . --dbProvider postgres --resource Product", "aspire-addon add ui-blazor --web true --maui true", "aspire-addon add events" })]
+        new[] { "dotnet new aspire-base -n shop -o . --dbProvider postgres --resource Product", "aspire-addon add ui-blazor --web true --maui true", "aspire-addon add events", "factory scaffold-events" })]
     [InlineData("""{"name":"a","resource":"B","db":"sqlserver","ui":"blazor","events":false,"auth":true}""",
         new[] { "dotnet new aspire-base -n a -o . --dbProvider sqlserver --resource B", "aspire-addon add ui-blazor --web true --maui false", "aspire-addon add auth", "factory scaffold-entra" })]
     [InlineData("""{"name":"flagboard","resource":"Toggle","db":"none","ui":"react","auth":true,"hosting":"appservice-free"}""",
@@ -47,6 +47,7 @@ public class BootstrapSpecTests
             "  - `dotnet new aspire-base -n todo -o . --dbProvider sqlite --resource Todo`",
             "  - `aspire-addon add ui-react`",
             "  - `aspire-addon add events`",
+            "  - `factory scaffold-events`",
             "",
         ], lines);
     }
