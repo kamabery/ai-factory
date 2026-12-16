@@ -86,7 +86,8 @@ for good. So every spec from 21 on is proven on a local board first and then in 
 the local board, and the cloud board gets each release applied and the dashboard's read-only Playwright `@cloud` check
 (`factory/tests/dashboard/cloud.spec.ts`) run against its URL, with no live cloud job and no Foundry spend. **One cloud release at the end (Kurt, 2026-12-02):** from 27 on, a spec is
 done when it is proven on the local board; the cloud board gets no per-spec release. When every spec is finished, one
-release is applied to the cloud board and `@cloud` runs against it, and anything that fails there is fixed then. The end state is unchanged: every feature works on both. The last spec's close-out (23) also makes the repo's README offer both, with how to choose: today it
+release is applied to the cloud board and `@cloud` runs against it, and anything that fails there is fixed then. One live cloud job
+then proves flags, events, the SRE agent and evals there ([35](35-spec34-followups.md); Kurt, 2026-12-16). The end state is unchanged: every feature works on both. The last spec's close-out (23) also makes the repo's README offer both, with how to choose: today it
 says only "a local dashboard is where you work it".
 
 **Previews last.** A deployable job spends about 30 minutes in its preview deploy, and a template

@@ -33,5 +33,9 @@ agent".
   separate and is never written by an agent.
 - **Lessons.** Whether the eval's "Template lessons" section is recorded with `factory lesson`, which a session does by
   hand today.
-- **Existing evals.** Whether a session can still replace the factory's eval (`factory eval` again does that now).
+- **Both boards (Kurt, 2026-12-16).** Designed for both from the start; the cloud half is proven by 35's cloud proof job. A cloud
+  eval has to run in Azure, since a person's machine cannot write that board's state. The cloud dashboard scales to zero and
+  takes a detached command with it, so there the eval runs in a runner job execution, not beside the dashboard. A PR
+  merged on GitHub lands in Done only when the dashboard is next opened, so that is when its eval starts.
+- **Existing evals. Whether a session can still replace the factory's eval (`factory eval` again does that now).
 - **Contract first:** "Evaluations", "Purge", "Agents", "Runner", and the Evaluations tab's empty text.
