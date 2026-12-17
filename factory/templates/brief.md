@@ -33,6 +33,12 @@
      (`<resource>.<past-tense>.v<n>`, such as `todo.completed.v1`) and direction, or `none`. Events inside one service
      are not integration events. Delete this section when the repo has no events/asyncapi.yaml. -->
 
+## Prototype
+<!-- Every brief (spec 30): `- Prototype: yes - <why>` when the session should design clickable screens for the human to
+     approve before specs are written (a new app, a new screen or archetype, a non-obvious flow), or `- Prototype: no -
+     <why>` (API only, a change to an existing screen, a standard list/detail). The tool refuses a brief without it. -->
+- Prototype: <yes | no> - <why>
+
 ## Empty and full
 <What the main screen shows with no data, and with a lot of it.>
 

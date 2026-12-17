@@ -62,13 +62,14 @@ public class IdeaMcpTests : CommandTestBase
     {
         Files.Put(SessionFile, """{"id":"S-001","target":"a/b","pending":null}""");
 
-        var r = Talk(Call(1, "submit_brief", """{"markdown":"# Brief: x"}"""), Call(2, "list_dir", "{}"));
+        var r = Talk(Call(1, "submit_brief", $$"""{"markdown":{{Json(Brief)}}}"""), Call(2, "list_dir", "{}"));
 
         Assert.Equal((false, IdeaTools.Shown), ((bool)r[0]["result"]!["isError"]!, (string?)r[0]["result"]!["content"]![0]!["text"]));
         Assert.Equal((true, "your turn ended with submit_brief: stop now and wait for the human's answer"),
             ((bool)r[1]["result"]!["isError"]!, (string?)r[1]["result"]!["content"]![0]!["text"]));
         var s = JsonNode.Parse(Files.Text(SessionFile)!)!;
-        Assert.Equal("""{"id":null,"name":"submit_brief","input":{"markdown":"# Brief: x"}}""", s["pending"]!.ToJsonString());
+        Assert.Equal(Brief, (string?)s["pending"]!["input"]!["markdown"]);
+        Assert.Equal("submit_brief", (string?)s["pending"]!["name"]);
     }
 
     [Theory]
@@ -81,20 +82,35 @@ public class IdeaMcpTests : CommandTestBase
     {
         Files.Put(SessionFile, """{"id":"S-001","target":null,"pending":null}""");
 
-        var r = Talk(Call(1, tool, args), Call(2, "submit_brief", """{"markdown":"ok"}"""));
+        var r = Talk(Call(1, tool, args), Call(2, "submit_brief", $$"""{"markdown":{{Json(Brief)}}}"""));
 
         Assert.Equal((true, error), ((bool)r[0]["result"]!["isError"]!, (string?)r[0]["result"]!["content"]![0]!["text"]));
         Assert.False((bool)r[1]["result"]!["isError"]!);
     }
 
-    private const string Product = "# Product: Todo\n## Home\n- Home: redirect: /todos\n## Features\n### Add a todo\nType it in.\n";
+    private const string Product = "# Product: Todo\n## Home\n- Home: redirect: /todos\n## Prototype\n- Prototype: no - the template's list\n## Features\n### Add a todo\nType it in.\n";
+
+    private const string Brief = "# Brief: x\n## Prototype\n- Prototype: no - no new screen\n";
+
+    // Spec 30: a brief or a product without its Prototype decision is a tool error the model fixes.
+    [Theory]
+    [InlineData("""{"id":"S-001","target":"a/b"}""", "submit_brief", "# Brief: x\n", "the brief needs '## Prototype' with '- Prototype: yes - <why>' or '- Prototype: no - <why>'")]
+    [InlineData("""{"id":"S-001","target":"a/b","kind":"repo"}""", "submit_product", "# Product: Todo\n## Home\n- Home: redirect: /todos\n## Features\n### Add a todo\nx\n", "the product needs '## Prototype' with '- Prototype: yes - <why>' or '- Prototype: no - <why>'")]
+    public void A_brief_or_product_with_no_prototype_decision_is_an_error(string session, string tool, string markdown, string error)
+    {
+        Files.Put(SessionFile, session);
+
+        var r = Talk(Call(1, tool, $$"""{"markdown":{{Json(markdown)}}}"""));
+
+        Assert.Equal((true, error), ((bool)r[0]["result"]!["isError"]!, (string?)r[0]["result"]!["content"]![0]!["text"]));
+    }
 
     [Fact]
     public void A_repo_session_submits_a_product_and_not_a_brief()
     {
         Files.Put(SessionFile, """{"id":"S-001","target":"a/b","kind":"repo","pending":null}""");
 
-        var r = Talk(Call(1, "submit_brief", """{"markdown":"# Brief: x"}"""), Call(2, "submit_product", $$"""{"markdown":{{Json(Product)}}}"""));
+        var r = Talk(Call(1, "submit_brief", $$"""{"markdown":{{Json(Brief)}}}"""), Call(2, "submit_product", $$"""{"markdown":{{Json(Product)}}}"""));
 
         Assert.Equal((true, "this is a New repo session: call submit_product with the product document, not submit_brief"),
             ((bool)r[0]["result"]!["isError"]!, (string?)r[0]["result"]!["content"]![0]!["text"]));
@@ -127,7 +143,7 @@ public class IdeaMcpTests : CommandTestBase
     {
         Files.Put(SessionFile, session);
 
-        var r = Talk(Call(1, "submit_brief", $$"""{"markdown":"# Brief: x","epic":{{Json(epic)}}}"""));
+        var r = Talk(Call(1, "submit_brief", $$"""{"markdown":{{Json(Brief)}},"epic":{{Json(epic)}}}"""));
 
         Assert.Equal((error is not null, error ?? IdeaTools.Shown), ((bool)r[0]["result"]!["isError"]!, (string?)r[0]["result"]!["content"]![0]!["text"]));
     }

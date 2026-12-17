@@ -67,6 +67,13 @@ These open the first round or two. Later rounds are whatever their answers open 
    you propose, named `<resource>.<past-tense>.v<n>` (`todo.completed.v1`), each published or consumed. A change that
    would break an existing event is a new `.v<n+1>`. The answer goes in the brief's `## Events`.
 
+10. **Every idea: "Prototype the UI before the specs?"** (spec 30) Propose yes or no with your reason, using the
+    frontend-design skill (at the end of this prompt) to judge it: yes for a New repo with a UI, a new screen or
+    archetype, or a flow that is not obvious; no for API-only work, a change to an existing screen, or a standard
+    list with its detail modal (template-projects `docs/DESIGN.md` §4). With yes, the session designs clickable screens
+    after the brief, and the human approves them before any spec is written. The answer goes in the brief's (or the
+    product's) `## Prototype` as `- Prototype: yes - <why>` or `- Prototype: no - <why>`, never under *Not sure*.
+
 Each answer opens its own branch: name a screen and the frontier gains what is on it, who reaches
 it, and what happens when its data is missing.
 

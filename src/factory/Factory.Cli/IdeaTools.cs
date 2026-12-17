@@ -118,13 +118,14 @@ public sealed partial class IdeaTools(IdeaFiles files, string session)
             case "submit_brief":
                 if (Text(s["kind"]) == "repo") return "this is a New repo session: call submit_product with the product document, not submit_brief";
                 if (string.IsNullOrEmpty(Text(input["markdown"]))) return "markdown is required";
+                if (PrototypeDecision.Error(Text(input["markdown"]), "brief") is { } noPrototype) return noPrototype;
                 if (Text(input["epic"]) is not { Length: > 0 } epic) return null;
                 if (string.IsNullOrEmpty(Text(s["target"])) || s["newTarget"] is JsonValue nt && nt.TryGetValue<bool>(out var isNew) && isNew) return "an epic is only for an existing repo";
                 if (Text(s["from"]) is { } from) return $"this session is a feature of {from}, which is never promoted to an epic: keep it as one feature";
                 return EpicText.Error(epic);
             case "submit_product":
                 if (Text(s["kind"]) != "repo") return "submit_product is only for a New repo session; call submit_brief";
-                return ProductText.Error(Text(input["markdown"]));
+                return ProductText.Error(Text(input["markdown"])) ?? PrototypeDecision.Error(Text(input["markdown"]), "product");
             case "propose_scaffold":
                 foreach (var k in new[] { "name", "resource", "db", "ui" })
                     if (string.IsNullOrEmpty(Text(input[k]))) return $"{k} is required";

@@ -7,8 +7,8 @@ namespace Factory.Cli;
 public static partial class IdeaPrompt
 {
     /// <summary>
-    /// idea-turn.ps1's Get-SystemPrompt: the dashboard preamble, the grill skill, the spec-writer's rules and both
-    /// templates, assembled at turn time so an edit to any of them shows on the next turn.
+    /// idea-turn.ps1's Get-SystemPrompt: the dashboard preamble, the grill skill, the spec-writer's rules, the templates
+    /// and (spec 30) the frontend-design skill, assembled at turn time so an edit to any of them shows on the next turn.
     /// </summary>
     public static string System(string factoryRoot)
     {
@@ -25,7 +25,9 @@ public static partial class IdeaPrompt
             "# The spec template (factory/templates/spec.md)\n",
             Read("factory", "templates", "spec.md"),
             "# The product template (factory/templates/product.md)\n",
-            Read("factory", "templates", "product.md"));
+            Read("factory", "templates", "product.md"),
+            "# The frontend-design skill (factory/plugin/skills/frontend-design)\n",
+            Body("factory", "plugin", "skills", "frontend-design", "SKILL.md"));
     }
 
     /// <summary>

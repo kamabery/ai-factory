@@ -73,7 +73,7 @@ test.describe.serial('factory dashboard', () => {
     // The repo's first feature must decide Home, as PRODUCT.md says: the first submit (no Home) is refused, the second lands.
     const withHome = `${spec}\n\n## Home\n- Home: redirect: /books`;
     [
-      { content: [{ type: 'tool_use', id: 'b1', name: 'submit_brief', input: { markdown: '# Brief: Shelve a book\n\n## Target\n- Repo: sim/shelf' } }], stop_reason: 'tool_use' },
+      { content: [{ type: 'tool_use', id: 'b1', name: 'submit_brief', input: { markdown: '# Brief: Shelve a book\n\n## Target\n- Repo: sim/shelf\n\n## Prototype\n- Prototype: no - one standard list' } }], stop_reason: 'tool_use' },
       { content: [{ type: 'tool_use', id: 's1', name: 'submit_specs', input: { specs: [{ k: 1, markdown: spec }] } }], stop_reason: 'tool_use' },
       { content: [{ type: 'tool_use', id: 's2', name: 'submit_specs', input: { specs: [{ k: 1, markdown: withHome }] } }], stop_reason: 'tool_use' },
       { content: [{ type: 'text', text: 'One spec is ready for you.' }], stop_reason: 'end_turn' },
@@ -351,7 +351,7 @@ test.describe.serial('factory dashboard', () => {
     const replies = [
       { content: [{ type: 'text', text: 'Hello! First, who is this for?' }, { type: 'tool_use', id: 'q1', name: 'ask_questions', input: { questions: [
         { question: 'Who uses it?', header: 'Users', multiSelect: false, options: [{ label: 'Just me', description: 'one person' }, { label: 'A team', description: 'several' }] }] } }], stop_reason: 'tool_use' },
-      { content: [{ type: 'tool_use', id: 'b1', name: 'submit_brief', input: { markdown: `# Brief: Tag books\n\n## Target\n- Repo: ${sandbox}\n\n## Done means\n- a tag shows on a book — PRINTS: the tag test` } }], stop_reason: 'tool_use' },
+      { content: [{ type: 'tool_use', id: 'b1', name: 'submit_brief', input: { markdown: `# Brief: Tag books\n\n## Target\n- Repo: ${sandbox}\n\n## Prototype\n- Prototype: no - a tag on an existing screen\n\n## Done means\n- a tag shows on a book — PRINTS: the tag test` } }], stop_reason: 'tool_use' },
       { content: [{ type: 'tool_use', id: 'r1', name: 'read_file', input: { path: 'README.md' } }], stop_reason: 'tool_use' },
       { content: [{ type: 'tool_use', id: 's1', name: 'submit_specs', input: { specs: [{ k: 1, markdown: specMd('Tag a book') }, { k: 2, markdown: specMd('Filter by tag') }] } }], stop_reason: 'tool_use' },
       { content: [{ type: 'text', text: 'Two specs are ready for you.' }], stop_reason: 'end_turn' },
@@ -408,7 +408,7 @@ test.describe.serial('factory dashboard', () => {
       { content: [{ type: 'tool_use', id: 'q1', name: 'ask_questions', input: { questions: [
         { question: 'Who uses it?', header: 'Users', multiSelect: false, options: [{ label: 'Just me', description: 'one person' }, { label: 'A team', description: 'several' }] }] } }], stop_reason: 'tool_use' },
       { content: [{ type: 'tool_use', id: 'p1', name: 'propose_scaffold', input: { repo: 'recipes', name: 'recipes', resource: 'Recipe', db: 'sqlite', ui: 'react', events: false, auth: true } }], stop_reason: 'tool_use' },
-      { content: [{ type: 'tool_use', id: 'b1', name: 'submit_product', input: { markdown: '# Product: Recipes\n\n## Home\n- Home: keep: the dashboard is fine\n\n## Features\n### Add a recipe\nIt does it.\n' } }], stop_reason: 'tool_use' },
+      { content: [{ type: 'tool_use', id: 'b1', name: 'submit_product', input: { markdown: '# Product: Recipes\n\n## Home\n- Home: keep: the dashboard is fine\n\n## Prototype\n- Prototype: no - the template look\n\n## Features\n### Add a recipe\nIt does it.\n' } }], stop_reason: 'tool_use' },
     ];
     replies.forEach((r, i) => writeFileSync(path.join(dir, `${String(i + 1).padStart(3, '0')}.json`), JSON.stringify(r)));
     await fetch(`http://localhost:${stubPort}/__reset`, { method: 'POST', body: JSON.stringify({ dir }) });
@@ -445,7 +445,7 @@ test.describe.serial('factory dashboard', () => {
     const dir = mkdtempSync(path.join(os.tmpdir(), 'ideate-'));
     [
       { content: [{ type: 'tool_use', id: 'p1', name: 'propose_scaffold', input: { repo: 'pantry', name: 'pantry', resource: 'Item', db: 'sqlite', ui: 'react', events: false } }], stop_reason: 'tool_use' },
-      { content: [{ type: 'tool_use', id: 'b1', name: 'submit_product', input: { markdown: '# Product: Pantry\n\n## Home\n- Home: keep: the dashboard is fine\n\n## Features\n### List the pantry\nIt does it.\n' } }], stop_reason: 'tool_use' },
+      { content: [{ type: 'tool_use', id: 'b1', name: 'submit_product', input: { markdown: '# Product: Pantry\n\n## Home\n- Home: keep: the dashboard is fine\n\n## Prototype\n- Prototype: no - the template look\n\n## Features\n### List the pantry\nIt does it.\n' } }], stop_reason: 'tool_use' },
     ].forEach((r, i) => writeFileSync(path.join(dir, `${String(i + 1).padStart(3, '0')}.json`), JSON.stringify(r)));
     await fetch(`http://localhost:${stubPort}/__reset`, { method: 'POST', body: JSON.stringify({ dir }) });
 

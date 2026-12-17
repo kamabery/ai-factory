@@ -63,6 +63,10 @@ Use the **grill** skill (`factory:grill`) on the idea. For an existing target, r
 a question for the human. The grill ends with a brief the human has confirmed, in the shape of
 `<templates>/brief.md`, with the target under `## Target`.
 
+**Prototype (spec 30):** check that the confirmed brief or product has `## Prototype` with `- Prototype: yes - <why>` or
+`- Prototype: no - <why>` (contract, "Ideas") before you record it. This CLI session has no prototype phase: on `yes`,
+tell the human the prototype is made in the dashboard's session, and go on without one.
+
 **New target:** the grill ends in a confirmed **product document** instead of a brief, in the shape
 of `<templates>/product.md`: the purpose, the users, the Home decision (what `/` shows; never left open,
 and the scaffold's own dashboard is one option) and 1 to 10 features in build order, each a `###`
