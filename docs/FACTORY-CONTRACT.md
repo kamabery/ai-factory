@@ -45,6 +45,7 @@ Done and discarded cards stay until a human clears them ([Purge](#purge), the Do
 | Column | Stages | Who moves cards out |
 | --- | --- | --- |
 | Ideas | `idea` records with status `waiting`, `drafting` or `failed` that are not list epics, and open dashboard [idea sessions](#idea-sessions-dashboard) but a repo session past its merge; jobs in `backlog`, listed on their idea's card (see below, and "Epics are off the board") | the idea session, or **Abandon**, on the card or in the idea's opened card; a `backlog` spec: human (**Approve**, or **Discard**) |
+| Prototype | open dashboard [idea sessions](#idea-sessions-dashboard) whose phase is `prototype` (spec 30) | human (**Approve** in the session, or **Abandon**) |
 | Approved | `approved` | runner |
 | Canary | `canary` | runner (to Building after a canary pass); human (discard) |
 | Building | `build`, `review`, `deploy`, `sre`, `approve`, `gate`, `blocked` | orchestrator / script; a `blocked` card: human (retry deploy, rework, or discard) |
@@ -462,6 +463,40 @@ So, when the session's clone (`session.json.checkout`) has an `events/asyncapi.y
   existing event is a new `.v<n+1>` message beside the old one, never an edit to it. The approver checks that the line
   matches the diff to `events/asyncapi.yaml`.
 
+**A UI idea decides its prototype (spec 30).** A new app, or a new screen whose UI is complex, is designed before its
+specs are written, with the `frontend-design` skill, and the human approves the design before anything is built.
+- The grill decides, and the brief records it under `## Prototype` with one line, `- Prototype: yes - <why>` or
+  `- Prototype: no - <why>`; a New repo's product document carries the same section. Yes for a New repo with a UI, a
+  new screen or archetype, or a non-obvious flow; no for API-only work, a change to existing UI, or a standard
+  list/detail. `submit_brief` and `submit_product` answer a document with no such line as a tool error, so the model
+  rewrites it: `the brief needs '## Prototype' with '- Prototype: yes - <why>' or '- Prototype: no - <why>'` (`the
+  product needs ...` for a product). A line outside `## Prototype`, or whose value starts with neither `yes` nor `no`,
+  counts as no decision. The human confirms or overrules it with the brief. In the CLI fallback the rule is the idea
+  skill's check; nothing refuses there, and the CLI fallback has no prototype session.
+- With `yes`, the confirmed idea has a **prototype**: self-contained HTML, CSS and JS with fake data, in
+  `ideas/<I>/prototype/` (`index.html` first), made in the idea's session (see [Idea sessions](#idea-sessions-dashboard))
+  and shown in the dashboard. It sets the direction `docs/DESIGN.md` §9 (template-projects) allows: token values, type and
+  composition inside the archetypes, never token names, shared components or the archetypes.
+- `factory prototype-approve <I-NNN>` records the human's approval: `prototype: "approved"` and `prototypeApprovedAt`
+  on the idea, and an `idea` event `prototype-approved`. It is refused (`prototype-approve refused: ...`) when the idea
+  is not `waiting` or `drafting`, has no `ideas/<I>/prototype/index.html`, or is already approved.
+- **The `- Design:` line.** The spec-writer gives a spec that builds UI a `## Design` section with one line:
+  `- Design: prototype I-NNN` (build to that idea's approved prototype) or `- Design: new` (new UI with no prototype:
+  the builder chooses a direction with `/aspire-starter:frontend-design`). A spec with no `## Design` follows the
+  target's `docs/DESIGN.md` as it stands. When the idea has an approved prototype, or (a feature session) its `from`
+  list epic does and no feature of that epic has merged a `- Design: prototype` spec yet, `submit_specs` and
+  `revise_spec` answer a set with no `- Design: prototype <that idea>` line as a tool error: `this idea's prototype is
+  approved, so the spec that builds its screens needs '## Design' with '- Design: prototype I-NNN'`. A `- Design:`
+  line whose value is neither form counts as no decision and is refused the same way, as `spec <k> has a '- Design:'
+  line that is neither 'prototype I-NNN' nor 'new'`.
+- `add-spec` copies the prototype a spec names (`ideas/I-NNN/prototype/**`) to `jobs/J-NNN/prototype/`, so the builder
+  and the ui-reviewer read the approved files, not a later edit. It is refused when the named idea's prototype is not
+  approved.
+- The builder writes a `## Design` section in `build.md` for a spec with a `- Design:` line: the prototype it built to,
+  or the direction it chose, and where it recorded that in the target's `docs/DESIGN.md` §9. The ui-reviewer returns
+  `CHANGES` when that section is missing, or when the new screens leave the prototype (a screen or archetype missing,
+  its token values not taken over); smaller visual differences are Notes (see [Agents](#agents)).
+
 **A New repo idea (spec 22).** Scaffolding a repo and building a feature are two ideas. A **New repo** idea
 (`kind: "repo"`) is grilled about the repo name, its scaffold options, the app's purpose and users, its Home and
 the features to build, and ends in a confirmed **product document**, not a brief, following
@@ -558,6 +593,7 @@ board.ideas[] = { "id": "I-001", "text": "...", "target": "kamabery/todo-app",
                   "features": [ { "heading": "Borrow a book", "idea": "I-004" } ],   // repo or epic idea: the features started
                   "edits": [ { "heading": "Lend a book", "was": "...", "newHeading": "Lend books", "text": "..." } ],  // repo or epic idea: "Changing a feature" (absent: none)
                   "from": "I-003", "feature": "Borrow a book",                     // feature idea started from a repo idea
+                  "prototype": "approved", "prototypeApprovedAt": "...",           // spec 30 (absent: none approved)
                   "jobs": ["J-004", "J-005"], "createdAt": "..." }
 ```
 
@@ -624,8 +660,12 @@ and each tool call as a `tool` line. When `claude` exits, it appends the turn's 
 in the Messages API's shape (tool names without their `mcp__factory__` prefix), adds the result's
 `total_cost_usd` to `session.json`, and releases the lock. A result with `is_error`, or a `claude` that
 exits without one, leaves the session in `error` with the reason. The system prompt is assembled at
-turn time from `factory/plugin/prompts/idea-api.md`, the `grill` skill, the spec-writer agent and
-`factory/templates/brief.md` and `spec.md`.
+turn time from `factory/plugin/prompts/idea-api.md`, the `grill` skill, the spec-writer agent,
+`factory/templates/brief.md` and `spec.md`, and (spec 30) the factory plugin's `frontend-design` skill, which the
+grill uses to judge a `- Prototype:` line and the prototype phase to design. The factory copy is canonical in an idea
+session; from the build on, the template workspace's copy (`/aspire-starter:frontend-design`) is. The two `SKILL.md`
+files are kept identical: both are refreshed from `anthropics/skills` when the `republish` skill runs (`skills-lock.json`
+records the commit), and a unit test fails when they differ.
 
 **Tools.** `factory idea-mcp <S>` is a stdio MCP server, named `factory`, that each turn's `claude`
 starts; its tools are the only ones `claude` has. The turn's `--mcp-config` starts it on the turn's own state
@@ -637,6 +677,8 @@ own last write.
 | --- | --- | --- |
 | `read_file`, `list_dir`, `grep` | server, read-only | fenced to the session's clone of the target (`checkout`, when the target exists) and `factory/templates`; any other path is refused |
 | `submit_specs { specs: [{ k, markdown }] }` (1..5) · `revise_spec { k, markdown }` | server | write `ideas/<I>/spec-<k>.md` and the session's `specs`; refused until the brief is confirmed (the session has an idea), for an ambiguous Scope line (see [Scope](#scope)), and for a new app's set with no Home decision (see [Ideas](#ideas)) |
+| `write_prototype { files: [{ path, content }] }` (spec 30) | server | writes `ideas/<I>/prototype/<path>`, replacing what is there; refused unless the phase is `prototype`, for a path that is absolute, has `..` or is not `.html`, `.css`, `.js`, `.svg` or `.json`, for more than 20 files or 1 MiB in all, and for a file that loads anything over the network (an `http:`, `https:` or `//` URL in `src`, `href`, `url(` or `import`) |
+| `submit_prototype { summary }` (spec 30) | UI | refused without `ideas/<I>/prototype/index.html`; the panel shows the prototype with **Approve** and **Change**, as a brief has Confirm and Correct |
 | `ask_questions { questions }` (AskUserQuestion's shape) · `propose_scaffold { repo?, name, resource, db, ui, events }` (`repo`, a repo name, is required while the session has no target) · `submit_brief { markdown, epic? }` (`epic`, the epic document, only on an existing target and not in a feature session; with it the brief's Shape is `epic of <N>`; an epic [Ideas](#ideas) refuses is a tool error) · `submit_product { markdown }` (a repo session's in place of `submit_brief`; a product [Ideas](#ideas) refuses is a tool error, and `submit_brief` is one there) | UI | a valid call becomes `session.json.pending`, the model is told to end its turn, and any later tool call in the turn is refused; the human's answer is the next turn's prompt |
 
 ```
@@ -697,6 +739,12 @@ has merged), and closing the session deletes the clone.
      Merge, a drag, or `sync-prs` after a merge on GitHub) and the idea is `drafting`, the server
      starts the spec turn itself, as `write-specs` does. While the dashboard is closed, a merge on
      GitHub waits for the next PR sync, and the session says so.
+   - **A prototype (spec 30):** when the confirmed brief, or a repo session's product, says `- Prototype: yes`, the
+     turn continues to the prototype instead of the specs (a new target's bootstrap is approved and builds meanwhile).
+     The model writes it with `write_prototype` and calls `submit_prototype`. **Change** sends the human's words back;
+     **Approve** runs `prototype-approve <I>`, and the turn then continues to the specs (an existing target, or a new
+     target's once its bootstrap merges, as above). A repo session writes no specs: Approve ends its prototype phase,
+     and its features' specs cite the prototype (see [Ideas](#ideas), "A UI idea decides its prototype").
 4. The model calls `submit_specs`. Each spec card offers **Approve** (`add-spec` + `approve`, then
    the runner starts), **Change** (ask the model, which calls `revise_spec`, or edit the markdown
    directly), **Not yet** (`add-spec`), or **Reject**. Once every spec is decided, the panel closes
@@ -728,24 +776,28 @@ current phase lit and what it waits on in plain text; its card says the same in 
 
 ```
 "phase": { "name": "brief" } · { "name": "scaffold", "job": "J-NNN", "stage": "<its stage>", "pr": { "number", "url" } | null }
-       · { "name": "specs" } · { "name": "build", "jobs": [ { "id", "title", "stage", "pr", "deploy" } ] }
+       · { "name": "prototype", "files": <n> } · { "name": "specs" } · { "name": "build", "jobs": [ { "id", "title", "stage", "pr", "deploy" } ] }
 ```
 
 - `brief`: the session has no idea yet.
+- `prototype` (spec 30): the idea's brief or product says `- Prototype: yes` and the idea's `prototype` is not
+  `approved`; `files` counts what is in `ideas/<I>/prototype/`. It comes before `scaffold`: a new target's bootstrap
+  builds while the prototype is made, and the card says so. The board shows the session in the Prototype column.
 - `scaffold`: it has a bootstrap job that is not `done`.
 - `specs`: not every spec in the session is decided (none written yet included).
 - `build`: every spec is decided and at least one reached the board; `jobs` are those jobs as the board has them.
-  An existing-target session goes brief → specs → build.
+  An existing-target session goes brief → specs → build, or brief → prototype → specs → build.
 
-A repo session's stepper is Grill → Scaffold → Review → Merged instead: `grill` (no idea yet), `scaffold` (its
+A repo session's stepper is Grill → Prototype → Scaffold → Review → Merged instead (Prototype only when its product
+says `- Prototype: yes`): `grill` (no idea yet), `prototype` (as above), `scaffold` (its
 bootstrap short of `ready`), `review` (`ready`, to merge; `job`, `stage` and `pr` as for `scaffold`) and `merged`
 (`done`, or purged off the board).
 
 **Advancing and notices.** After every move, and on every watchdog tick (see [Runner](#runner)), the server sweeps
 the sessions that are not `closed` and have no turn running:
 
-- A session (not a repo session) with a bootstrap that is `done`, an idea that is `drafting`, no specs and no
-  `specsStarted` gets the spec turn, exactly as `write-specs` (which sets `specsStarted`). So the turn starts once: a session that has
+- A session (not a repo session) with a bootstrap that is `done`, an idea that is `drafting`, no specs, no
+  `specsStarted` and no prototype waiting (its phase is not `prototype`; spec 30) gets the spec turn, exactly as `write-specs` (which sets `specsStarted`). So the turn starts once: a session that has
   specs, has started them, or is running a turn is left alone.
 - Two moments are recorded once each in `notices`, with the time: `scaffold-ready` when the bootstrap is first
   `ready` ("J-NNN is ready for review: merge the *repo* scaffold"), and `specs-ready` when the session first has
@@ -1051,8 +1103,10 @@ session. A human marks one `applied` once the fix has merged. `purge` never touc
     epic.md                    an epic idea's document (factory/templates/epic.md), committed to the target as
                                its `epic` path by its first feature's checkout (spec 32)
     spec-<k>.md                spec-writer output, one per proposed job
+    prototype/                 the idea's prototype (spec 30): index.html and its CSS, JS, SVG and JSON
   jobs/<id>/
     spec.md                    copied from the idea, then edited by the human while in backlog
+    prototype/                 the approved prototype its `- Design: prototype I-NNN` line names, copied by add-spec
     rework-<n>.md              the human's rework note for round n
     deploy-fix-<n>.md          the devops agent's diagnosis of a failed deploy, the builder's input for round n
     round-<n>/
@@ -1080,7 +1134,7 @@ session. A human marks one `applied` once the fix has merged. `purge` never touc
   sessions\<S>\                a dashboard idea session's shallow clone of its target
   cli\<owner>-<name>\          `factory idea`'s shallow clone of its target
 
-factory/plugin/                the agents, the /factory, /factory:idea and grill skills and the Subagent
+factory/plugin/                the agents, the /factory, /factory:idea, grill and frontend-design skills and the Subagent
                                hooks, as a Claude Code plugin loaded with --plugin-dir, so they work in
                                any job's work directory
 ```
@@ -1732,11 +1786,11 @@ Overrides, for tests: `$env:FACTORY_GATE_CMDS` (JSON `[{ "name", "cmd" }]`; wins
 | Agent | Model | Reads | Writes |
 | --- | --- | --- | --- |
 | spec-writer | opus | idea.md, brief.md, the target repo | ideas/<id>/spec-1.md .. spec-N.md (N ≤ 5) |
-| builder | opus | spec.md, previous round's reviews, rework note, deploy-fix diagnosis | source on the job branch, round-n/build.md |
+| builder | opus | spec.md, previous round's reviews, rework note, deploy-fix diagnosis; for a `- Design:` line, the job's `prototype/` or the template workspace's `aspire-starter:frontend-design` skill (spec 30) | source on the job branch, round-n/build.md |
 | security-reviewer | opus | spec.md, the diff, build.md | round-n/review-security.md |
 | code-reviewer | sonnet | same | round-n/review-code.md |
 | ux-reviewer | sonnet | same | round-n/review-ux.md |
-| ui-reviewer | sonnet | same + the target's docs/DESIGN.md, if any | round-n/review-ui.md |
+| ui-reviewer | sonnet | same + the target's docs/DESIGN.md, if any, and the job's `prototype/`; for a `- Design:` line, `CHANGES` when build.md has no `## Design` or the screens leave the prototype (spec 30) | round-n/review-ui.md |
 | devops | sonnet | spec.md, the diff, build.md, `deploy-<a>.log`; loads the template workspace's `aspire-starter:deploy-app` skill | `IaC/` and `.github/workflows/` on the job branch, round-n/deploy.md, round-n/deploy-fix.md (the diagnosis it hands `deploy-fix`) |
 | sre | sonnet | spec.md, the round's build.md, the diff, `deploy-<a>.log`, `telemetry-<a>.log` and `flags-<a>.log`; reads the job's own pages live with `check telemetry -Read`, queries with `query telemetry` (and, behind a `- Flag:`, finds the flag's evaluation; spec 28), runs `probe dependency`; Bash limited to those and read-only `az containerapp show` / `logs show` | round-n/sre.md |
 | approver | opus | spec.md, every build.md, review, deploy.md and sre.md in the job; smoke-tests the preview | decision.md |
@@ -2316,6 +2370,8 @@ and a refused move snaps the card back and shows the message.
 | Request | Calls | Then |
 | --- | --- | --- |
 | `GET /api/jobs/<id>/files` | (read-only) | the job's artifact paths, relative to `jobs/<id>/` |
+| `GET /api/ideas/<I>/prototype/<path>` | (read-only) | a file of `ideas/<I>/prototype/` (spec 30), by its extension's type, with `Content-Security-Policy: sandbox allow-scripts; default-src 'self' 'unsafe-inline' data:`; the SPA shows `index.html` in an `<iframe sandbox="allow-scripts">` beside the session's chat |
+| `POST /api/sessions/<S>/prototype/approve` | `prototype-approve <I>` | **Approve** on a submitted prototype (spec 30); answers the pending `submit_prototype` and starts the next turn, as Confirm does a brief |
 | `GET /api/agents/<agentId>/transcript` | (read-only) | the `transcript` file named by that agent's `agent-start` event; no other path is served |
 | `PUT /api/jobs/<id>/spec` (text/markdown) | `edit-spec` | |
 | `POST /api/jobs/<id>/move` `{ "to": "approved" }` from backlog | `approve` | starts the runner |
