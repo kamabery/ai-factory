@@ -1,8 +1,9 @@
 # 29: Integration events from the spec: an `- Events:` line, `factory check events`, and CloudEvents on the trace
 
-**Status:** grilled 2026-12-03, checked against main and C8-C11 added 2026-12-15. The template half merged 2026-12-16
-(https://github.com/kamabery/template-projects/pull/24). The factory half is built, and `factory/infra/tfstate` is applied (2026-12-16; `previews` had nothing to change). The proof app is not started. **Branch:**
-`feature/29-cloudevents`, in the worktree `D:\code\ai-factory-29`, restacked on main (c993e5e) 2026-12-15. **Depends on:** 28, and the template-projects
+**Status:** **done 2026-12-17.** The template half merged in https://github.com/kamabery/template-projects/pull/24, the factory half in
+https://github.com/kamabery/ai-factory/pull/57 and https://github.com/kamabery/ai-factory/pull/58 (2026-12-16), and `factory/infra/tfstate` was applied (`previews` had nothing to change). The proofs ran on
+`kamabery/ai-factory-events` (J-058 to J-060); the close-out (this Status, "Done", the follow-ups) is in its own PR. **Branch:**
+`feature/29-cloudevents`. **Depends on:** 28, and the template-projects
 spec `specs/cloudevents-asyncapi.md` merged. Proven on the local board only (README, "Both boards at the end").
 
 ## Why
@@ -131,6 +132,29 @@ The contract has the details. What differs from the text above, and why:
   produces a `.v2` within its rounds.
 - Suites green locally (Windows; Linux in WSL), with counts in the PR.
 
+## Done (2026-12-17)
+
+All on the local board, on `kamabery/ai-factory-events`, a New repo idea (I-049) scaffolded with events.
+- **The scaffold's gate runs the check from its first job:** J-058, the bootstrap, merged with `factory check events` green
+  (the gate line it lacked was added in PR #58).
+- **An event added spec-first passes the gate, and the SRE agent sees it on the trace:** J-059, `- Events: publishes
+  todo.completed.v2, project.progressed.v1, initiative.progressed.v1`. It merged in round 1 with all 15 gate lines green. On its
+  preview, `factory check telemetry J-059 -Event todo.completed.v2` passed (events service to Function), and one trace
+  (`ba1376378d0045cf9e070f1becae6bd3`) holds all three events over Service Bus, ending in the final handler's log line
+  with the three ids. The session's first plan, changing v1 in place, was refused by the check on a scratch clone (3 failures).
+  Kurt then chose v2, with v1 removed.
+- **A breaking change without a new version is refused, and the factory then ships the new version:** J-060. Round 1
+  added a required `completedAt` to the three existing types in place, as its spec told it to. Every gate line was green except
+  `events`: `'completedAt' is now required; a breaking change is a new .v3 message` (and `.v2` for the other two). The
+  builder stopped without touching the gate. Kurt edited the spec to new versions (`edit-spec`) and reworked the job. Round 2
+  shipped `todo.completed.v3`, `project.progressed.v2` and `initiative.progressed.v2`, which replace the old types, and the gate
+  went green. On its preview, one trace (`69ea5e02af7b48b994e0097d549fd650`) holds the process span for all three new types,
+  ending in `... completed at 2026-12-17T13:39:31.2748684+00:00.`
+- **Not proven live:** the Event Grid transport (Terraform and unit tests only; proven on Azure when the template was
+  tested), and the Service Bus emulator with the real Function on a developer machine.
+- **Cost:** J-058 $5.35; J-059 $23.05 plus a $10.15 idea session; J-060 $6.70 over two rounds plus a $2.19 session.
+- **Suites:** not re-run for this close-out, which changes docs only. PR #57 carried the local counts.
+
 ## The proof app (Kurt, 2026-12-15)
 
 Both proof jobs run on a **new repo, created as a New repo idea** on the local board once the template PR merges. It is as bare
@@ -148,3 +172,13 @@ bones as possible, so near-100% coverage is cheap: a todo event triggers a proje
 - More bindings (Kafka through the CloudEvents Kafka binding, RabbitMQ), one transport class each.
 - An "Events" tab on the dashboard that renders a target's `asyncapi.yaml`.
 - Consumer-driven contract checks across two factory targets (one publishes, the other consumes the same `type`).
+- **The SRE agent proves one hop** (J-059, J-060): it ran `-Event` for the first type only, and the rest of the chain was
+  read by hand. `check telemetry` should take `-Event` repeated and assert every type in one trace, and print the trace id.
+- **The SRE agent's writes file** took three tries on J-060 (body fields, the id's name). Derive it from the OpenAPI
+  contract, or give sre.md an example.
+- **The deploy agent did not find the telemetry proof's log** (J-059): `deploy-log` shows failed deploys only. Point it at
+  `telemetry-<n>.log`.
+- **`edit-spec` keeps the board title**, so J-060 still says "in place". Take the title from the spec's heading.
+- **Template** (lessons on J-058 and J-059): known-vulnerable packages; a blank page until the API wakes from zero (about 40 s);
+  a refused second complete logged at Error with a stack; stale projection-daemon text in `containerapp.events.tf`; unused
+  TanStack DB; the wiring note names `TodoDecisions.Approve`; Blazor named in React-only docs.
