@@ -194,4 +194,20 @@ public sealed class PluginTests
         Assert.Contains("/robots933456.txt", agent);
         Assert.Contains("never an application error", agent);
     }
+
+    // Spec 30, D1/D1b: the factory plugin carries frontend-design for idea sessions, and it is the template workspace's
+    // copy, which builds use, to the byte (contract, "Idea sessions", the system prompt).
+    [Fact]
+    public void The_frontend_design_skill_is_the_template_workspaces_copy()
+    {
+        var ours = File.ReadAllText(Plugin("skills", "frontend-design", "SKILL.md"));
+        Assert.Contains("name: frontend-design", ours);
+        Assert.True(File.Exists(Plugin("skills", "frontend-design", "LICENSE.txt")));
+
+        var templates = Environment.GetEnvironmentVariable("FACTORY_TEMPLATES") is { Length: > 0 } t ? t
+            : Path.Combine(Path.GetDirectoryName(GitHubStub.RepoFile("factory", "plugin").TrimEnd(Path.DirectorySeparatorChar))!, "..", "..", "template-projects");
+        var theirs = Path.Combine(templates, ".claude", "skills", "frontend-design", "SKILL.md");
+        Assert.True(File.Exists(theirs), $"the template workspace has no frontend-design skill at {theirs}");
+        Assert.Equal(File.ReadAllText(theirs).ReplaceLineEndings(), ours.ReplaceLineEndings());
+    }
 }

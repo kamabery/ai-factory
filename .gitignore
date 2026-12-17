@@ -507,3 +507,4 @@ override.tf.json
 # AI factory runtime state (never committed; see CLAUDE.md)
 .factory-runs/
 .factory-runs-sim/
+.agents/
