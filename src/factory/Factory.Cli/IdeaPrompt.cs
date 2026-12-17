@@ -27,8 +27,21 @@ public static partial class IdeaPrompt
             "# The product template (factory/templates/product.md)\n",
             Read("factory", "templates", "product.md"),
             "# The frontend-design skill (factory/plugin/skills/frontend-design)\n",
+            TaskFirst,
             Body("factory", "plugin", "skills", "frontend-design", "SKILL.md"));
     }
+
+    /// <summary>
+    /// Read before the skill (Kurt, 2026-12-17): the factory builds line-of-business apps, so template-projects
+    /// docs/DESIGN.md §9's "Task first" outranks the skill's tone-setting habits.
+    /// </summary>
+    public const string TaskFirst =
+        "Task first: the factory builds line-of-business apps, opened many times a day to get something done. Fewer " +
+        "clicks and an obvious next step matter more than setting a tone, and a home page or dashboard that answers " +
+        "nothing is more annoying than impressive. So, in the grill and in a prototype: no hero (the first thing a user " +
+        "sees is their data and their most frequent next action); no aesthetic risk that hides an action or adds a step; " +
+        "and the memorable thing on a screen is its primary task. Use the skill below for palette, type and avoiding " +
+        "generated-looking defaults. Where it disagrees, template-projects docs/DESIGN.md §9 wins.\n";
 
     /// <summary>
     /// What this turn sends: on the first turn (no claude session yet) every user text so far; after that, the user

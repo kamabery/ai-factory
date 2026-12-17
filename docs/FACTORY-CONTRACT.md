@@ -661,7 +661,8 @@ in the Messages API's shape (tool names without their `mcp__factory__` prefix), 
 `total_cost_usd` to `session.json`, and releases the lock. A result with `is_error`, or a `claude` that
 exits without one, leaves the session in `error` with the reason. The system prompt is assembled at
 turn time from `factory/plugin/prompts/idea-api.md`, the `grill` skill, the spec-writer agent,
-`factory/templates/brief.md` and `spec.md`, and (spec 30) the factory plugin's `frontend-design` skill, which the
+`factory/templates/brief.md` and `spec.md`, and (spec 30) the factory plugin's `frontend-design` skill, preceded by a
+"Task first" rule (no hero, no aesthetic risk that costs a click; template-projects `docs/DESIGN.md` §9 wins), which the
 grill uses to judge a `- Prototype:` line and the prototype phase to design. The factory copy is canonical in an idea
 session; from the build on, the template workspace's copy (`/aspire-starter:frontend-design`) is. The two `SKILL.md`
 files are kept identical: both are refreshed from `anthropics/skills` when the `republish` skill runs (`skills-lock.json`

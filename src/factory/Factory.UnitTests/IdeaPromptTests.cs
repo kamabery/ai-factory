@@ -73,5 +73,18 @@ public class IdeaPromptTests
         Assert.DoesNotContain("\nname: frontend-design", system);
     }
 
+    // Kurt, 2026-12-17: the skill is for sites that must impress; a prototype here is a line-of-business app, so the
+    // prompt puts the task before the tone, ahead of the skill's own text.
+    [Fact]
+    public void The_frontend_design_skill_comes_after_the_task_first_rule()
+    {
+        var system = IdeaPrompt.System(FactoryRoot());
+        var rule = system.IndexOf("Task first:", StringComparison.Ordinal);
+
+        Assert.True(rule > 0 && rule < system.IndexOf("# Frontend Design", StringComparison.Ordinal));
+        Assert.Contains("no hero", system);
+        Assert.Contains("docs/DESIGN.md §9 wins", system);
+    }
+
     private static string FactoryRoot() => Path.GetFullPath(Path.Combine(Factory.Store.FactoryPaths.FindScripts(AppContext.BaseDirectory)!, "..", ".."));
 }
