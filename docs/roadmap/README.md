@@ -53,7 +53,7 @@ are merged.
 | 28 | [Feature flags: OpenFeature in the templates, a flag gate, and flagboard built by the factory](28-feature-flags.md) (grilled 2026-12-03; **done**, code merged in PR #46, flagboard live in prod, 2026-12-14) | 5 | 27 (+ template-projects specs feature-flags-openfeature.md and appservice-free-hosting.md, merged) | 2–3 sessions |
 | 32 | [Epics: when an idea is one (the grill decides), and a page of their own off the board](32-epics-page.md) (**done 2026-12-15** on the local board; cloud with the release) | 5 | 28 | 1–2 sessions |
 | 29 | [Integration events from the spec: an `- Events:` line, `factory check events`, and CloudEvents on the trace](29-cloudevents.md) (grilled 2026-12-03; **done 2026-12-17** on the local board; cloud with the release) | 5 | 28 (+ template-projects specs/cloudevents-asyncapi.md, merged) | 2 sessions |
-| 30 | [New UI through the factory uses the Frontend Design skill](30-frontend-design-skill.md) (drafted 2026-12-03, not grilled) | 5 | 27 | 1 session |
+| 30 | [New UI through the factory uses the Frontend Design skill, with a Prototype stage](30-frontend-design-skill.md) (grilled 2026-12-17) | 5 | 27 (+ a template-projects half) | 2–3 sessions |
 | 31 | [More than one job building at a time](31-parallel-jobs.md) (drafted 2026-12-08, not grilled) | 5 | 30 | 2 sessions |
 | 36 | [The factory writes a job's eval when it moves to Done](36-eval-on-done.md) (drafted 2026-12-15, not grilled) | 5 | - | not estimated |
 | 34 | [Leave HCP Terraform: state in Azure Blob Storage, runs in GitHub Actions](34-leave-hcp-terraform.md) (grilled 2026-12-10; **done**, merged in PR #46, 2026-12-14; was ahead of 28: Kurt, 2026-12-10) | 5 | - | not estimated |
