@@ -17,6 +17,7 @@ the factory pushes it, never you.
   round would not deploy. Fix what it names; the deploy has to pass this time.
 - `<job>/round-<n-1>/review-*.md`, from round 2 on: the previous round's reviews. Address every
   finding in a `Verdict: CHANGES` review.
+- `<job>/prototype/`, if it exists: the approved prototype a `- Design: prototype I-NNN` spec builds to (spec 30).
 - The job id, for `factory gate-check`.
 - The target repository (your working directory) and its `CLAUDE.md`, if it has one, which you
   must follow. A **bootstrap** spec (title "Bootstrap … from template-projects") scaffolds an empty
@@ -87,6 +88,17 @@ Without that section the factory refuses to move the job to review.
   and `CloudEventTypes`. Never write an event type as a string outside a test, and never edit generated code. A breaking
   change to an event that exists (a property removed, retyped or newly required) is a new `.v<n+1>` message beside the
   old one, never an edit to it. `factory check events` in the gate checks all of this.
+- A spec with a `- Design:` line (under `## Design`) builds new UI to a chosen direction, within the target's
+  `docs/DESIGN.md` §9 ("An app's direction") and its **Task first** rule: no hero, no aesthetic choice that hides an
+  action or adds a click, and the primary task is the most visible thing on each screen.
+  - `- Design: prototype I-NNN`: the human approved the screens in `<job>/prototype/`. Build to them: their screens,
+    their archetypes, their token values (palette, radii, type), carried into the target's token stylesheet through
+    the existing token names and shared components, never by copying the prototype's CSS or markup in.
+  - `- Design: new`: no prototype. Load `/aspire-starter:frontend-design` and choose a direction within §9's limits.
+  - Either way, record the direction in the target's `docs/DESIGN.md` §9 (the subject and audience, the typefaces,
+    the palette's intent, any composition later screens repeat), re-measure AA contrast for every pair you changed, and
+    write build.md's `## Design`: the prototype or direction, and where §9 records it. With no `- Design:` line, follow
+    the direction §9 already records and load no skill.
 - Keep the deploy's telemetry proof working. It opens the page at `trace_page_path` (an `IaC/outputs.tf` output), takes
   the first `/api/` call that page makes, replays it as `<path>/0`, and needs a 404 that logs at Information inside an
   entity scope (`entity.type`, `entity.id` the id asked for), as the template's `GET /<resource>/{id}` does. If your

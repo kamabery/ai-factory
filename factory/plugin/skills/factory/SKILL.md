@@ -58,7 +58,7 @@ branch `factory/<id>` checked out, and `FACTORY_JOB=<id>`. Check them with `F st
 Read the job's `round` from `F status -Json`. Then loop:
 
 1. **Build.** Run the **builder** agent with: `<job>/spec.md`; `<job>/rework-<round>.md` if it exists; `<job>/deploy-fix-<round>.md` if it exists;
-   `<job>/round-<round-1>/review-*.md` if round > 1; the template `<templates>/build.md`; the output
+   `<job>/round-<round-1>/review-*.md` if round > 1; `<job>/prototype/` if it exists; the template `<templates>/build.md`; the output
    path `<job>/round-<round>/build.md`; the job id. If `F status -Json` shows the job with a
    `baseMoved` (`{ by, sha }`), also tell the builder "base moved: <by> merged at <sha>", so it writes
    build.md's `## Spec against base`. If the builder replies `GIVE UP`, give up with its reason.
@@ -73,7 +73,7 @@ Read the job's `round` from `F status -Json`. Then loop:
 3. **Review.** Run the four reviewers **as four parallel Agent calls in ONE message**:
    `security-reviewer`, `code-reviewer`, `ux-reviewer`, `ui-reviewer`. Give each `<job>/spec.md`,
    `<job>/round-<round>/build.md`, the template `<templates>/review.md`, and its output path
-   `<job>/round-<round>/review-<role>.md`.
+   `<job>/round-<round>/review-<role>.md`; give the `ui-reviewer` `<job>/prototype/` if it exists too.
 4. `F read-reviews <id>`. It prints the new stage:
    - `build`: the round went up by 1. Go back to step 1.
    - `deploy`: continue at step 5.

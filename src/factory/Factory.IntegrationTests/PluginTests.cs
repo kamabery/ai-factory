@@ -210,4 +210,22 @@ public sealed class PluginTests
         Assert.True(File.Exists(theirs), $"the template workspace has no frontend-design skill at {theirs}");
         Assert.Equal(File.ReadAllText(theirs).ReplaceLineEndings(), ours.ReplaceLineEndings());
     }
+
+    // Spec 30 (D7, D8, D11): a spec with a - Design: line is built to the approved prototype or a direction chosen with
+    // the template's frontend-design skill, within DESIGN.md §9's Task first; build.md says which under ## Design; the
+    // ui-reviewer blocks a build without that section, one that leaves the prototype, and a hero or an added click.
+    [Fact]
+    public void The_builder_and_ui_reviewer_follow_the_design_line_and_task_first()
+    {
+        var builder = File.ReadAllText(Plugin("agents", "builder.md"));
+        var reviewer = File.ReadAllText(Plugin("agents", "ui-reviewer.md"));
+        var orchestrator = File.ReadAllText(Plugin("skills", "factory", "SKILL.md"));
+
+        foreach (var text in new[] { "`- Design: prototype I-NNN`", "`- Design: new`", "`<job>/prototype/`", "`/aspire-starter:frontend-design`", "## Design", "§9", "Task first" })
+            Assert.Contains(text, builder);
+        foreach (var text in new[] { "`- Design:`", "`<job>/prototype/`", "## Design", "§9", "Task first", "hero", "`Verdict: CHANGES`" })
+            Assert.Contains(text, reviewer);
+        Assert.Contains("## Design", File.ReadAllText(GitHubStub.RepoFile("factory", "templates", "build.md")));
+        Assert.Equal(2, System.Text.RegularExpressions.Regex.Matches(orchestrator, "`<job>/prototype/` if it exists").Count);
+    }
 }
