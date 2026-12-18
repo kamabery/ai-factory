@@ -88,6 +88,7 @@ public static class ServerComposition
         services.AddSingleton<IServerSettings, ServerSettings>();
         services.AddSingleton<IStateCache, StateCache>();
         services.AddSingleton<BoardFile>();
+        services.AddSingleton<Prototypes>();
         services.AddSingleton<SessionFiles>();
         services.AddSingleton<StaticFiles>();
         services.AddSingleton<JobsApi>();

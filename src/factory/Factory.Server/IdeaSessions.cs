@@ -18,7 +18,7 @@ namespace Factory.Server;
 public sealed partial class IdeaSessions(
     IFactoryCalls factory, IFactoryLauncher launcher, IFactoryPaths paths, IFileStore files, IServerSettings settings, BoardFile board,
     SessionFiles sessions, JobsApi jobs, IStateSync sync, IStateSettings state, IOptions<ServerOptions> options, TimeProvider clock,
-    ProductReads products)
+    ProductReads products, Prototypes prototypes)
 {
     private const string RepoEnd = "The session ends in submit_product, the app's product document (the product template), not a brief: this session writes no specs. Its features are started one by one once the scaffold merges.";
 
@@ -207,7 +207,8 @@ public sealed partial class IdeaSessions(
             }
             var idea = ideas.FirstOrDefault(i => BoardFile.Str(i, "id") == BoardFile.Str(s, "idea"));
             // A repo session writes no specs: its features start from the repo card (spec 22).
-            if (BoardFile.Str(s, "kind") != "repo" && BoardFile.Str(boot, "stage") == "done" && BoardFile.Str(idea, "status") == "drafting" && !hasSpecs && s["specsStarted"] is null)
+            if (BoardFile.Str(s, "kind") != "repo" && BoardFile.Str(boot, "stage") == "done" && BoardFile.Str(idea, "status") == "drafting" && !hasSpecs && s["specsStarted"] is null
+                && prototypes.Waiting(s, ideas) is null)
                 WriteSpecs(s, sessions.ReadChat(id));
         }
     }
@@ -230,6 +231,7 @@ public sealed partial class IdeaSessions(
             "write-specs" => WriteSpecs(s, messages),
             "specs" => Specs(s, method, k!, req, body),
             "close" => Close(s, req!),
+            "prototype-approve" => ApprovePrototype(s, messages),
             _ => Reply.NotFound(),
         };
     }
@@ -300,6 +302,8 @@ public sealed partial class IdeaSessions(
             : factory.Run("new-idea", title, "-Target", target);
         if (!r.Ok) return Reply.Of(r);
         var ids = r.Message.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries);
+        // Spec 30: a brief or product that says yes goes on to the prototype; an epic writes neither.
+        var prototype = epic is null && PrototypeDecision.Of(md) == "yes";
         s["idea"] = ids[0];
         if (ids.Length > 1) s["bootstrap"] = ids[1];
         if (!repo) files.WriteAtomic(Path.Combine(paths.Home, "ideas", ids[0], "brief.md"), Encoding.UTF8.GetBytes(md + Environment.NewLine));
@@ -321,7 +325,9 @@ public sealed partial class IdeaSessions(
         }
         else if (BoardFile.Str(s, "bootstrap") is { } bootstrap)
         {
-            AddAnswer(s, messages, repo
+            AddAnswer(s, messages, prototype
+                ? $"The human confirmed the {(repo ? "product" : "brief")}; it is saved as {(repo ? "repo " : "")}idea {ids[0]}, and bootstrap job {bootstrap} scaffolds the repo meanwhile. {MakePrototype}"
+                : repo
                 ? $"The human confirmed the product; it is saved as repo idea {ids[0]}. Bootstrap job {bootstrap} scaffolds the repo with it as docs/PRODUCT.md. This session is done: each feature is started on its own from the idea's card once the scaffold merges. Say nothing more."
                 : $"The human confirmed the brief; it is saved as idea {ids[0]}. The target is being scaffolded by bootstrap job {bootstrap}. You will be told when it has merged; until then there is nothing to do.");
             sessions.SaveChat(id, messages);
@@ -331,14 +337,44 @@ public sealed partial class IdeaSessions(
             var a = factory.Run("approve", bootstrap);
             if (!a.Ok) return Reply.Of(CallResult.Refuse($"{bootstrap} is in Backlog: {a.Message}"));
             jobs.StartRunner();
+            if (prototype) StartTurn(s);
         }
         else
         {
-            AddAnswer(s, messages, $"The human confirmed the brief; it is saved as idea {ids[0]}. Now be the spec-writer: read the target, then call submit_specs.");
+            AddAnswer(s, messages, $"The human confirmed the brief; it is saved as idea {ids[0]}. {(prototype ? MakePrototype : SpecWriter)}");
             sessions.SaveChat(id, messages);
             StartTurn(s);
         }
         return Reply.Of(r);
+    }
+
+    private const string SpecWriter = "Now be the spec-writer: read the target, then call submit_specs.";
+
+    private const string MakePrototype = "Now make the prototype (step 3b): design its screens with the frontend-design skill, within the Task first rule, write them with write_prototype, then call submit_prototype.";
+
+    /// <summary>
+    /// Approve on a shown prototype (spec 30): <c>prototype-approve</c>, then the specs. An existing target's start now; a
+    /// new target's wait for its bootstrap to merge (the sweep starts them); a repo session writes none.
+    /// </summary>
+    private Reply ApprovePrototype(JsonObject s, JsonArray messages)
+    {
+        var id = BoardFile.Str(s, "id")!;
+        if (BoardFile.Str(s["pending"], "name") != "submit_prototype") return Reply.Of(CallResult.Refuse("there is no prototype to approve"));
+        var r = factory.Run("prototype-approve", BoardFile.Str(s, "idea") ?? "");
+        if (!r.Ok) return Reply.Of(r);
+        sessions.AddHuman(id, "answer", "approved", new JsonObject { ["asked"] = new JsonObject { ["name"] = "submit_prototype", ["input"] = s["pending"]!["input"]?.DeepClone() } });
+        var bootstrap = BoardFile.Str(s, "bootstrap");
+        const string approved = "The human approved the prototype.";
+        AddAnswer(s, messages, BoardFile.Str(s, "kind") == "repo"
+            ? $"{approved} It is the app's direction: each feature's specs build to it. This session is done. Say nothing more."
+            : bootstrap is null ? $"{approved} {SpecWriter} The specs that build its screens carry '- Design: prototype {BoardFile.Str(s, "idea")}'."
+            : $"{approved} The specs come once bootstrap job {bootstrap} merges; you will be told. Until then there is nothing to do.");
+        sessions.SaveChat(id, messages);
+        sessions.Save(s);
+        Share(s);
+        if (BoardFile.Str(s, "kind") != "repo" && bootstrap is null) StartTurn(s);
+        else Sweep();
+        return Reply.Of(CallResult.Done("prototype approved"));
     }
 
     private Reply WriteSpecs(JsonObject s, JsonArray messages)

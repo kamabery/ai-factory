@@ -67,10 +67,14 @@ public static class DashboardRoutes
         Map(app, "POST", "/api/ideas/{id:regex(^I-\\d+$)}/implement", (IdeaSessions s, string id, string _) => s.Implement(id));
         Map(app, "POST", "/api/ideas/{id:regex(^I-\\d+$)}/dismiss", (IdeaSessions s, string id, string _) => s.Dismiss(id));
         Map(app, "POST", "/api/ideas/{id:regex(^I-\\d+$)}/feature", (IdeaSessions s, string id, string body) => s.EditFeature(id, body));
+        app.MapGet("/api/ideas/{id:regex(^I-\\d+$)}/prototype/{**rest}",
+            (HttpContext ctx, Prototypes p, string id, string rest) => ReplyWriter.WriteAsync(ctx, p.Serve(id, rest)));
 
         app.MapPost("/api/sessions", async (HttpContext ctx, IdeaSessions s) => await ReplyWriter.WriteAsync(ctx, s.New(await Body(ctx))));
         app.MapPost($"/api/sessions/{Session}/{{action:regex(^(reply|brief|write-specs|close)$)}}",
             async (HttpContext ctx, IdeaSessions s, string sid, string action) => await ReplyWriter.WriteAsync(ctx, s.Handle("POST", sid, action, null, await Body(ctx))));
+        app.MapPost($"/api/sessions/{Session}/prototype/approve",
+            async (HttpContext ctx, IdeaSessions s, string sid) => await ReplyWriter.WriteAsync(ctx, s.Handle("POST", sid, "prototype-approve", null, await Body(ctx))));
         app.MapMethods($"/api/sessions/{Session}/specs/{{k:regex(^\\d+$)}}", ["POST", "PUT"],
             async (HttpContext ctx, IdeaSessions s, string sid, string k) => await ReplyWriter.WriteAsync(ctx, s.Handle(ctx.Request.Method, sid, "specs", k, await Body(ctx))));
 
