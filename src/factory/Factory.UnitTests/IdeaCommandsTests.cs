@@ -393,4 +393,38 @@ public class IdeaCommandsTests : CommandTestBase
         Assert.Equal($"idea-abandon refused: I-001 is {status}", Assert.Throws<FactoryException>(() => new IdeaAbandonCommand(Clock).Run(Args("idea-abandon", "I-001"), s)).Message);
         Assert.Equal(0, s.Saves);
     }
+    private PrototypeApproveCommand PrototypeApprove => new(Paths, Files, Clock);
+
+    private void WithPrototype() => Files.Put(Path.Combine(Home, "ideas", "I-001", "prototype", "index.html"), "<h1>x</h1>");
+
+    [Theory]
+    [InlineData("waiting")]
+    [InlineData("drafting")]
+    public void PrototypeApprove_records_the_approval_and_an_idea_event(string status)
+    {
+        var s = WithIdea(status);
+        WithPrototype();
+
+        PrototypeApprove.Run(Args("prototype-approve", "I-001"), s);
+
+        Assert.Equal(("approved", "2026-11-10T12:00:00.000Z"), ((string?)Idea(s)["prototype"], (string?)Idea(s)["prototypeApprovedAt"]));
+        Assert.Equal("""{"ts":"2026-11-10T12:00:00.000Z","idea":"I-001","kind":"idea","detail":"prototype-approved"}""", s.Events.Single().ToJsonString());
+        Assert.Equal(1, s.Saves);
+    }
+
+    [Theory]
+    [InlineData("done", true, false, "I-001 is done")]
+    [InlineData("abandoned", true, false, "I-001 is abandoned")]
+    [InlineData("drafting", false, false, "I-001 has no prototype (ideas/I-001/prototype/index.html)")]
+    [InlineData("drafting", true, true, "I-001's prototype is already approved")]
+    public void PrototypeApprove_refuses(string status, bool prototype, bool approved, string why)
+    {
+        var s = WithIdea(status);
+        if (prototype) WithPrototype();
+        if (approved) Idea(s)["prototype"] = "approved";
+
+        Assert.Equal($"prototype-approve refused: {why}", Assert.Throws<FactoryException>(() => PrototypeApprove.Run(Args("prototype-approve", "I-001"), s)).Message);
+        Assert.Equal(0, s.Saves);
+        Assert.Empty(s.Events);
+    }
 }
