@@ -11,6 +11,24 @@ that copy for one published from this checkout, on whatever branch it is on, dir
 
 Run these from the repo root, one at a time, and stop at the first one that fails:
 
+0. **Refresh `frontend-design` from upstream** (spec 30, D9). The skill lives in two copies that must stay identical:
+   `factory/plugin/skills/frontend-design/` (idea sessions) and the template workspace's
+   `.claude/skills/frontend-design/` (`D:\code\template-projects`, builds). Both are `skills/frontend-design` from
+   `anthropics/skills`, unchanged.
+   - Run `npx --yes skills update frontend-design --project --yes`. It updates `.agents/skills/frontend-design/`
+     (gitignored) and the commit and hash in `skills-lock.json`.
+   - Compare `.agents/skills/frontend-design/SKILL.md` and `LICENSE.txt` with the factory copy. If both are the same,
+     say "frontend-design is current at <skills-lock.json's commit>" and go on to step 1.
+   - If either differs, upstream moved. Copy both files over the factory copy and over the template workspace's copy
+     (on a new branch there, `chore/frontend-design-<short commit>`, never on its `main`), set the commit line in each
+     copy's `UPSTREAM.md`, and run
+     `dotnet test --project src/factory/Factory.IntegrationTests --filter The_frontend_design_skill_is_the_template_workspaces_copy`
+     to see the two copies agree. Then **stop**: publish nothing while the copies are uncommitted or differ. Tell the
+     user what changed upstream (the diff of `SKILL.md`), that the factory side (both files and `skills-lock.json`)
+     is ready to commit on this branch, and that the template side needs its own PR, with the template pack built
+     first (`stage.ps1`, which refuses a staged file with the bare word "template"). Commit, push or open a PR only on
+     their yes; the republish runs again once both are merged.
+   - If `npx` cannot reach GitHub, say so and go on to step 1 on the copies as they are.
 1. `factory host stop`
    - On `host busy: <holder>` (a job building, the canary, the runner, an idea turn): **stop here**. Tell the user what
      holds the factory and that the republish can run once it is idle. Never kill a process, never stop the service

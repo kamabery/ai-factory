@@ -228,4 +228,18 @@ public sealed class PluginTests
         Assert.Contains("## Design", File.ReadAllText(GitHubStub.RepoFile("factory", "templates", "build.md")));
         Assert.Equal(2, System.Text.RegularExpressions.Regex.Matches(orchestrator, "`<job>/prototype/` if it exists").Count);
     }
+
+    // Spec 30, D9: the republish skill refreshes frontend-design from anthropics/skills, into both copies, before it
+    // stops the host, and publishes nothing while the two copies differ.
+    [Fact]
+    public void Republish_refreshes_both_frontend_design_copies_from_upstream_first()
+    {
+        var skill = File.ReadAllText(GitHubStub.RepoFile(".claude", "skills", "republish", "SKILL.md"));
+
+        var refresh = skill.IndexOf("npx --yes skills update frontend-design --project --yes", StringComparison.Ordinal);
+        Assert.True(refresh >= 0, "no skills update");
+        Assert.True(refresh < skill.IndexOf("`factory host stop`", StringComparison.Ordinal));
+        foreach (var text in new[] { "factory/plugin/skills/frontend-design/", ".claude/skills/frontend-design/", "skills-lock.json", "stage.ps1", "The_frontend_design_skill_is_the_template_workspaces_copy" })
+            Assert.Contains(text, skill);
+    }
 }
