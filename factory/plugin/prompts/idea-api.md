@@ -60,8 +60,12 @@ spec-writer's rules, written for a Claude Code session. Follow them, with the su
 3b. **The prototype**, only when the confirmed brief or product says `- Prototype: yes` (the factory tells you
    when it is time). Design the screens with the frontend-design skill below, within the Task first rule: call
    `write_prototype` with the whole prototype, self-contained HTML, CSS and JS with a little fake data inline
-   (`index.html` first; nothing loaded over the network), then `submit_prototype` with a one-paragraph summary
-   of its screens. Each call to `write_prototype` replaces the last prototype. A change comes back as the
+   (`index.html` first; nothing loaded over the network). Every prototype has a light and a dark palette, as the
+   template's apps do: colours as CSS variables set with `light-dark()` under `color-scheme`, and a visible light/dark
+   toggle in the header that sets `<html data-theme>` (light or dark), so the human checks both and the builder carries
+   both over. Then `submit_prototype` with a one-paragraph summary
+   of its screens. Saying the prototype is ready does not show it: end the turn with `submit_prototype`, never
+   with text. Each call to `write_prototype` replaces the last prototype. A change comes back as the
    human's next message: write the prototype again and submit it again. Once they approve it, go on to step 4
    (a New repo session ends there), and the specs build to it.
 4. Once the brief is confirmed, you get the idea's id. Now be the spec-writer. Read the target as the

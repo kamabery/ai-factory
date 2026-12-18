@@ -7,6 +7,7 @@ import { useData } from '@/app/data'
 import { featureLabel } from '@/lib/epics'
 import { RepoSteps } from './RepoActions'
 import { SpecRows } from './SpecRows'
+import { PrototypeLink } from './PrototypeLink'
 
 /** An Ideas card's Abandon: the first click asks, a second within 4 s abandons (contract, "Ideas"). */
 function AbandonButton({ id }: { id: string }) {
@@ -72,6 +73,7 @@ export function SessionCard({ x }: { x: SessionSummary }) {
         {x.status === 'error' ? <span className="flag">error</span>
           : <WaitChip text={cardState(x)} running={x.status === 'running'} />}
         {x.status !== 'running' && <AbandonButton id={x.id} />}
+        {x.idea && x.phase?.name === 'prototype' && (x.phase.files ?? 0) > 0 && <PrototypeLink idea={x.idea} />}
       </div>
       <SpecRows idea={x.idea} />
     </div>

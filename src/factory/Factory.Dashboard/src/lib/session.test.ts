@@ -77,9 +77,9 @@ describe('a session with a prototype', () => {
   })
   it('says what the prototype waits on', () => {
     expect(waitingText({ name: 'prototype', files: 2 }, { ...s, pending: { name: 'submit_prototype' } }))
-      .toBe('Look at the prototype beside the chat: approve it, or say what to change.')
+      .toBe('Open the prototype in its own window: approve it, or say what to change.')
     expect(waitingText({ name: 'prototype', files: 0 }, { ...s, status: 'running' })).toBe('Claude is designing the prototype.')
-    expect(waitingText({ name: 'prototype', files: 0 }, s)).toBe('Answer Claude below: it designs the screens, then shows them beside the chat.')
+    expect(waitingText({ name: 'prototype', files: 0 }, s)).toBe('Answer Claude below: it designs the screens, then opens them in a window of their own.')
     expect(cardState({ status: 'idle', phase: { name: 'prototype', files: 2 } })).toBe('your turn')
     expect(cardState({ status: 'running', phase: { name: 'prototype', files: 0 } })).toBe('designing the prototype')
   })

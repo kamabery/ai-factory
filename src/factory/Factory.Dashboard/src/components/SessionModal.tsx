@@ -1,3 +1,4 @@
+import { PrototypeLink } from './PrototypeLink'
 import { useLayoutEffect, useRef, useState } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { keys, POLL_MS, useConfig } from '@/app/data'
@@ -75,8 +76,6 @@ export function SessionModal({ id }: { id: string }) {
   const sessApi = useSessApi(id)
   const [busy, setBusy] = useState(false)
   const canClose = s && s.status !== 'running' && s.status !== 'closed'
-  // The prototype shows beside the chat once it has a file, or while one is shown for approval (spec 30).
-  const frame = !!s?.idea && (s.pending?.name === 'submit_prototype' || (phase?.name === 'prototype' && (phase.files ?? 0) > 0))
   const closeSession = async () => {
     const { r } = await sessApi('close', { failed: true, reason: 'closed in session before every spec was decided' })
     if (r.ok) { toast(`${id} closed`); closeModal(true); await refresh() }
@@ -99,20 +98,12 @@ export function SessionModal({ id }: { id: string }) {
         )}
       </Head>
       <Body>
-        <div className={cn('grid h-full min-h-0 gap-3', frame && 'md:grid-cols-2')}>
-          <div className="flex h-full min-h-0 flex-col gap-2.5">
-            <Log sess={sess} />
-            <div className="max-h-[60%] overflow-auto border-t border-border-subtle pt-2.5" data-act>
-              {s?.newTarget && phase && <SessionStepper s={s} phase={phase} />}
-              {s && <SessionActions id={id} s={s} sessApi={sessApi} />}
-            </div>
+        <div className="flex h-full min-h-0 flex-col gap-2.5">
+          <Log sess={sess} />
+          <div className="max-h-[60%] overflow-auto border-t border-border-subtle pt-2.5" data-act>
+            {s?.newTarget && phase && <SessionStepper s={s} phase={phase} />}
+            {s && <SessionActions id={id} s={s} sessApi={sessApi} written={phase?.name === 'prototype' && (phase.files ?? 0) > 0} />}
           </div>
-          {frame && s?.idea && (
-            // Spec 30: the prototype's own CSP sandboxes it too; the key reloads it when a new one is shown.
-            <iframe data-prototype key={`${s.pending?.id ?? ''}-${phase?.files ?? ''}-${s.costUsd ?? ''}`} title={`Prototype of ${s.idea}`}
-              src={`/api/ideas/${s.idea}/prototype/index.html`} sandbox="allow-scripts"
-              className="h-full min-h-[360px] w-full rounded-surface border border-border-subtle bg-white" />
-          )}
         </div>
       </Body>
     </>
@@ -138,7 +129,8 @@ function Log({ sess }: { sess?: Sess }) {
 
 type SessApi = ReturnType<typeof useSessApi>
 
-function SessionActions({ id, s, sessApi }: { id: string; s: SessionFile; sessApi: SessApi }) {
+/** `written`: the prototype phase has files, so with nothing pending they stand for a submitted prototype (P1). */
+function SessionActions({ id, s, sessApi, written = false }: { id: string; s: SessionFile; sessApi: SessApi; written?: boolean }) {
   const [msg, setMsg] = useState('')
   const p = s.pending
   if (s.status === 'closed') return <p>This session is closed.{s.newTarget && s.specs?.some((x) => x.job) && ' Its specs are on the board.'}</p>
@@ -151,9 +143,10 @@ function SessionActions({ id, s, sessApi }: { id: string; s: SessionFile; sessAp
         : p?.name === 'propose_scaffold' ? <ScaffoldForm key={p.id} proposal={p.input ?? {}} hasTarget={!!s.target} sessApi={sessApi} />
         : p?.name === 'submit_brief' ? <BriefForm key={p.id} markdown={p.input?.markdown ?? ''} sessApi={sessApi} />
         : p?.name === 'submit_product' ? <BriefForm key={p.id} markdown={p.input?.markdown ?? ''} sessApi={sessApi} what="product" />
-        : p?.name === 'submit_prototype' ? <PrototypeForm key={p.id} summary={p.input?.summary ?? ''} sessApi={sessApi} />
-        : specs.length ? <SpecsForm id={id} s={s} sessApi={sessApi} /> : null}
-      {!p && (
+        : p?.name === 'submit_prototype' ? <PrototypeForm key={p.id} idea={s.idea ?? ''} summary={p.input?.summary ?? ''} sessApi={sessApi} />
+        : specs.length ? <SpecsForm id={id} s={s} sessApi={sessApi} />
+        : !p && written ? <PrototypeForm idea={s.idea ?? ''} summary="" sessApi={sessApi} /> : null}
+      {!p && !written && (
         <Actions className="items-end">
           <textarea id="s-msg" rows={2} value={msg} onChange={(e) => setMsg(e.target.value)}
             placeholder={specs.length ? 'Ask Claude to change a spec (say which)' : 'Message Claude'}
@@ -260,7 +253,7 @@ function BriefForm({ markdown, sessApi, what = 'brief' }: { markdown: string; se
 }
 
 /** A shown prototype (spec 30): Approve, which goes on to the specs, or what to change, which Claude redesigns from. */
-function PrototypeForm({ summary, sessApi }: { summary: string; sessApi: SessApi }) {
+function PrototypeForm({ idea, summary, sessApi }: { idea: string; summary: string; sessApi: SessApi }) {
   const { toast } = useUi()
   const [change, setChange] = useState('')
   const [busy, setBusy] = useState(false)
@@ -271,7 +264,8 @@ function PrototypeForm({ summary, sessApi }: { summary: string; sessApi: SessApi
   }
   return (
     <>
-      <p>Try the prototype beside the chat. Approve it, and the specs build to it, or say what to change.</p>
+      <p>Try the prototype in its own window. Approve it, and the specs build to it, or say what to change.</p>
+      <p><PrototypeLink idea={idea} /></p>
       {summary && <Md html={md(summary)} data-prototype-summary className="mb-2 rounded-surface border border-border-subtle px-3.5 py-1" />}
       <textarea id="s-prototype-change" rows={3} value={change} onChange={(e) => setChange(e.target.value)} placeholder="What should change?" className={control} />
       <Actions>

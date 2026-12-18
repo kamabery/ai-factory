@@ -242,4 +242,16 @@ public sealed class PluginTests
         foreach (var text in new[] { "factory/plugin/skills/frontend-design/", ".claude/skills/frontend-design/", "skills-lock.json", "stage.ps1", "The_frontend_design_skill_is_the_template_workspaces_copy" })
             Assert.Contains(text, skill);
     }
+
+    // Spec 30 (Kurt, P1): every prototype has light and dark, as the template's apps do (DESIGN.md §2), with a toggle,
+    // and the session ends its prototype turn with submit_prototype, not with text.
+    [Fact]
+    public void The_prototype_step_asks_for_a_dark_mode_toggle_and_ends_with_submit_prototype()
+    {
+        var prompt = File.ReadAllText(Plugin("prompts", "idea-api.md")).ReplaceLineEndings(" ");
+
+        foreach (var text in new[] { "light and a dark", "`light-dark()`", "`<html data-theme>`", "toggle" })
+            Assert.Contains(text, prompt);
+        Assert.Contains("end the turn with `submit_prototype`", prompt);
+    }
 }

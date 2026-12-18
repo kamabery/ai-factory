@@ -7,7 +7,7 @@ namespace Factory.Server;
 
 /// <summary>
 /// An idea's prototype (spec 30): whether a session waits on one (contract, "The phase"), and its files, served for the
-/// session's sandboxed frame (contract, "Dashboard API").
+/// prototype's own window (contract, "Dashboard API").
 /// </summary>
 public sealed class Prototypes(IFactoryPaths paths, IFileStore files, BoardFile board)
 {

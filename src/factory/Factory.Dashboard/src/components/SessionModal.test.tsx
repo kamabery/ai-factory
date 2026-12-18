@@ -367,18 +367,20 @@ describe('New idea', () => {
   })
 })
 
-// Spec 30: the prototype shows beside the chat in a sandboxed frame; Approve or Change.
+// Spec 30: the prototype opens in a window of its own, from its card or the Approve form; Approve or Change.
 describe('a prototype', () => {
   const shown = { ...summary, idea: 'I-9', pending: { id: 'p', name: 'submit_prototype', input: { summary: 'A loans list and a lend form.' } } }
   const withPhase = { 'GET /api/sessions/S-1': { ...summary, idea: 'I-9', phase: { name: 'prototype', files: 3 } } }
 
-  it('shows the prototype sandboxed beside the chat, and Approve approves it', async () => {
+  it('opens the prototype in its own window, not in the modal, and Approve approves it', async () => {
     const calls = session(() => shown, { ...withPhase, 'POST /api/sessions/S-1/prototype/approve': { ok: true, message: 'prototype approved' } })
     const { $ } = renderApp()
     await openSession()
-    const frame = await find('iframe[data-prototype]')
-    expect(frame).toHaveAttribute('src', '/api/ideas/I-9/prototype/index.html')
-    expect(frame).toHaveAttribute('sandbox', 'allow-scripts')
+    const link = await find('#modal [data-open-prototype]')
+    expect(link).toHaveAttribute('href', '/api/ideas/I-9/prototype/index.html')
+    expect(link).toHaveAttribute('target', '_blank')
+    expect(link).toHaveAttribute('rel', 'noopener noreferrer')
+    expect($('iframe')).toBeNull()
     expect($('[data-prototype-summary]')).toHaveTextContent('A loans list and a lend form.')
     fireEvent.click($('#s-approve-prototype')!)
     await waitFor(() => expect($('#toast')).toHaveTextContent('Prototype approved'))
@@ -397,11 +399,33 @@ describe('a prototype', () => {
     await waitFor(() => expect(writes(calls)).toEqual([{ method: 'POST', url: '/api/sessions/S-1/reply', body: { text: 'a bigger table' } }]))
   })
 
-  it('shows no frame before the prototype has a file', async () => {
+  // P1 (S-036): a turn wrote the prototype but ended without submit_prototype; its files stand for it.
+  it('offers Approve and Change for a written prototype the turn did not submit', async () => {
+    const calls = session(() => ({ ...summary, idea: 'I-9' }), { ...withPhase, 'POST /api/sessions/S-1/prototype/approve': { ok: true, message: 'prototype approved' } })
+    const { $ } = renderApp()
+    await openSession()
+    await find('#modal [data-open-prototype]')
+    fireEvent.click(await find('#s-approve-prototype'))
+    await waitFor(() => expect(writes(calls).map((c) => c.url)).toEqual(['/api/sessions/S-1/prototype/approve']))
+    expect($('[data-prototype-summary]')).toBeNull()
+    expect($('#s-msg')).toBeNull()
+  })
+
+  it('offers no prototype to open before it has a file', async () => {
     session(() => ({ ...summary, idea: 'I-9' }), { 'GET /api/sessions/S-1': { ...summary, idea: 'I-9', phase: { name: 'prototype', files: 0 } } })
     const { $ } = renderApp()
     await openSession()
     await waitFor(() => expect($('[data-log]')).toHaveTextContent('Hello!'))
-    expect($('iframe[data-prototype]')).toBeNull()
+    expect($('[data-open-prototype]')).toBeNull()
+  })
+
+  it('puts Open prototype on the session card once the prototype has a file, in a new window', async () => {
+    fakeServer({ 'GET /api/sessions': [{ ...summary, idea: 'I-9', phase: { name: 'prototype', files: 3 } }] })
+    renderApp()
+    const link = await find('[data-column="prototype"] [data-session] [data-open-prototype="I-9"]')
+    expect(link).toHaveAttribute('target', '_blank')
+    expect(link).toHaveAttribute('rel', 'noopener noreferrer')
+    fireEvent.click(link)
+    expect(document.querySelector('#modal')).toBeNull()
   })
 })

@@ -44,8 +44,8 @@ export function waitingText(phase: Phase, s: Waiting): string {
     case 'merged':
       return `The ${repo} scaffold is merged. Start its features one at a time with Implement, on its card in Ideas.`
     case 'prototype':
-      if (s.pending?.name === 'submit_prototype') return 'Look at the prototype beside the chat: approve it, or say what to change.'
-      return s.status === 'running' ? 'Claude is designing the prototype.' : 'Answer Claude below: it designs the screens, then shows them beside the chat.'
+      if (s.pending?.name === 'submit_prototype') return 'Open the prototype in its own window: approve it, or say what to change.'
+      return s.status === 'running' ? 'Claude is designing the prototype.' : 'Answer Claude below: it designs the screens, then opens them in a window of their own.'
     case 'brief':
       if (s.pending?.name === 'submit_brief') return 'Confirm the brief below. Confirming it also approves the bootstrap job that creates the repo.'
       return s.status === 'running' ? 'Claude is working.' : 'Answer Claude below: it grills you, then proposes a brief.'
