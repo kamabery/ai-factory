@@ -440,7 +440,7 @@ test.describe.serial('factory dashboard', () => {
     await win.close();
     await expect(column(page, 'prototype').locator('[data-session]')).toHaveCount(1);
     const sid = await column(page, 'prototype').locator('[data-session]').getAttribute('data-session');
-    await expect(column(page, 'prototype').locator(`[data-session="${sid}"] [data-open-prototype]`)).toHaveAttribute('target', '_blank');
+    await expect(modal(page).locator('#prototype-btn')).toHaveAttribute('target', '_blank');
     await expect(column(page, 'ideas').locator(`[data-session="${sid}"]`)).toHaveCount(0);
 
     await modal(page).locator('#s-approve-prototype').click();

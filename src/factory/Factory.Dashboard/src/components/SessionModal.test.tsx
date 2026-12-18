@@ -367,7 +367,8 @@ describe('New idea', () => {
   })
 })
 
-// Spec 30: the prototype opens in a window of its own, from its card or the Approve form; Approve or Change.
+// Spec 30: the prototype opens in a window of its own, from Open prototype beside Abandon in the modal (as a job's Open
+// preview); Approve or Change.
 describe('a prototype', () => {
   const shown = { ...summary, idea: 'I-9', pending: { id: 'p', name: 'submit_prototype', input: { summary: 'A loans list and a lend form.' } } }
   const withPhase = { 'GET /api/sessions/S-1': { ...summary, idea: 'I-9', phase: { name: 'prototype', files: 3 } } }
@@ -419,13 +420,15 @@ describe('a prototype', () => {
     expect($('[data-open-prototype]')).toBeNull()
   })
 
-  it('puts Open prototype on the session card once the prototype has a file, in a new window', async () => {
-    fakeServer({ 'GET /api/sessions': [{ ...summary, idea: 'I-9', phase: { name: 'prototype', files: 3 } }] })
-    renderApp()
-    const link = await find('[data-column="prototype"] [data-session] [data-open-prototype="I-9"]')
-    expect(link).toHaveAttribute('target', '_blank')
-    expect(link).toHaveAttribute('rel', 'noopener noreferrer')
-    fireEvent.click(link)
-    expect(document.querySelector('#modal')).toBeNull()
+  it('puts Open prototype beside Abandon in the modal, not on the card or in the form', async () => {
+    session(() => ({ ...summary, idea: 'I-9' }), { ...withPhase, 'GET /api/sessions': [{ ...summary, idea: 'I-9', phase: { name: 'prototype', files: 3 } }] })
+    const { $ } = renderApp()
+    expect(await find('[data-column="prototype"] [data-session]')).toBeInTheDocument()
+    expect($('[data-column="prototype"] [data-open-prototype]')).toBeNull()
+    await openSession()
+    const link = await find('#modal #prototype-btn')
+    expect(link.parentElement).toContainElement($('#session-abandon-btn'))
+    expect(link).toHaveTextContent('Open prototype')
+    expect($('#modal [data-act] [data-open-prototype]')).toBeNull()
   })
 })

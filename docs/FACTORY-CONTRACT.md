@@ -2373,7 +2373,7 @@ and a refused move snaps the card back and shows the message.
 | Request | Calls | Then |
 | --- | --- | --- |
 | `GET /api/jobs/<id>/files` | (read-only) | the job's artifact paths, relative to `jobs/<id>/` |
-| `GET /api/ideas/<I>/prototype/<path>` | (read-only) | a file of `ideas/<I>/prototype/` (spec 30), by its extension's type, with `Content-Security-Policy: sandbox allow-scripts; default-src 'self' 'unsafe-inline' data:`; the SPA opens `index.html` in a window of its own (`target="_blank"`, `rel="noopener noreferrer"`) from **Open prototype** on the session's card and in its Approve form; the policy's `sandbox` holds at the top level, so it runs in an opaque origin |
+| `GET /api/ideas/<I>/prototype/<path>` | (read-only) | a file of `ideas/<I>/prototype/` (spec 30), by its extension's type, with `Content-Security-Policy: sandbox allow-scripts; default-src 'self' 'unsafe-inline' data:`; the SPA opens `index.html` in a window of its own (`target="_blank"`, `rel="noopener noreferrer"`) from **Open prototype** beside **Abandon** in the session's detail modal, as a job's **Open preview** is; the policy's `sandbox` holds at the top level, so it runs in an opaque origin |
 | `POST /api/sessions/<S>/prototype/approve` | `prototype-approve <I>` | **Approve** on a submitted prototype (spec 30); answers the pending `submit_prototype` and starts the next turn, as Confirm does a brief. With nothing pending, an idle session whose prototype phase has files is approved too, answered as a user message; otherwise "there is no prototype to approve" |
 | `GET /api/agents/<agentId>/transcript` | (read-only) | the `transcript` file named by that agent's `agent-start` event; no other path is served |
 | `PUT /api/jobs/<id>/spec` (text/markdown) | `edit-spec` | |
