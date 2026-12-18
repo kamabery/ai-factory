@@ -77,12 +77,13 @@ export function Board() {
   const listed = new Set([...inSession, ...shownIdeas.filter((i) => i.status !== 'failed').map((i) => i.id)])
   const loose = board.jobs.filter((j) => j.stage === 'backlog' && !(j.idea && listed.has(j.idea)))
   return (
-    <main id="board" ref={root} className="grid grid-cols-[repeat(6,78vw)] items-start gap-3 overflow-x-auto p-4 md:grid-cols-[repeat(6,minmax(200px,1fr))]">
+    <main id="board" ref={root} className="grid grid-cols-[repeat(7,78vw)] items-start gap-3 overflow-x-auto p-4 md:grid-cols-[repeat(7,minmax(180px,1fr))]">
       {COLUMNS.map((c) => {
         const items = c.key === 'ideas'
           ? [...shownSessions.map((x) => <SessionCard key={x.id} x={x} />),
             ...shownIdeas.map((i) => <IdeaCard key={i.id} i={i} stage={board.jobs.find((j) => j.id === i.jobs?.[0])?.stage} />),
             ...loose.map((j) => <SpecCard key={j.id} j={j} />)]
+          : c.key === 'prototype' ? sessions.filter((x) => x.phase?.name === 'prototype').map((x) => <SessionCard key={x.id} x={x} />)
           : board.jobs.filter((j) => c.stages!.includes(j.stage)).map((j) => (
             <JobCard key={j.id} j={j} now={now} onDragStart={onDragStart} onDragEnd={() => setDragging(null)} />
           ))

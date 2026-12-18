@@ -8,9 +8,9 @@ test.describe('a deployed board', { tag: '@cloud' }, () => {
   test('loads signed in, names its run mode, and has the six columns, Canary among them', async ({ page }) => {
     await page.goto('/');
     await expect(page.locator('#mode')).toHaveText(header);
-    await expect(page.locator('[data-column]')).toHaveCount(6);
+    await expect(page.locator('[data-column]')).toHaveCount(7);
     expect(await page.locator('[data-column]').evaluateAll((cs) => cs.map((c) => (c as HTMLElement).dataset.column)))
-      .toEqual(['ideas', 'approved', 'canary', 'building', 'ready', 'done']);
+      .toEqual(['ideas', 'prototype', 'approved', 'canary', 'building', 'ready', 'done']);
   });
 
   test('its API answers: the board, the idea config, and why a canary is due', async ({ page }) => {

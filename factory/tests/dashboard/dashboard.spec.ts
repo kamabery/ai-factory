@@ -402,6 +402,51 @@ test.describe.serial('factory dashboard', () => {
     await expect(column(page, 'ideas').locator(`[data-idea="${idea.id}"] [data-spec="${idea.jobs[1]}"]`)).toBeVisible();
   });
 
+  // Spec 30: a brief that says Prototype: yes goes to the Prototype column; the screens show sandboxed beside the chat,
+  // their own CSS loads under the policy and the network does not; Approve goes on to the specs.
+  test('a brief that says Prototype: yes is prototyped, shown sandboxed beside the chat, approved, then specced', { tag: '@smoke' }, async ({ page }) => {
+    const dir = mkdtempSync(path.join(os.tmpdir(), 'ideate-'));
+    const html = '<!doctype html><link rel="stylesheet" href="app.css"><h1 id="t">Loans</h1><script src="app.js"></script>';
+    const replies = [
+      { content: [{ type: 'tool_use', id: 'b1', name: 'submit_brief', input: { markdown: `# Brief: Lend books\n\n## Target\n- Repo: ${sandbox}\n\n## Prototype\n- Prototype: yes - a new loans screen` } }], stop_reason: 'tool_use' },
+      { content: [{ type: 'tool_use', id: 'w1', name: 'write_prototype', input: { files: [
+        { path: 'index.html', content: html },
+        { path: 'app.css', content: 'h1 { color: rgb(1, 2, 3); }' },
+        { path: 'app.js', content: "document.getElementById('t').dataset.ran = 'yes';" }] } }], stop_reason: 'tool_use' },
+      { content: [{ type: 'tool_use', id: 'p1', name: 'submit_prototype', input: { summary: 'One loans list.' } }], stop_reason: 'tool_use' },
+      { content: [{ type: 'tool_use', id: 's1', name: 'submit_specs', input: { specs: [{ k: 1, markdown: `# Spec: Lend a book\n\n## Target\n- Repo: ${sandbox}\n\n## Gate\n- build: \`git --version\`` }] } }], stop_reason: 'tool_use' },
+      { content: [{ type: 'text', text: 'One spec.' }], stop_reason: 'end_turn' },
+    ];
+    replies.forEach((r, i) => writeFileSync(path.join(dir, `${String(i + 1).padStart(3, '0')}.json`), JSON.stringify(r)));
+    await fetch(`http://localhost:${stubPort}/__reset`, { method: 'POST', body: JSON.stringify({ dir }) });
+
+    await page.goto('/');
+    await column(page, 'ideas').locator('#new-idea-btn').click();
+    await modal(page).locator('#s-target').selectOption(sandbox);
+    await modal(page).locator('#s-text').fill('Lend books to friends');
+    await modal(page).locator('#s-start').click();
+    await expect(modal(page).locator('[data-brief]')).toContainText('Prototype: yes', { timeout: 20_000 });
+    await modal(page).locator('#s-confirm-brief').click();
+
+    await expect(modal(page).locator('[data-prototype-summary]')).toContainText('One loans list.', { timeout: 20_000 });
+    const frame = modal(page).frameLocator('iframe[data-prototype]');
+    await expect(frame.locator('#t')).toHaveText('Loans');
+    await expect(frame.locator('#t')).toHaveCSS('color', 'rgb(1, 2, 3)');
+    await expect(frame.locator('#t')).toHaveAttribute('data-ran', 'yes');
+    await expect(column(page, 'prototype').locator('[data-session]')).toHaveCount(1);
+    const sid = await column(page, 'prototype').locator('[data-session]').getAttribute('data-session');
+    await expect(column(page, 'ideas').locator(`[data-session="${sid}"]`)).toHaveCount(0);
+
+    await modal(page).locator('#s-approve-prototype').click();
+    await expect(modal(page).locator('[data-spec="1"]')).toContainText('Lend a book', { timeout: 20_000 });
+    const idea = board().ideas.find((i: { text: string }) => i.text === 'Lend books');
+    expect(idea.prototype).toBe('approved');
+    expect(readFileSync(path.join(simDir, 'ideas', idea.id, 'prototype', 'app.css'), 'utf8')).toContain('rgb(1, 2, 3)');
+    await expect(column(page, 'prototype').locator('[data-session]')).toHaveCount(0);
+    await modal(page).locator('[data-spec="1"] [data-decide="rejected"]').click();
+    await expect(modal(page)).toBeHidden();
+  });
+
   test('New repo starts a session with no repo; the scaffold form names it and sets the target', async ({ page }) => {
     const dir = mkdtempSync(path.join(os.tmpdir(), 'ideate-'));
     const replies = [

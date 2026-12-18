@@ -366,3 +366,42 @@ describe('New idea', () => {
     await waitFor(() => expect(writes(calls).map((c) => c.body)).toEqual([{ new: true, text: 'a recipe box' }, { target: 'me/mine', text: 'a recipe box' }]))
   })
 })
+
+// Spec 30: the prototype shows beside the chat in a sandboxed frame; Approve or Change.
+describe('a prototype', () => {
+  const shown = { ...summary, idea: 'I-9', pending: { id: 'p', name: 'submit_prototype', input: { summary: 'A loans list and a lend form.' } } }
+  const withPhase = { 'GET /api/sessions/S-1': { ...summary, idea: 'I-9', phase: { name: 'prototype', files: 3 } } }
+
+  it('shows the prototype sandboxed beside the chat, and Approve approves it', async () => {
+    const calls = session(() => shown, { ...withPhase, 'POST /api/sessions/S-1/prototype/approve': { ok: true, message: 'prototype approved' } })
+    const { $ } = renderApp()
+    await openSession()
+    const frame = await find('iframe[data-prototype]')
+    expect(frame).toHaveAttribute('src', '/api/ideas/I-9/prototype/index.html')
+    expect(frame).toHaveAttribute('sandbox', 'allow-scripts')
+    expect($('[data-prototype-summary]')).toHaveTextContent('A loans list and a lend form.')
+    fireEvent.click($('#s-approve-prototype')!)
+    await waitFor(() => expect($('#toast')).toHaveTextContent('Prototype approved'))
+    expect(writes(calls).map((c) => c.url)).toEqual(['/api/sessions/S-1/prototype/approve'])
+  })
+
+  it('Change sends what to change, and needs words', async () => {
+    const calls = session(() => shown, withPhase)
+    const { $ } = renderApp()
+    await openSession()
+    await find('#s-change-prototype')
+    fireEvent.click($('#s-change-prototype')!)
+    expect($('#toast')).toHaveTextContent('Say what to change')
+    fireEvent.change($('#s-prototype-change')!, { target: { value: 'a bigger table' } })
+    fireEvent.click($('#s-change-prototype')!)
+    await waitFor(() => expect(writes(calls)).toEqual([{ method: 'POST', url: '/api/sessions/S-1/reply', body: { text: 'a bigger table' } }]))
+  })
+
+  it('shows no frame before the prototype has a file', async () => {
+    session(() => ({ ...summary, idea: 'I-9' }), { 'GET /api/sessions/S-1': { ...summary, idea: 'I-9', phase: { name: 'prototype', files: 0 } } })
+    const { $ } = renderApp()
+    await openSession()
+    await waitFor(() => expect($('[data-log]')).toHaveTextContent('Hello!'))
+    expect($('iframe[data-prototype]')).toBeNull()
+  })
+})

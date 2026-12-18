@@ -35,6 +35,19 @@ describe('the board', () => {
     expect($('[data-node="devops"]')).not.toHaveClass('active')
   })
 
+  // Spec 30: a session whose phase is prototype is in the Prototype column, not Ideas.
+  it('puts a session making its prototype in the Prototype column', async () => {
+    fakeServer({ 'GET /api/sessions': [
+      { id: 'S-1', text: 'loans', status: 'idle', idea: 'I-1', target: 'sim/sandbox', phase: { name: 'prototype', files: 2 } },
+      { id: 'S-2', text: 'tags', status: 'idle', target: 'sim/sandbox', phase: { name: 'brief' } },
+    ] })
+    const { $ } = renderApp()
+    await find('[data-column="prototype"] [data-session="S-1"]')
+    expect($('[data-column="ideas"] [data-session="S-1"]')).toBeNull()
+    expect($('[data-column="ideas"] [data-session="S-2"]')).toBeInTheDocument()
+    expect($('[data-column="prototype"] h2')).toHaveTextContent('Prototype1')
+  })
+
   // Spec 27: the SRE stage is in Building, and its verdict is a chip beside the reviewers'.
   it('shows a job in sre in Building and the SRE verdict as a chip', async () => {
     fakeServer({}, {

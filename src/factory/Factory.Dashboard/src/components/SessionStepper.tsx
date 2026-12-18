@@ -1,5 +1,6 @@
 import { Fragment, useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
+import { useData } from '@/app/data'
 import { useUi } from '@/app/ui'
 import { Button } from '@/components/ui/button'
 import { getText } from '@/lib/api'
@@ -20,8 +21,10 @@ const link = 'inline-flex items-center rounded-control border border-border-subt
  */
 export function SessionStepper({ s, phase }: { s: Session; phase: Phase }) {
   const { move } = useUi()
+  const { board } = useData()
   const [merging, setMerging] = useState(false)
-  const steps = phaseSteps(phase, s.bootstrap, s.kind === 'repo')
+  const prototype = phase.name === 'prototype' || board.ideas.some((i) => i.id === s.idea && i.prototype === 'approved')
+  const steps = phaseSteps(phase, s.bootstrap, s.kind === 'repo', prototype)
   const toMerge = (phase.name === 'scaffold' && phase.stage === 'ready') || phase.name === 'review'
   const merge = async () => {
     setMerging(true)

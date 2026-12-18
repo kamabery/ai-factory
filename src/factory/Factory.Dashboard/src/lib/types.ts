@@ -64,6 +64,9 @@ export type Idea = {
   /** A feature idea started from a repo or epic idea. */
   from?: string
   feature?: string
+  /** The human approved its prototype (spec 30). */
+  prototype?: string
+  prototypeApprovedAt?: string
 }
 
 /** GET /api/ideas/<I>/product: a repo idea's features on main (contract, "Ideas", "A New repo idea"). */
@@ -115,7 +118,9 @@ export type Canary = {
 
 /** A session's phase, worked out by the server (contract, "Idea sessions (dashboard)", "The phase"). */
 export type Phase = {
-  name: 'brief' | 'scaffold' | 'specs' | 'build' | 'grill' | 'review' | 'merged'
+  name: 'brief' | 'prototype' | 'scaffold' | 'specs' | 'build' | 'grill' | 'review' | 'merged'
+  /** The prototype phase's file count (spec 30). */
+  files?: number
   job?: string
   stage?: string
   pr?: { number: number; url: string } | null

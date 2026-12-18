@@ -47,7 +47,8 @@ export function featureLabel(board: Board, from: string | null | undefined, feat
 export function ideasColumn(board: Board, sessions: SessionSummary[]) {
   const inSession = new Set(sessions.map((x) => x.idea).filter(Boolean))
   return {
-    sessions: sessions.filter((x) => !(x.kind === 'repo' && x.phase?.name === 'merged')),
+    // A session making its prototype is in the Prototype column (spec 30).
+    sessions: sessions.filter((x) => !(x.kind === 'repo' && x.phase?.name === 'merged') && x.phase?.name !== 'prototype'),
     ideas: board.ideas.filter((i) => i.status !== 'done' && i.status !== 'abandoned' && !inSession.has(i.id)
       && !(isListEpic(i) && i.status === 'drafting')),
   }
