@@ -1,6 +1,7 @@
 using System.Text.Json.Nodes;
 using Factory.Cli;
 using Factory.Store;
+using Factory.Store.Abstractions;
 using NSubstitute;
 
 namespace Factory.UnitTests;
@@ -9,12 +10,14 @@ public class IdeaMcpTests : CommandTestBase
 {
     public IdeaMcpTests() => Paths.ScriptsDir.Returns(FactoryPaths.FindScripts(AppContext.BaseDirectory)!);
 
+    private readonly IFactoryStore _store = Substitute.For<IFactoryStore>();
+
     private string SessionFile => Path.Combine(Home, "sessions", "S-001", "session.json");
 
     private List<JsonObject> Talk(params string[] requests)
     {
         var stdout = new StringWriter();
-        Assert.Equal(0, new IdeaMcpCommand(new IdeaFiles(Paths, Files)).Run(["S-001"], new StringReader(string.Join("\n", requests)), stdout, new StringWriter()));
+        Assert.Equal(0, new IdeaMcpCommand(new IdeaFiles(Paths, Files), _store).Run(["S-001"], new StringReader(string.Join("\n", requests)), stdout, new StringWriter()));
         return [.. stdout.ToString().Split('\n', StringSplitOptions.RemoveEmptyEntries).Select(l => JsonNode.Parse(l)!.AsObject())];
     }
 
@@ -22,7 +25,7 @@ public class IdeaMcpTests : CommandTestBase
         $$$"""{"jsonrpc":"2.0","id":{{{id}}},"method":"tools/call","params":{"name":"{{{name}}}","arguments":{{{args}}}}}""";
 
     [Fact]
-    public void Answers_initialize_and_lists_the_nine_tools_and_ignores_notifications()
+    public void Answers_initialize_and_lists_the_eleven_tools_and_ignores_notifications()
     {
         var r = Talk("""{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-06-18"}}""",
             """{"jsonrpc":"2.0","method":"notifications/initialized"}""",
@@ -31,7 +34,7 @@ public class IdeaMcpTests : CommandTestBase
 
         Assert.Equal(3, r.Count);
         Assert.Equal(("2025-06-18", "factory"), ((string?)r[0]["result"]!["protocolVersion"], (string?)r[0]["result"]!["serverInfo"]!["name"]));
-        Assert.Equal(["read_file", "list_dir", "grep", "submit_specs", "revise_spec", "ask_questions", "propose_scaffold", "submit_brief", "submit_product"],
+        Assert.Equal(["read_file", "list_dir", "grep", "submit_specs", "revise_spec", "write_prototype", "ask_questions", "propose_scaffold", "submit_brief", "submit_product", "submit_prototype"],
             r[1]["result"]!["tools"]!.AsArray().Select(t => (string)t!["name"]!));
         Assert.All(r[1]["result"]!["tools"]!.AsArray(), t => Assert.Equal("object", (string?)t!["inputSchema"]!["type"]));
         Assert.Equal("p", (string?)r[2]["id"]);
@@ -161,7 +164,24 @@ public class IdeaMcpTests : CommandTestBase
     public void Without_a_session_argument_it_refuses_to_start()
     {
         var err = new StringWriter();
-        Assert.Equal(2, new IdeaMcpCommand(new IdeaFiles(Paths, Files)).Run([], TextReader.Null, new StringWriter(), err));
+        Assert.Equal(2, new IdeaMcpCommand(new IdeaFiles(Paths, Files), _store).Run([], TextReader.Null, new StringWriter(), err));
         Assert.Contains("usage: idea-mcp <session>", err.ToString());
+    }
+    // Spec 30: write_prototype asks the board whether the idea's prototype is approved, and stops once it is.
+    [Theory]
+    [InlineData(null, false)]
+    [InlineData("approved", true)]
+    public void Write_prototype_follows_the_boards_approval(string? prototype, bool refused)
+    {
+        Files.Put(SessionFile, """{"id":"S-001","target":"a/b","idea":"I-001"}""");
+        Files.Put(Path.Combine(Home, "ideas", "I-001", "brief.md"), "# Brief: x\n## Prototype\n- Prototype: yes - a new screen\n");
+        var board = FakeSession.With();
+        board.Board["ideas"]!.AsArray().Add(new JsonObject { ["id"] = "I-001", ["status"] = "drafting", ["prototype"] = prototype });
+        _store.Open().Returns(board);
+
+        var r = Talk(Call(1, "write_prototype", """{"files":[{"path":"index.html","content":"<h1>x</h1>"}]}"""));
+
+        Assert.Equal(refused, (bool)r[0]["result"]!["isError"]!);
+        Assert.Equal(!refused, Files.Text(Path.Combine(Home, "ideas", "I-001", "prototype", "index.html")) is not null);
     }
 }

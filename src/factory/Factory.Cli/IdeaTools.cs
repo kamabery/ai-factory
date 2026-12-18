@@ -13,9 +13,10 @@ public sealed record ToolAnswer(string Text, bool IsError = false);
 /// and factory/templates; submit_specs and revise_spec writing ideas/&lt;I&gt;/; and the UI tools, which record
 /// <c>pending</c> and end the turn. One instance serves one turn: after a UI tool, every call is refused.
 /// </summary>
-public sealed partial class IdeaTools(IdeaFiles files, string session)
+/// <param name="approved">Whether the board records the idea's prototype as approved (spec 30); none is, when not given.</param>
+public sealed partial class IdeaTools(IdeaFiles files, string session, Func<string, bool>? approved = null)
 {
-    public static readonly string[] UiTools = ["ask_questions", "propose_scaffold", "submit_brief", "submit_product"];
+    public static readonly string[] UiTools = ["ask_questions", "propose_scaffold", "submit_brief", "submit_product", "submit_prototype"];
     private static readonly HashSet<string> Skip = new(StringComparer.OrdinalIgnoreCase) { ".git", "node_modules", "bin", "obj", ".vs" };
     private const long MaxFile = 256 * 1024;
     private const int MaxHits = 200;
@@ -49,6 +50,8 @@ public sealed partial class IdeaTools(IdeaFiles files, string session)
             Tool("submit_specs", "Write the specs for the confirmed brief: 1-5 of them, k = 1..N, each the full markdown starting with \"# Spec: <title>\". Only after the brief is confirmed.",
                 Schema(Obj(("specs", Obj(("type", "array"), ("items", spec)))), "specs")),
             Tool("revise_spec", "Replace spec k (not yet decided by the human) with new full markdown.", Schema(Obj(("k", Obj(("type", "integer"))), ("markdown", Str())), "k", "markdown")),
+            Tool("write_prototype", "Prototype phase only (the confirmed brief or product says '- Prototype: yes'): write the whole prototype, replacing the last one. 1-20 files, index.html first, .html/.css/.js/.svg/.json, 1 MiB in all, fake data inline, nothing loaded over the network.",
+                Schema(Obj(("files", Obj(("type", "array"), ("items", Schema(Obj(("path", Str("relative, such as index.html or css/app.css")), ("content", Str())), "path", "content"))))), "files")),
             Tool("ask_questions", "Ask the human 1-4 questions in one round, each with 2-4 options. Ends your turn; the answers come back as the next message.",
                 Schema(Obj(("questions", Obj(("type", "array"), ("items", question)))), "questions")),
             Tool("propose_scaffold", "New target only: propose its scaffold options; the human confirms or edits them in a form. Ends your turn.", Schema(Obj(
@@ -65,6 +68,8 @@ public sealed partial class IdeaTools(IdeaFiles files, string session)
             Tool("submit_brief", "Show the human the whole brief for confirmation. Ends your turn; a correction comes back as the next message. On an existing repo, when the brief's Shape is 'epic of N', also send the epic document (the epic template: a name and 2-10 features) as epic; the factory then records an epic and this session writes no specs.", Schema(Obj(("markdown", Str()), ("epic", Str())), "markdown")),
             Tool("submit_product", "New repo session only, in place of submit_brief: show the human the whole product document (the product template: purpose, users, a Home decision and 1-10 features) for confirmation. Ends your turn; a correction comes back as the next message.",
                 Schema(Obj(("markdown", Str())), "markdown")),
+            Tool("submit_prototype", "Show the human the prototype you wrote with write_prototype, with a short summary of its screens, to approve or change. Ends your turn; a change comes back as the next message.",
+                Schema(Obj(("summary", Str())), "summary")),
         ];
     }
 
@@ -82,6 +87,7 @@ public sealed partial class IdeaTools(IdeaFiles files, string session)
                 "grep" => Grep(s, input),
                 "submit_specs" => SubmitSpecs(s, input),
                 "revise_spec" => ReviseSpec(s, input),
+                "write_prototype" => WritePrototype(s, input),
                 _ => throw new FactoryException($"unknown tool '{name}'"),
             });
         }
@@ -95,7 +101,7 @@ public sealed partial class IdeaTools(IdeaFiles files, string session)
 
     private ToolAnswer Ui(JsonObject s, string name, JsonObject input)
     {
-        if (UiInputError(s, name, input) is { } bad) return new ToolAnswer(bad, true);
+        if ((UiInputError(s, name, input) ?? PrototypeShown(s, name)) is { } bad) return new ToolAnswer(bad, true);
         s["pending"] = new JsonObject { ["id"] = null, ["name"] = name, ["input"] = input.DeepClone() };
         s["pendingResults"] = new JsonArray();
         files.SaveSession(session, s);
@@ -135,6 +141,12 @@ public sealed partial class IdeaTools(IdeaFiles files, string session)
         }
         return null;
     }
+
+    /// <summary>submit_prototype shows ideas/&lt;I&gt;/prototype/index.html, so it must exist.</summary>
+    private string? PrototypeShown(JsonObject s, string name) =>
+        name == "submit_prototype" && (Text(s["idea"]) is not { Length: > 0 } idea || !files.HasPrototype(idea))
+            ? $"there is no prototype to show: write ideas/{Text(s["idea"])}/prototype/index.html with write_prototype first"
+            : null;
 
     // --- read-only tools, fenced -----------------------------------------------------------------
 
@@ -275,6 +287,19 @@ public sealed partial class IdeaTools(IdeaFiles files, string session)
         entry["title"] = title;
         files.SaveSession(session, s);
         return $"spec {Text(input["k"])} revised";
+    }
+
+    // --- prototype tools (spec 30) --------------------------------------------------------------
+
+    private string WritePrototype(JsonObject s, JsonObject input)
+    {
+        // The phase (contract, "The phase"): an idea whose brief or product says yes, its prototype not yet approved.
+        if (Text(s["idea"]) is not { Length: > 0 } idea || PrototypeDecision.Of(files.IdeaDocument(idea)) != "yes" || (approved?.Invoke(idea) ?? false))
+            throw new FactoryException("write_prototype is only for the prototype phase: after the human confirms a brief or product that says '- Prototype: yes', and until they approve the prototype");
+        var upload = (input["files"] as JsonArray ?? []).Select(f => (Text(f?["path"]) ?? "", Text(f?["content"]) ?? "")).ToList();
+        if (PrototypeUpload.Error(upload) is { } bad) throw new FactoryException(bad);
+        files.ReplacePrototype(idea, upload);
+        return $"wrote {upload.Count} prototype file(s); call submit_prototype to show them";
     }
 
     /// <summary>A new app's spec set (the session scaffolded its target) must decide Home in one spec (contract, "Ideas").</summary>
