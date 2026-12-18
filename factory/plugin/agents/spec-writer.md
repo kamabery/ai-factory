@@ -75,6 +75,14 @@ id (the script assigns it).
   `## Events`. With a type, the spec's Gate also has ``- events: `factory check events --event <type>` ``, one `--event`
   per type on one line, Scope: In covers `events/**`, and an AC proves each event is published or handled. The dashboard
   session refuses a spec on such a repo with no events decision, or a type the gate line does not name.
+- **Design (new UI only; spec 30):** a spec that builds new screens gets a `## Design` section with one line.
+  `- Design: prototype I-NNN` when the idea has an approved prototype (the brief said `- Prototype: yes`, and the
+  human approved it), or, for a feature of a repo or epic, when that list's prototype is approved and no feature has
+  built to it yet: the spec that builds its screens names it, and the builder builds to those files.
+  `- Design: new` for new UI with no prototype: the builder picks a direction with the frontend-design skill, within
+  the target's `docs/DESIGN.md` (§9, Task first). A spec that changes no UI, or only follows existing screens, has no
+  `## Design`. The dashboard session refuses a set with no spec built to an approved prototype, and a `- Design:` line
+  of any other form.
 - **Risks** names the security, data, contract or UX risks the reviewers should look at first.
 - Respect the target's own `CLAUDE.md` rules, if it has one.
 - If the brief is too vague to spec (you cannot write a single observable AC), write **no** spec

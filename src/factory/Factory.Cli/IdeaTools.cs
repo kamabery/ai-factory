@@ -13,8 +13,8 @@ public sealed record ToolAnswer(string Text, bool IsError = false);
 /// and factory/templates; submit_specs and revise_spec writing ideas/&lt;I&gt;/; and the UI tools, which record
 /// <c>pending</c> and end the turn. One instance serves one turn: after a UI tool, every call is refused.
 /// </summary>
-/// <param name="approved">Whether the board records the idea's prototype as approved (spec 30); none is, when not given.</param>
-public sealed partial class IdeaTools(IdeaFiles files, string session, Func<string, bool>? approved = null)
+/// <param name="board">The board, read when a rule needs it (spec 30: approved prototypes); an empty one when not given.</param>
+public sealed partial class IdeaTools(IdeaFiles files, string session, Func<JsonObject>? board = null)
 {
     public static readonly string[] UiTools = ["ask_questions", "propose_scaffold", "submit_brief", "submit_product", "submit_prototype"];
     private static readonly HashSet<string> Skip = new(StringComparer.OrdinalIgnoreCase) { ".git", "node_modules", "bin", "obj", ".vs" };
@@ -256,6 +256,7 @@ public sealed partial class IdeaTools(IdeaFiles files, string session, Func<stri
         RequireHome(s, specs.Select(sp => Text(sp?["markdown"])!));
         foreach (var sp in specs) RequireFlag(s, Text(sp?["k"]), Text(sp?["markdown"])!);
         foreach (var sp in specs) RequireEvents(s, Text(sp?["k"]), Text(sp?["markdown"])!);
+        RequireDesign(s, specs.Select(sp => (Text(sp?["k"]), Text(sp?["markdown"])!)));
         var list = new JsonArray();
         foreach (var sp in specs)
         {
@@ -281,12 +282,35 @@ public sealed partial class IdeaTools(IdeaFiles files, string session, Func<stri
         RequireFlag(s, Text(input["k"]), md!);
         RequireEvents(s, Text(input["k"]), md!);
         var idea = Path.Combine(Home, "ideas", Text(s["idea"]) ?? "");
-        RequireHome(s, (s["specs"] as JsonArray ?? []).OfType<JsonObject>()
-            .Select(e => Number(e["k"]) == k ? md! : files.Text(Path.Combine(idea, $"spec-{(int)Number(e["k"])}.md")) ?? ""));
+        var set = (s["specs"] as JsonArray ?? []).OfType<JsonObject>()
+            .Select(e => (K: Text(e["k"]), Markdown: Number(e["k"]) == k ? md! : files.Text(Path.Combine(idea, $"spec-{(int)Number(e["k"])}.md")) ?? "")).ToList();
+        RequireHome(s, set.Select(x => x.Markdown));
+        RequireDesign(s, set);
         files.WriteText(Path.Combine(Home, "ideas", Text(s["idea"]) ?? "", $"spec-{(int)k}.md"), md + Environment.NewLine);
         entry["title"] = title;
         files.SaveSession(session, s);
         return $"spec {Text(input["k"])} revised";
+    }
+
+    private JsonObject Board() => board?.Invoke() ?? new JsonObject { ["jobs"] = new JsonArray(), ["ideas"] = new JsonArray() };
+
+    private bool Approved(string idea) =>
+        (Board()["ideas"] as JsonArray ?? []).OfType<JsonObject>().Any(i => Text(i["id"]) == idea && Text(i["prototype"]) == "approved");
+
+    /// <summary>
+    /// Every <c>- Design:</c> line is one of two forms, and a set whose idea (or list epic) has an approved prototype builds
+    /// to it in one spec (contract, "Ideas", "The - Design: line"; spec 30).
+    /// </summary>
+    private void RequireDesign(JsonObject s, IEnumerable<(string? K, string Markdown)> specs)
+    {
+        var set = specs.ToList();
+        foreach (var (k, md) in set)
+            if (SpecText.DesignLine(PsText.Lines(md)) is { } v && !SpecText.DesignValid(v))
+                throw new FactoryException($"spec {k} has a '- Design:' line that is neither 'prototype I-NNN' nor 'new'");
+        if (Text(s["idea"]) is not { Length: > 0 } idea) return;
+        if (DesignRule.Required(Board(), idea, j => files.Text(Path.Combine(Home, "jobs", j, "spec.md"))) is not { } cited) return;
+        if (set.Any(x => SpecText.DesignPrototype(SpecText.DesignLine(PsText.Lines(x.Markdown))) == cited)) return;
+        throw new FactoryException($"this idea's prototype is approved, so the spec that builds its screens needs '## Design' with '- Design: prototype {cited}'");
     }
 
     // --- prototype tools (spec 30) --------------------------------------------------------------
@@ -294,7 +318,7 @@ public sealed partial class IdeaTools(IdeaFiles files, string session, Func<stri
     private string WritePrototype(JsonObject s, JsonObject input)
     {
         // The phase (contract, "The phase"): an idea whose brief or product says yes, its prototype not yet approved.
-        if (Text(s["idea"]) is not { Length: > 0 } idea || PrototypeDecision.Of(files.IdeaDocument(idea)) != "yes" || (approved?.Invoke(idea) ?? false))
+        if (Text(s["idea"]) is not { Length: > 0 } idea || PrototypeDecision.Of(files.IdeaDocument(idea)) != "yes" || Approved(idea))
             throw new FactoryException("write_prototype is only for the prototype phase: after the human confirms a brief or product that says '- Prototype: yes', and until they approve the prototype");
         var upload = (input["files"] as JsonArray ?? []).Select(f => (Text(f?["path"]) ?? "", Text(f?["content"]) ?? "")).ToList();
         if (PrototypeUpload.Error(upload) is { } bad) throw new FactoryException(bad);

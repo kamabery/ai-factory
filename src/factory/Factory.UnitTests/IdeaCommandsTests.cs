@@ -276,6 +276,35 @@ public class IdeaCommandsTests : CommandTestBase
         Assert.Equal(["stage"], s.Kinds);
     }
 
+    // Spec 30: a spec built to a prototype takes the approved files with it, and an unapproved one is refused.
+    [Fact]
+    public void AddSpec_copies_the_approved_prototype_a_spec_names_into_the_job()
+    {
+        var s = WithIdea("drafting");
+        Idea(s)["prototype"] = "approved";
+        Files.Put(Path.Combine(Home, "ideas", "I-001", "prototype", "index.html"), "<h1>x</h1>");
+        Files.Put(Path.Combine(Home, "ideas", "I-001", "prototype", "css", "app.css"), "h1{}");
+        Files.Put(Path.Combine(Cwd, "s.md"), "# Spec: Loans\n## Target\n- Repo: o/r\n## Design\n- Design: prototype I-001\n");
+
+        AddSpec.Run(Args("add-spec", "I-001", "s.md"), s);
+
+        Assert.Equal("<h1>x</h1>", Files.Text(JobFile("J-001", "prototype/index.html")));
+        Assert.Equal("h1{}", Files.Text(JobFile("J-001", "prototype/css/app.css")));
+    }
+
+    [Theory]
+    [InlineData(null, "- Design: prototype I-001", "add-spec refused: the spec builds to prototype I-001, which is not approved")]
+    [InlineData("approved", "- Design: prototype I-009", "add-spec refused: the spec builds to prototype I-009, which is not approved")]
+    public void AddSpec_refuses_a_spec_built_to_a_prototype_that_is_not_approved(string? prototype, string line, string refusal)
+    {
+        var s = WithIdea("drafting");
+        Idea(s)["prototype"] = prototype;
+        Files.Put(Path.Combine(Cwd, "s.md"), $"# Spec: Loans\n## Target\n- Repo: o/r\n## Design\n{line}\n");
+
+        Assert.Equal(refusal, Assert.Throws<FactoryException>(() => AddSpec.Run(Args("add-spec", "I-001", "s.md"), s)).Message);
+        Assert.Equal(0, s.Saves);
+    }
+
     [Fact]
     public void AddSpec_stamps_no_provider_whatever_env_says()
     {

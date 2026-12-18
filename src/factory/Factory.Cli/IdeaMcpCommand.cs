@@ -21,7 +21,7 @@ public sealed class IdeaMcpCommand(IdeaFiles files, IFactoryStore store) : IStan
             stderr.WriteLine("factory: usage: idea-mcp <session>");
             return 2;
         }
-        var tools = new IdeaTools(files, args[0], Approved);
+        var tools = new IdeaTools(files, args[0], Board);
         while (stdin.ReadLine() is { } line)
         {
             if (line.Trim().Length == 0) continue;
@@ -66,12 +66,11 @@ public sealed class IdeaMcpCommand(IdeaFiles files, IFactoryStore store) : IStan
         return 0;
     }
 
-    /// <summary>The board's word on the idea's prototype (spec 30), read under the board lock and let go at once.</summary>
-    private bool Approved(string idea)
+    /// <summary>The board, for the prototype and design rules (spec 30): read under the board lock and let go at once.</summary>
+    private JsonObject Board()
     {
         using var board = store.Open();
-        return (board.Board["ideas"] as JsonArray ?? []).OfType<JsonObject>()
-            .Any(i => IdeaTools.Text(i["id"]) == idea && IdeaTools.Text(i["prototype"]) == "approved");
+        return (JsonObject)board.Board.DeepClone();
     }
 
     private static JsonObject Error(int code, string message) => new() { ["code"] = code, ["message"] = message };
