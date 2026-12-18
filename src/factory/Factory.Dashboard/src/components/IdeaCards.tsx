@@ -45,7 +45,7 @@ export function IdeaCard({ i, stage }: { i: Idea; stage?: string }) {
       <div className="title !font-medium">{featureLabel(board, i.from, i.feature, i.text)}</div>
       {i.target && <div className="repo" title={i.target}>→ {leaf(i.target)}</div>}
       {i.reason && <div className="meta">{i.reason}</div>}
-      {i.kind === 'repo' && <RepoSteps phase={{ name: i.status === 'waiting' ? 'scaffold' : 'merged' }} />}
+      {i.kind === 'repo' && <RepoSteps phase={{ name: i.status === 'waiting' ? 'scaffold' : 'merged' }} prototype={i.prototype === 'approved'} />}
       <div className="meta">
         {i.base && <span className="chip kind">on {i.base}</span>}
         {i.status === 'waiting' && <WaitChip text={`waiting for bootstrap ${i.jobs?.[0] ?? ''} (${stageText(stage)})`} />}
@@ -67,7 +67,7 @@ export function SessionCard({ x }: { x: SessionSummary }) {
       </div>
       <div className="title !font-medium">{featureLabel(board, x.from, x.feature, x.text)}</div>
       {x.target && <div className="repo" title={x.target}>→ {leaf(x.target)}</div>}
-      {x.kind === 'repo' && x.phase && <RepoSteps phase={x.phase} />}
+      {x.kind === 'repo' && x.phase && <RepoSteps phase={x.phase} prototype={board.ideas.some((i) => i.id === x.idea && i.prototype === 'approved')} />}
       <div className="meta">
         {x.status === 'error' ? <span className="flag">error</span>
           : <WaitChip text={cardState(x)} running={x.status === 'running'} />}
