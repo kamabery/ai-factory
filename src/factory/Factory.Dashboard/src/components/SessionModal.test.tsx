@@ -400,16 +400,14 @@ describe('a prototype', () => {
     await waitFor(() => expect(writes(calls)).toEqual([{ method: 'POST', url: '/api/sessions/S-1/reply', body: { text: 'a bigger table' } }]))
   })
 
-  // P1 (S-036): a turn wrote the prototype but ended without submit_prototype; its files stand for it.
-  it('offers Approve and Change for a written prototype the turn did not submit', async () => {
-    const calls = session(() => ({ ...summary, idea: 'I-9' }), { ...withPhase, 'POST /api/sessions/S-1/prototype/approve': { ok: true, message: 'prototype approved' } })
+  // Only submit_prototype offers Approve; the human can ask for it in the message box.
+  it('offers no Approve for a written prototype the turn did not submit', async () => {
+    session(() => ({ ...summary, idea: 'I-9' }), withPhase)
     const { $ } = renderApp()
     await openSession()
     await find('#modal [data-open-prototype]')
-    fireEvent.click(await find('#s-approve-prototype'))
-    await waitFor(() => expect(writes(calls).map((c) => c.url)).toEqual(['/api/sessions/S-1/prototype/approve']))
-    expect($('[data-prototype-summary]')).toBeNull()
-    expect($('#s-msg')).toBeNull()
+    expect($('#s-approve-prototype')).toBeNull()
+    expect($('#s-msg')).toBeInTheDocument()
   })
 
   it('offers no prototype to open before it has a file', async () => {

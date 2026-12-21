@@ -359,21 +359,16 @@ public sealed partial class IdeaSessions(
     private Reply ApprovePrototype(JsonObject s, JsonArray messages)
     {
         var id = BoardFile.Str(s, "id")!;
-        // Submitted, or written by a turn that ended without submitting it: an idle session's files stand for it.
-        var submitted = BoardFile.Str(s["pending"], "name") == "submit_prototype";
-        if (!submitted && !(s["pending"] is null && BoardFile.Str(s, "status") == "idle" && prototypes.Waiting(s) > 0))
-            return Reply.Of(CallResult.Refuse("there is no prototype to approve"));
+        if (BoardFile.Str(s["pending"], "name") != "submit_prototype") return Reply.Of(CallResult.Refuse("there is no prototype to approve"));
         var r = factory.Run("prototype-approve", BoardFile.Str(s, "idea") ?? "");
         if (!r.Ok) return Reply.Of(r);
-        sessions.AddHuman(id, "answer", "approved", new JsonObject { ["asked"] = new JsonObject { ["name"] = "submit_prototype", ["input"] = s["pending"]?["input"]?.DeepClone() } });
+        sessions.AddHuman(id, "answer", "approved", new JsonObject { ["asked"] = new JsonObject { ["name"] = "submit_prototype", ["input"] = s["pending"]!["input"]?.DeepClone() } });
         var bootstrap = BoardFile.Str(s, "bootstrap");
         const string approved = "The human approved the prototype.";
-        var answer = BoardFile.Str(s, "kind") == "repo"
+        AddAnswer(s, messages, BoardFile.Str(s, "kind") == "repo"
             ? $"{approved} It is the app's direction: each feature's specs build to it. This session is done. Say nothing more."
             : bootstrap is null ? $"{approved} {SpecWriter} The specs that build its screens carry '- Design: prototype {BoardFile.Str(s, "idea")}'."
-            : $"{approved} The specs come once bootstrap job {bootstrap} merges; you will be told. Until then there is nothing to do.";
-        if (submitted) AddAnswer(s, messages, answer);
-        else AddUser(messages, [TextBlock(answer)]);
+            : $"{approved} The specs come once bootstrap job {bootstrap} merges; you will be told. Until then there is nothing to do.");
         sessions.SaveChat(id, messages);
         sessions.Save(s);
         Share(s);

@@ -109,7 +109,7 @@ export function SessionModal({ id }: { id: string }) {
           <Log sess={sess} />
           <div className="max-h-[60%] overflow-auto border-t border-border-subtle pt-2.5" data-act>
             {s?.newTarget && phase && <SessionStepper s={s} phase={phase} />}
-            {s && <SessionActions id={id} s={s} sessApi={sessApi} written={phase?.name === 'prototype' && (phase.files ?? 0) > 0} />}
+            {s && <SessionActions id={id} s={s} sessApi={sessApi} />}
           </div>
         </div>
       </Body>
@@ -136,8 +136,7 @@ function Log({ sess }: { sess?: Sess }) {
 
 type SessApi = ReturnType<typeof useSessApi>
 
-/** `written`: the prototype phase has files, so with nothing pending they stand for a submitted prototype (P1). */
-function SessionActions({ id, s, sessApi, written = false }: { id: string; s: SessionFile; sessApi: SessApi; written?: boolean }) {
+function SessionActions({ id, s, sessApi }: { id: string; s: SessionFile; sessApi: SessApi }) {
   const [msg, setMsg] = useState('')
   const p = s.pending
   if (s.status === 'closed') return <p>This session is closed.{s.newTarget && s.specs?.some((x) => x.job) && ' Its specs are on the board.'}</p>
@@ -151,9 +150,8 @@ function SessionActions({ id, s, sessApi, written = false }: { id: string; s: Se
         : p?.name === 'submit_brief' ? <BriefForm key={p.id} markdown={p.input?.markdown ?? ''} sessApi={sessApi} />
         : p?.name === 'submit_product' ? <BriefForm key={p.id} markdown={p.input?.markdown ?? ''} sessApi={sessApi} what="product" />
         : p?.name === 'submit_prototype' ? <PrototypeForm key={p.id} summary={p.input?.summary ?? ''} sessApi={sessApi} />
-        : specs.length ? <SpecsForm id={id} s={s} sessApi={sessApi} />
-        : !p && written ? <PrototypeForm summary="" sessApi={sessApi} /> : null}
-      {!p && !written && (
+        : specs.length ? <SpecsForm id={id} s={s} sessApi={sessApi} /> : null}
+      {!p && (
         <Actions className="items-end">
           <textarea id="s-msg" rows={2} value={msg} onChange={(e) => setMsg(e.target.value)}
             placeholder={specs.length ? 'Ask Claude to change a spec (say which)' : 'Message Claude'}

@@ -125,38 +125,19 @@ public class ServerPrototypeFlowTests : ServerTestBase
         Assert.Equal(0, Turns());
     }
 
-    // P1 (S-036): the turn wrote the prototype and said so, but never called submit_prototype. Its files stand for it
-    // once the session is idle: Approve answers in plain text, as there is no tool call to answer.
+    // Only submit_prototype offers a prototype: files a turn wrote without submitting them may be half done.
     [Fact]
-    public void Approve_takes_a_written_prototype_the_turn_did_not_submit()
+    public void Approve_refuses_a_written_prototype_the_turn_did_not_submit()
     {
         PutSession("""{"id":"S-001","status":"idle","target":"a/b","idea":"I-003","pending":null}""");
         PutBoard("""[{"id":"I-003","status":"drafting"}]""");
         PutIdeaFile("I-003", "brief.md", Yes);
         PutIdeaFile("I-003", "prototype/index.html", "<p>hi</p>");
 
-        var r = Ideas.Handle("POST", "S-001", "prototype-approve", null, "");
-
-        Assert.Equal(200, r.Status);
-        Factory.Received(1).Run("prototype-approve", "I-003");
-        var last = JsonNode.Parse(Chat())!["messages"]!.AsArray()[^1]!;
-        Assert.Equal("text", (string?)last["content"]![0]!["type"]);
-        Assert.Contains("The human approved the prototype", (string?)last["content"]![0]!["text"]);
-        Assert.Equal(1, Turns());
-    }
-
-    [Fact]
-    public void Approve_with_nothing_submitted_still_needs_written_files_and_an_idle_session()
-    {
-        PutBoard("""[{"id":"I-003","status":"drafting"}]""");
-        PutIdeaFile("I-003", "brief.md", Yes);
-        PutSession("""{"id":"S-001","status":"idle","target":"a/b","idea":"I-003","pending":null}""");
         Assert.Equal(409, Ideas.Handle("POST", "S-001", "prototype-approve", null, "").Status);
 
-        PutIdeaFile("I-003", "prototype/index.html", "<p>hi</p>");
-        PutSession("""{"id":"S-001","status":"running","target":"a/b","idea":"I-003","pending":null}""");
-        Assert.Equal(409, Ideas.Handle("POST", "S-001", "prototype-approve", null, "").Status);
         Factory.DidNotReceive().Run("prototype-approve", Arg.Any<string>());
+        Assert.Equal(0, Turns());
     }
 
     [Fact]

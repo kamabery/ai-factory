@@ -742,9 +742,8 @@ has merged), and closing the session deletes the clone.
      GitHub waits for the next PR sync, and the session says so.
    - **A prototype (spec 30):** when the confirmed brief, or a repo session's product, says `- Prototype: yes`, the
      turn continues to the prototype instead of the specs (a new target's bootstrap is approved and builds meanwhile).
-     The model writes it with `write_prototype` and calls `submit_prototype`. A turn that wrote it and ended without
-     `submit_prototype` shows it all the same: an idle session in the prototype phase with files and nothing pending
-     offers **Approve** and **Change**, and Approve's answer is a plain user message (P1, S-036). **Change** sends the human's words back;
+     The model writes it with `write_prototype` and calls `submit_prototype`, the only thing that offers
+     **Approve** and **Change**. **Change** sends the human's words back;
      **Approve** runs `prototype-approve <I>`, and the turn then continues to the specs (an existing target, or a new
      target's once its bootstrap merges, as above). A repo session writes no specs: Approve ends its prototype phase,
      and its features' specs cite the prototype (see [Ideas](#ideas), "A UI idea decides its prototype").
@@ -2374,7 +2373,7 @@ and a refused move snaps the card back and shows the message.
 | --- | --- | --- |
 | `GET /api/jobs/<id>/files` | (read-only) | the job's artifact paths, relative to `jobs/<id>/` |
 | `GET /api/ideas/<I>/prototype/<path>` | (read-only) | a file of `ideas/<I>/prototype/` (spec 30), by its extension's type, with `Content-Security-Policy: sandbox allow-scripts; default-src 'self' 'unsafe-inline' data:`; the SPA opens `index.html` in a window of its own (`target="_blank"`, `rel="noopener noreferrer"`) from **Open prototype** beside **Abandon** in the session's detail modal, as a job's **Open preview** is; the policy's `sandbox` holds at the top level, so it runs in an opaque origin |
-| `POST /api/sessions/<S>/prototype/approve` | `prototype-approve <I>` | **Approve** on a submitted prototype (spec 30); answers the pending `submit_prototype` and starts the next turn, as Confirm does a brief. With nothing pending, an idle session whose prototype phase has files is approved too, answered as a user message; otherwise "there is no prototype to approve" |
+| `POST /api/sessions/<S>/prototype/approve` | `prototype-approve <I>` | **Approve** on a submitted prototype (spec 30); answers the pending `submit_prototype` and starts the next turn, as Confirm does a brief. Without one: "there is no prototype to approve" |
 | `GET /api/agents/<agentId>/transcript` | (read-only) | the `transcript` file named by that agent's `agent-start` event; no other path is served |
 | `PUT /api/jobs/<id>/spec` (text/markdown) | `edit-spec` | |
 | `POST /api/jobs/<id>/move` `{ "to": "approved" }` from backlog | `approve` | starts the runner |
