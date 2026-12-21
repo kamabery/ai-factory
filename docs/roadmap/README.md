@@ -55,6 +55,7 @@ are merged.
 | 29 | [Integration events from the spec: an `- Events:` line, `factory check events`, and CloudEvents on the trace](29-cloudevents.md) (grilled 2026-12-03; **done 2026-12-17** on the local board; cloud with the release) | 5 | 28 (+ template-projects specs/cloudevents-asyncapi.md, merged) | 2 sessions |
 | 30 | [New UI through the factory uses the Frontend Design skill, with a Prototype stage](30-frontend-design-skill.md) (grilled 2026-12-17) | 5 | 27 (+ a template-projects half) | 2–3 sessions |
 | 37 | [Wider cards, and one place to scroll: several prototypes, then the board and session layout](37-board-ux.md) (drafted 2026-12-21, not grilled; place in the order proposed) | 5 | 30 | not estimated |
+| 38 | [The gaps the first prototyped repo found: clear causes, no frozen merges, no repeated questions](38-first-run-gaps.md) (agreed 2026-12-21: after 30, before 31) | 5 | 30 | not estimated |
 | 31 | [More than one job building at a time](31-parallel-jobs.md) (drafted 2026-12-08, not grilled) | 5 | 30 | 2 sessions |
 | 36 | [The factory writes a job's eval when it moves to Done](36-eval-on-done.md) (drafted 2026-12-15, not grilled) | 5 | - | not estimated |
 | 34 | [Leave HCP Terraform: state in Azure Blob Storage, runs in GitHub Actions](34-leave-hcp-terraform.md) (grilled 2026-12-10; **done**, merged in PR #46, 2026-12-14; was ahead of 28: Kurt, 2026-12-10) | 5 | - | not estimated |

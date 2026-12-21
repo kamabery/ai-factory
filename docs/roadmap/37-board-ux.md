@@ -49,9 +49,8 @@ dark palette, each opened in its own window.
 - **Collapsed columns, if chosen.** A Ready card must still drop on Approved and Done, and every column's name and count
   must stay readable.
 - **What a card shows.** Whether four or five `PASS` chips become one when every review passed.
-- **Long waits.** During a merge the server answers no other API call (`ApiGate`), so on 2026-12-21 the board froze for
-  3.5 minutes and the drag looked broken. The card should say it is merging; whether the server fix belongs here or in
-  its own change.
+- **Long waits.** How a card shows that it is merging. The server fix, so the board no longer freezes meanwhile, is
+  [38](38-first-run-gaps.md)'s.
 - **Contract first:** "Board columns and stages" and "Dashboard", where the layout is described.
 
 ## Out of scope
