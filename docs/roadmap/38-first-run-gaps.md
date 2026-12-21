@@ -30,6 +30,13 @@ of none of them. The tests missed these gaps because they use stand-ins for GitH
    - "create it, empty, then approve the job again": from Ready the move is **Rework**.
    - "Start its features ... with Implement, on its card in Ideas": it is on the **Epics** page.
 
+8. **A failed sign-in says why.** J-062's preview failed sign-in twice, and the smoke logged only the page's text, so the
+   devops agent could not name the cause and blocked the job. The smoke logs console errors and each failing response
+   (address and status, never a token or a query). `qa-login` also refuses a preview whose deploy failed, which is when a
+   human needs it.
+9. **Look at the screens before Ready.** The UI reviewer passed J-062 from the code alone, and missed three details of the
+   approved prototype. Decide where in the pipeline the preview is compared with it.
+
 J-062, P1's feature, may add to this list before spec 30 closes.
 
 ## Out of scope
