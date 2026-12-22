@@ -58,7 +58,7 @@ branch `factory/<id>` checked out, and `FACTORY_JOB=<id>`. Check them with `F st
 Read the job's `round` from `F status -Json`. Then loop:
 
 1. **Build.** Run the **builder** agent with: `<job>/spec.md`; `<job>/rework-<round>.md` if it exists; `<job>/deploy-fix-<round>.md` if it exists;
-   `<job>/round-<round-1>/review-*.md` if round > 1; `<job>/prototype/` if it exists; the template `<templates>/build.md`; the output
+   `<job>/round-<round-1>/review-*.md`, and `<job>/round-<round-1>/sre.md` if it exists, if round > 1; `<job>/prototype/` if it exists; the template `<templates>/build.md`; the output
    path `<job>/round-<round>/build.md`; the job id. If `F status -Json` shows the job with a
    `baseMoved` (`{ by, sha }`), also tell the builder "base moved: <by> merged at <sha>", so it writes
    build.md's `## Spec against base`. If the builder replies `GIVE UP`, give up with its reason.
@@ -89,14 +89,17 @@ Read the job's `round` from `F status -Json`. Then loop:
    why the job skips the SRE stage); `build` means the agent judged the change at fault and
    started a new round (`F deploy-fix`), so go back to step 1; `blocked` or `ready` means stop, the job
    is with the human; still `deploy` means the agent stopped early - give up with its reason.
-5b. **SRE** (spec 27). Run the **sre** agent with `<job>/spec.md`, `<job>/round-<round>/build.md`, the latest
+5b. **SRE** (spec 27). If `<job>/prototype/` exists, first run the **ui-reviewer** agent in mode `preview` (spec 38) with
+   `<job>/spec.md`, `<job>/round-<round>/build.md`, `<job>/prototype/`, the template `<templates>/review.md`, the output path
+   `<job>/round-<round>/review-ui-preview.md` and the job id, and wait for it: the sre agent's probe takes the preview's
+   database down. Whatever its verdict, go on. Run the **sre** agent with `<job>/spec.md`, `<job>/round-<round>/build.md`, the latest
    `<job>/deploy-<a>.log`, `<job>/telemetry-<a>.log` and `<job>/flags-<a>.log` (spec 28), the template `<templates>/sre.md`, the output path
    `<job>/round-<round>/sre.md` and the job id. If the job is no longer in `sre` afterwards (`F status -Json`; a
    failed probe restore blocks it), stop: the job is with the human. Otherwise `F read-sre <id>`. It prints the new stage:
    - `approve`: continue at step 6.
    - `build`: the round went up by 1. Go back to step 1.
-   - `blocked`: the SRE agent hit the round cap. Stop; the job is with the human.
-   - exit code 2 means sre.md's verdict line was missing or malformed. Re-run the sre agent once, then
+   - `blocked`: a verdict of CHANGES hit the round cap. Stop; the job is with the human.
+   - exit code 2 means the verdict line of the file it names was missing or malformed. Re-run that file's agent once, then
      `F read-sre <id>` again. If it still exits 2, give up.
 6. **Approve.** Run the **approver** agent with every file under `<job>/`, the template
    `<templates>/decision.md`, and the output path `<job>/decision.md`. Then `F read-decision <id>`:

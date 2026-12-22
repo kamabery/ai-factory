@@ -19,6 +19,21 @@ public sealed class PluginTests
             Assert.Equal(["factory event"], hooks[name]!.AsArray().SelectMany(m => m!["hooks"]!.AsArray()).Select(h => (string?)h!["command"]));
     }
 
+    // Spec 38: the second UI pass, on the live preview.
+    [Fact]
+    public void The_ui_reviewer_compares_the_preview_with_the_prototype_before_the_sre_agent_takes_the_database_down()
+    {
+        var skill = File.ReadAllText(Plugin("skills", "factory", "SKILL.md"));
+        var stage = skill[skill.IndexOf("5b. **SRE**", StringComparison.Ordinal)..skill.IndexOf("6. **Approve.**", StringComparison.Ordinal)];
+        var agent = File.ReadAllText(Plugin("agents", "ui-reviewer.md"));
+
+        Assert.InRange(stage.IndexOf("review-ui-preview.md", StringComparison.Ordinal), 0, stage.IndexOf("**sre** agent", StringComparison.Ordinal));
+        Assert.Contains("factory screens <id> -File <job>/round-<n>/screens.json", agent);
+        Assert.Contains("review-ui-preview.md", agent);
+        // An SRE CHANGES starts a round too, so its builder needs the reason.
+        Assert.Contains("`<job>/round-<round-1>/sre.md`", skill);
+    }
+
     // Spec 38: tagtodo's J-061, where a plain init edited the lock file and left the clone dirty.
     [Fact]
     public void The_devops_agent_checks_the_infrastructure_without_editing_the_lock_file()

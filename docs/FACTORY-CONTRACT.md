@@ -506,7 +506,8 @@ specs are written, with the `frontend-design` skill, and the human approves the 
 - The builder writes a `## Design` section in `build.md` for a spec with a `- Design:` line: the prototype it built to,
   or the direction it chose, and where it recorded that in the target's `docs/DESIGN.md` §9. The ui-reviewer returns
   `CHANGES` when that section is missing, or when the new screens leave the prototype (a screen or archetype missing,
-  its token values not taken over); smaller visual differences are Notes (see [Agents](#agents)).
+  its token values not taken over); smaller visual differences are Notes (see [Agents](#agents)). Its second pass, on the live
+  preview, is stricter (see [The SRE stage](#the-sre-stage)).
 
 **A New repo idea (spec 22).** Scaffolding a repo and building a feature are two ideas. A **New repo** idea
 (`kind: "repo"`) is grilled about the repo name, its scaffold options, the app's purpose and users, its Home and
@@ -846,9 +847,9 @@ the sessions that are not `closed` and have no turn running:
 | deploy | approve | `factory deploy` on a bootstrap job (one that reached `deploy` before this rule): skips the preview, attempts aside, with a `note` | |
 | deploy | approve | `factory deploy` saw the preview applied for the branch head and its smoke check pass, and only then; it makes the move. Only when the job does not [qualify for `sre`](#the-sre-stage), with a `note` saying why | |
 | deploy | sre | `factory deploy` passed as above, and the job qualifies for [the SRE stage](#the-sre-stage) (spec 27) | |
-| sre | approve | `read-sre`: `round-<n>/sre.md`'s first line is `Verdict: PASS` | |
-| sre | build | `read-sre`: `Verdict: CHANGES` at round < 2; round += 1, reviews reset to `pending`, `sre` cleared | |
-| sre | blocked | `read-sre`: `Verdict: CHANGES` at round ≥ 2 | `max-rounds` |
+| sre | approve | `read-sre`: `round-<n>/sre.md`'s first line is `Verdict: PASS`, and so is `round-<n>/review-ui-preview.md`'s for a job with a prototype (spec 38) | |
+| sre | build | `read-sre`: `Verdict: CHANGES` in either at round < 2; round += 1, reviews reset to `pending`, `sre` cleared | |
+| sre | blocked | `read-sre`: `Verdict: CHANGES` in either at round ≥ 2 | `max-rounds` |
 | sre | blocked | `probe dependency` could not restore the API's connection secret (the preview is broken) | `environment` |
 | deploy | build | `factory deploy-fix <id> -File <diagnosis>`: the last attempt failed, the devops agent judged the change at fault, and `deployFixes` < 2. Writes `jobs/<id>/deploy-fix-<n>.md` for the new round n, round += 1, `deployFixes` += 1, reviews reset to `pending`, `deploy.attempts` back to 0 | |
 | deploy | blocked | `deploy-fix` when `deployFixes` is already 2 | `deploy-fix-rounds` |
@@ -921,6 +922,22 @@ dependency <id>` and reads the configuration for resilience (advisory only), and
 `read-sre <id>` moves the job: `PASS` to `approve`; `CHANGES` back to `build` while round < 2, as a review's would,
 else to `blocked` with `max-rounds`. A missing or malformed verdict line exits 2 and moves nothing. The job's `sre`
 field holds the verdict (`PASS` or `CHANGES`) for the card's chip, and is cleared when a new round starts.
+
+**A job with a prototype (spec 38).** When `jobs/<id>/prototype/` exists, the `ui-reviewer` runs a second time in this stage, before
+the `sre` agent (whose dependency probe takes the preview's database down for minutes). It lists the screens and states the spec
+builds in `round-<n>/screens.json`, runs `screens <id> -File <that file>`, looks at each pair of pictures, preview and prototype,
+and writes `round-<n>/review-ui-preview.md`. A thing the prototype shows and the preview lacks, moves or does differently is
+`CHANGES`, unless the spec (Out of scope, or a criterion that says otherwise) accounts for it; that build.md lists the difference
+does not (J-062 round 1 passed a missing logo mark, nav count and theme icons that way). `read-sre` needs both verdicts: either
+`CHANGES` moves the job as above, and the `ui` review holds the second pass's verdict for the card. The builder of the next round
+gets both files. When `screens` cannot sign in, the pass writes no verdict, so `read-sre` exits 2 and the job goes to the human:
+that is no builder's fault. A job with a prototype that does not qualify for this stage gets no second pass; the `sre skipped` note says so.
+
+`screens.json` is an array of 1 to 12 screens, each `{ "name", "preview": { "path", "do"? }, "prototype": { "path", "do"? }, "theme"?,
+"width"? }`: `name` is lower-case letters, digits and hyphens, and unique; the preview's `path` starts with `/`; the prototype's is a
+file in the prototype folder, with a `#fragment` if it needs one; `theme` is `light` or `dark` (the browser's preference); `width` is
+320 to 2560, 1280 by default. `do` is what to do there first, in order: `{ "click": "<name>" }`, `{ "fill": "<label>", "with":
+"<text>" }` or `{ "press": "<key>" }`.
 
 **A job behind a flag (spec 28).** When the spec has `- Flag: <key>` ([Ideas](#ideas)), the agent also proves the
 feature was served behind it: on the preview (which reads the shared `preview` environment, where a new flag is on),
@@ -1127,6 +1144,8 @@ session. A human marks one `applied` once the fix has merged. `purge` never touc
       build.md
       review-security.md  review-code.md  review-ux.md  review-ui.md
       deploy.md                the devops agent's report: what it deployed, fixes after review, template gaps
+      screens.json  screens/<name>-preview.png  screens/<name>-prototype.png   the second UI pass's pictures (spec 38)
+      review-ui-preview.md     its verdict: the live preview against the approved prototype
       sre.md                   the SRE agent's verdict (spec 27): Verdict: PASS|CHANGES, ## Telemetry, ## Resiliency (advisory)
     decision.md
     gate.log
@@ -1775,6 +1794,7 @@ it writes no specs.
 | `canary [-Force] [-Full] [-Retry] [-Due]` (see [Canary](#canary)) | the runner (before a deployable job), the server (**Run canary**; `-Due` for the due chip), a human |
 | `destroy <id>` (any stage; a no-op without a preview) · `qa-login <id>` (prints the preview's QA user and password) | the server (**Tear down**, **QA login**), and `merge`/`discard` |
 | `check telemetry <id> [-Read <path>] [-Event <type> -Writes <file>]` (re-runs [deploy step 7b](#deploy) against the job's live preview, writing nothing to the board; see `factory check telemetry` above) · `query telemetry <id> -File <kql>` (one read-only query of its Application Insights) · `probe dependency <id> [-Restore]` (the advisory dependency probe; see above) | a human, the SRE agent (spec 27) |
+| `screens <id> -File <json>` (spec 38): signs in to the live preview as the QA user and takes each screen of the file ([The SRE stage](#the-sre-stage)) there and in the job's prototype, into `round-<n>/screens/`; prints `screen: <path>` for each picture and `problem: <name> <side>: <why>` for a step it could not take (the picture is taken all the same). It writes nothing to the board. Refused without a prototype, a live preview with a front end, or a well-formed file; exit 1 when the sign-in fails | the ui-reviewer |
 | `platform status\|start\|sleep` (see [The platform](#the-platform)) | the server (the platform chip), `deploy` and `canary` (start), a human |
 | `sweep` · `canary-destroy` (see [Deploy](#deploy) and [Canary](#canary)) | the server at startup and the runner when it drains; `canary` and `sweep` start `canary-destroy` |
 | `event <json \| -Job -Idea -Kind -Agent>`, or `event` alone: a `SubagentStart` / `SubagentStop` hook payload on stdin, which appends `agent-start` or `agent-stop` for `FACTORY_JOB` (else `FACTORY_IDEA`; neither set, nothing), the plugin's `factory:` prefix stripped and an empty `agent_type` (Claude Code's internal agents) skipped; `agent-start` adds `agentId` and `transcript` (`<transcript_path without .jsonl>/subagents/agent-<agent_id>.jsonl`). The hook form prints nothing and always exits 0, so a hook never breaks a session | the plugin's hooks |
@@ -1808,7 +1828,7 @@ Overrides, for tests: `$env:FACTORY_GATE_CMDS` (JSON `[{ "name", "cmd" }]`; wins
 | security-reviewer | opus | spec.md, the diff, build.md | round-n/review-security.md |
 | code-reviewer | sonnet | same | round-n/review-code.md |
 | ux-reviewer | sonnet | same | round-n/review-ux.md |
-| ui-reviewer | sonnet | same + the target's docs/DESIGN.md, if any, and the job's `prototype/`; for a `- Design:` line, `CHANGES` when build.md has no `## Design` or the screens leave the prototype (spec 30) | round-n/review-ui.md |
+| ui-reviewer | sonnet | same + the target's docs/DESIGN.md, if any, and the job's `prototype/`; for a `- Design:` line, `CHANGES` when build.md has no `## Design` or the screens leave the prototype (spec 30). A second pass in the SRE stage compares the live preview with the prototype (`screens`; spec 38) | round-n/review-ui.md, round-n/review-ui-preview.md |
 | devops | sonnet | spec.md, the diff, build.md, `deploy-<a>.log`; loads the template workspace's `aspire-starter:deploy-app` skill | `IaC/` and `.github/workflows/` on the job branch, round-n/deploy.md, round-n/deploy-fix.md (the diagnosis it hands `deploy-fix`) |
 | sre | sonnet | spec.md, the round's build.md, the diff, `deploy-<a>.log`, `telemetry-<a>.log` and `flags-<a>.log`; reads the job's own pages live with `check telemetry -Read`, queries with `query telemetry` (and, behind a `- Flag:`, finds the flag's evaluation; spec 28), runs `probe dependency`; Bash limited to those and read-only `az containerapp show` / `logs show` | round-n/sre.md |
 | approver | opus | spec.md, every build.md, review, deploy.md and sre.md in the job; smoke-tests the preview | decision.md |
