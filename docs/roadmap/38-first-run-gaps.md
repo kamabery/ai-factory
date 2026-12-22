@@ -68,3 +68,23 @@ The board's layout and the session's scrolling (37).
 - On the live board: with Docker stopped, a merge is refused at once with the reason; and the board answers while a merge
   runs.
 - TestGates, Vitest and the whole Playwright suite pass.
+
+## Live proof (2026-12-22, J-063, tagtodo's "Tags on todos")
+
+- **Item 1:** Docker was not stopped, and could not have shown it on J-063: a merge with a green gate does not run it again, and
+  that gate starts no containers. Instead `gate-check` and `gate` (the merge's own gate call) ran on a scratch copy of the board
+  with the Docker client pointed at a dead address and a gate line that covers the AppHost tests. Both refused in 0.4 s
+  with the reason. J-063's own gate, which needs no Docker, ran and passed.
+- **Item 4:** J-063's merge took 12 s. The board answered 46 reads during it, the slowest in 51 ms, with no error. The gate
+  was already green, so this did not time a merge that runs one.
+- **Item 9:** round 2 was sent back for two defects every other review had passed: a stored tag that could be recoloured by
+  accident, and a suggestion list cut off by its dialog. Round 3 fixed both and passed. The picture step could not fill a
+  FluentUI field by its label, so round 2 needed a second reviewer; fixed.
+- **Item 12:** round 3 hit the 5-hour limit. The watchdog resumed it two minutes after the reset, and the four finished
+  reviews were not run again.
+- **Item 3:** the devops agent's lock-file commit blocked the job as `out-of-scope`, because no spec foresees that file. It is now
+  never a stray.
+- Also fixed: a rework kept the last round's SRE verdict on the card.
+
+**Open:** `check telemetry` passes on a preflight request alone when the front end calls the API at another address, as this
+Blazor app does. `aspire-addon infra check` does not report a `versions.tf` and lock file that disagree.
