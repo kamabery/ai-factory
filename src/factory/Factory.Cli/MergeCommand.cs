@@ -22,6 +22,7 @@ public sealed class MergeCommand(IFactoryPaths paths, IGitClient git, IGitHub gi
         Transitions.RequireStage(j, [Stages.Ready], "merge");
         // The human may have merged the PR on GitHub already: that merge is the acceptance.
         if (work.GitHubMerge(j) is { } onGitHub) return CommandResult.Ok([.. work.CompleteGitHubMerge(session, j, onGitHub)]);
+        if (MergeRules.NeverBuilt(j)) throw new FactoryException($"merge refused: {j.Id} was never built ({j.Flag!.Detail}); Rework it");
         MergeRules.RequireBaseMerged(session.Board, j);
         if (work.EnsureClone(session.Board, j.Id) is { } err) throw Blocked(session, j, "human", "merge-blocked", err, $"merge blocked: {err}");
         var wt = paths.WorkDir(j.Id);
@@ -35,6 +36,8 @@ public sealed class MergeCommand(IFactoryPaths paths, IGitClient git, IGitHub gi
         {
             var g = work.Gate(session, j.Id);
             j = session.Board.Job(id);
+            // The board was unlocked while the gate ran: sync-prs or the human may have moved the job.
+            Transitions.RequireStage(j, [Stages.Ready], "merge");
             if (g is not null) throw Blocked(session, j, "gate", "merge-blocked", g, $"merge blocked: {g}");
             if (!work.GateGreen(j)) throw Blocked(session, j, "gate", "gate-failed", "gate red at merge; see gate.log", "merge refused: gate red");
         }

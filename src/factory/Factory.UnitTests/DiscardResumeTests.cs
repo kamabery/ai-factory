@@ -81,7 +81,7 @@ public class DiscardResumeTests : CommandTestBase
 
     private readonly IGitHub _gh = Substitute.For<IGitHub>();
 
-    private JobWork Sut => new(Paths, Files, new FakeGit(), _gh, Substitute.For<IGateShell>(), Substitute.For<IFactoryLauncher>(), Options.Create(new FactoryOptions()), Clock);
+    private JobWork Sut => new(Paths, Files, new FakeGit(), _gh, Substitute.For<IGateShell>(), Substitute.For<IFactoryLauncher>(), Substitute.For<IContainerRuntime>(), Options.Create(new FactoryOptions()), Clock);
 
     [Fact]
     public void Remove_job_work_closes_the_open_PR_deletes_the_branch_and_the_work_dir()

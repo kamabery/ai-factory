@@ -53,6 +53,15 @@ public static partial class MergeRules
     }
 
     /// <summary>
+    /// Whether the job stopped before its first build finished (contract, "Gate and merge", "Never built"): there is nothing
+    /// to gate, and its flag says why.
+    /// </summary>
+    public static bool NeverBuilt(Job job) =>
+        PsJsonReader.In(job.Flag?.Reason, "escalated", "usage-limit")
+        && job.Node["history"] is JsonArray { Count: > 0 } history
+        && !history.Any(h => PsJsonReader.Is(PsJsonReader.Str(h?["from"]), Stages.Build) && PsJsonReader.Is(PsJsonReader.Str(h?["to"]), Stages.Review));
+
+    /// <summary>
     /// Merge step 0: uncommitted changes in the work dir (<paramref name="dirty"/>, <c>git diff --name-only HEAD</c>)
     /// or no commits beyond main (<paramref name="ahead"/>, <c>git rev-list --count</c>) block the merge. Null when neither.
     /// </summary>

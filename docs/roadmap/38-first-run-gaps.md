@@ -1,6 +1,6 @@
 # 38: The gaps the first prototyped repo found
 
-**Status:** agreed (Kurt, 2026-12-21), not started. **Branch:** `feature/38-first-run-gaps`.
+**Status:** started 2026-12-22 (agreed 2026-12-21). **Branch:** `feature/38-first-run-gaps`.
 **Depends on:** 30. Runs before 31: parallel jobs would make each of these worse. Proven on the local board first, then the
 cloud board (README, "Both boards at the end").
 
@@ -43,6 +43,20 @@ of none of them. The tests missed these gaps because they use stand-ins for GitH
     sends it once per sign-in; this is a template-projects change.
 12. **A usage limit resumes by itself.** A job paused on the subscription's usage limit waits for a human to resume it
     (J-062, twice). The runner resumes it once the limit resets.
+
+## Decisions (Kurt, 2026-12-22)
+
+- **D1, item 1:** the gate reads the need from the repo: a `dotnet test` gate line that covers a `*.apphost.tests` project, or
+  one that references Testcontainers, needs Docker. Nothing is declared in the spec.
+- **D2, item 4:** reads never take the server's lock, and a merge does not hold it. Another write to the merging job is
+  refused (`J-NNN is merging`); other writes keep their one-at-a-time order.
+- **D3, item 9:** a second `ui-reviewer` pass in the SRE stage, only for a job with a prototype, on signed-in screenshots of the
+  preview and the prototype that a new `factory` command takes. CHANGES starts a round, within the shared round limit.
+- **D4, item 12:** the runner saves the limit's reset time (`rate_limit_info.resetsAt` of the run's last `rejected` event) on the
+  flag, and the card shows it. Two minutes after it, the watchdog runs `resume`. With no reset time (a Foundry 429) the job
+  waits for the human, as today. Five-hour and weekly limits alike.
+- **D5, size:** two factory PRs: items 1-8, 10 and 12, then item 9 alone. Item 11 and item 3's template half are one
+  template-projects PR. 31 waits for both factory PRs.
 
 ## Out of scope
 

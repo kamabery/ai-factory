@@ -31,6 +31,7 @@ public sealed class GateCheckCommand(
         var cmds = work.GateCommands(j).Where(c => only.Length == 0 || PsJsonReader.Is(c.Name, only)).ToList();
         if (cmds.Count == 0)
             throw new FactoryException($"gate-check refused: {(only.Length > 0 ? $"no gate command named '{only}'" : "no gate commands in the spec")}");
+        if (work.DockerBlock(j.Id, cmds) is { Length: > 0 } off) throw new FactoryException($"gate-check refused: {off}");
         var wt = paths.WorkDir(j.Id);
         var dir = paths.JobDir(j.Id);
         files.EnsureDirectory(dir);

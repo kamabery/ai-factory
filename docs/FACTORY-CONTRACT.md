@@ -207,6 +207,14 @@ unset, a shell line fails with exit 127 (`gate line '<name>' needs a shell: set 
 was written for to finish this job, or discard it and approve a rewritten spec`). A shell that cannot start fails it with exit 127
 (`cannot start the gate shell '<shell>': <reason>`).
 
+**Docker (spec 38).** A gate line needs Docker when it is a `dotnet test` that covers a project named `*.apphost.tests` (the
+template's, which starts the AppHost and its containers), or one that references Testcontainers. The factory reads that
+from the repo: the line's project, folder or solution, and what the solution lists; a `--filter` that leaves
+`Category=AppHost` out leaves the AppHost tests out. `gate`, `gate-check` and `merge` ask Docker before they run any
+command, and while it is off refuse at once, running nothing: `Docker is not running, and gate line '<name>' needs it
+(<project> starts containers); start Docker, then try again`. `gate` then lands the job in `ready` flagged `escalated`, and
+`merge` leaves it there flagged `merge-blocked`.
+
 The spec's `## Scope` `- In:` line is followed by one sub-bullet per path the builder may touch,
 each starting with a backticked glob, repo-relative, with `/` separators, then optional prose. A sub-bullet may
 name several globs: its leading backticked spans joined only by commas, once anything in parentheses is set aside
@@ -1852,6 +1860,10 @@ every `ready` job with a PR that GitHub reports merged, and prints each one's id
 (see [Watchdog](#runner)).
 
 `factory merge <id>` otherwise runs in the job's work directory, after `git fetch origin`:
+
+- **Never built (spec 38).** It refuses a job flagged `escalated` or `usage-limit` whose `history` never went from `build` to
+  `review`: `merge refused: <id> was never built (<the flag's detail>); Rework it`. No gate runs, and the job keeps its flag,
+  so the card still names the first cause (J-061's "GitHub 502" was replaced by `gate-failed`).
 
 0. It refuses a branch with no commits beyond `origin/main` (`merge-blocked`, "nothing to merge"),
    and a work directory with uncommitted changes (`merge-blocked`, naming the paths), since they

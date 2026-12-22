@@ -1,5 +1,6 @@
 using System.Text.Json.Nodes;
 using Factory.Cli;
+using Factory.Cli.Abstractions;
 using Factory.Core;
 using Factory.Core.Abstractions;
 using Factory.Store;
@@ -17,19 +18,21 @@ public class JobWorkTests : CommandTestBase
     private readonly IGitHub _gh = Substitute.For<IGitHub>();
     private readonly IGateShell _shell = Substitute.For<IGateShell>();
     private readonly IFactoryLauncher _launcher = Substitute.For<IFactoryLauncher>();
+    private readonly IContainerRuntime _docker = Substitute.For<IContainerRuntime>();
     private readonly FactoryOptions _options = new();
     private static readonly string Wt = Path.Combine(Work, "jobs", "J-001");
 
     public JobWorkTests()
     {
         Paths.WorkRoot.Returns(Work);
+        _docker.Problem().Returns((string?)null);
         _gh.GitAuth().Returns(["-c", "auth"]);
         _gh.CloneUrl(Arg.Any<string>()).Returns(c => $"https://gh/{c.Arg<string>()}.git");
         _gh.Lookup(Arg.Any<string>()).Returns(RepoState.Existing);
         _gh.Send(Arg.Any<HttpMethod>(), Arg.Any<string>(), Arg.Any<JsonNode?>()).Returns(new GitHubResponse(200, null, null));
     }
 
-    private JobWork Sut => new(Paths, Files, _git, _gh, _shell, _launcher, Options.Create(_options), Clock);
+    private JobWork Sut => new(Paths, Files, _git, _gh, _shell, _launcher, _docker, Options.Create(_options), Clock);
 
     private void Clone(string id = "J-001") => Files.Directories.Add(Path.Combine(Work, "jobs", id, ".git"));
 
@@ -371,6 +374,45 @@ public class JobWorkTests : CommandTestBase
         _git.On("branch --show-current", 0, "factory/J-001");
         Assert.Equal("no gate commands in the spec", Sut.Gate(s, "J-001"));
         Assert.Equal(0, s.Unlocks);
+    }
+
+    /// <summary>A repo whose solution holds the AppHost tests, on the job's branch.</summary>
+    private FakeSession WithAppHostTests(string gate)
+    {
+        Clone();
+        _git.On("branch --show-current", 0, "factory/J-001").On("rev-parse HEAD", 0, "abcdef123456")
+            .On("ls-files", 0, "app.slnx\ntests/app.apphost.tests/app.apphost.tests.csproj");
+        Files.Put(Path.Combine(Wt, "app.slnx"), """<Project Path="tests/app.apphost.tests/app.apphost.tests.csproj" />""");
+        Files.Put(Path.Combine(Wt, "tests", "app.apphost.tests", "app.apphost.tests.csproj"), "<Project />");
+        Files.Put(JobFile("J-001", "spec.md"), $"# Spec: x\n\n## Gate\n- build: `dotnet build`\n- test: `{gate}`\n");
+        _shell.Run(Arg.Any<GateCommand>(), Wt).Returns(new ShellResult(0, ""));
+        return FakeSession.With(Jobs.New("J-001", "gate"));
+    }
+
+    [Fact]
+    public void A_gate_whose_tests_need_Docker_is_refused_before_anything_runs_while_Docker_is_off()
+    {
+        var s = WithAppHostTests("dotnet test app.slnx");
+        _docker.Problem().Returns("Docker is not running");
+
+        const string why = "Docker is not running, and gate line 'test' needs it (tests/app.apphost.tests/app.apphost.tests.csproj starts containers); start Docker, then try again";
+        Assert.Equal(why, Sut.Gate(s, "J-001"));
+        Assert.Equal(why, Sut.DockerBlock("J-001", Sut.GateCommands(new Job(s.Job("J-001")))));
+
+        _shell.DidNotReceiveWithAnyArgs().Run(default!, default!);
+        Assert.Null(s.Job("J-001")["gate"]);
+        Assert.Null(Files.Text(JobFile("J-001", "gate.log")));
+    }
+
+    [Fact]
+    public void A_gate_runs_when_Docker_is_on_and_one_that_needs_none_never_asks()
+    {
+        Assert.Null(Sut.Gate(WithAppHostTests("dotnet test app.slnx"), "J-001"));
+        _docker.Received(1).Problem();
+
+        _docker.ClearReceivedCalls();
+        Assert.Null(Sut.Gate(WithAppHostTests("dotnet build app.slnx"), "J-001"));
+        _docker.DidNotReceive().Problem();
     }
 
     [Fact]

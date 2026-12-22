@@ -13,7 +13,7 @@ namespace Factory.Cli;
 /// <inheritdoc cref="IJobWork"/>
 public sealed partial class JobWork(
     IFactoryPaths paths, IFileStore files, IGitClient git, IGitHub github, IGateShell shell, IFactoryLauncher launcher,
-    IOptions<FactoryOptions> options, TimeProvider clock) : IJobWork
+    IContainerRuntime docker, IOptions<FactoryOptions> options, TimeProvider clock) : IJobWork
 {
     private string Now => Iso.Format(clock.GetUtcNow());
 
@@ -170,6 +170,18 @@ public sealed partial class JobWork(
         return SpecText.Meta(PsText.Lines(files.ReadText(Path.Combine(paths.JobDir(job.Id), "spec.md")))).Gate;
     }
 
+    public string? DockerBlock(string id, IReadOnlyList<GateCommand> commands)
+    {
+        var wt = paths.WorkDir(id);
+        var repo = git.Run(wt, "-c", "core.quotepath=false", "ls-files", "-co", "--exclude-standard", "--", "*.csproj", "*.sln", "*.slnx", "*.slnf").Out
+            .Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries).Distinct()
+            .ToDictionary(p => p, p => files.ReadText(Path.Combine([wt, .. p.Split('/')])) ?? "");
+        foreach (var c in commands)
+            if (DockerNeed.Project(c.Cmd, repo) is { } project)
+                return docker.Problem() is { } why ? $"{why}, and gate line '{c.Name}' needs it ({project} starts containers); start Docker, then try again" : null;
+        return null;
+    }
+
     public string? Gate(IBoardSession session, string id)
     {
         if (EnsureClone(session.Board, id) is { } err) return err;
@@ -177,6 +189,7 @@ public sealed partial class JobWork(
         var wt = paths.WorkDir(id);
         var cmds = GateCommands(j);
         if (cmds.Count == 0) return "no gate commands in the spec";
+        if (DockerBlock(id, cmds) is { } off) return off;
         var dir = paths.JobDir(id);
         var log = Path.Combine(dir, "gate.log");
         files.EnsureDirectory(dir);

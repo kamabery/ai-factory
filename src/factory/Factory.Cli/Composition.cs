@@ -109,6 +109,7 @@ public static class Composition
         services.AddHttpClient<IGitHub, GitHubClient>();
         services.AddSingleton<IGateShell, GateShell>();
         services.AddSingleton<IFactoryLauncher, FactoryLauncher>();
+        services.AddSingleton<IContainerRuntime, DockerRuntime>();
         services.AddSingleton<IJobWork, JobWork>();
         services.AddSingleton<IToolRunner, ToolRunner>();
         services.AddHttpClient<IHttpProbe, HttpProbe>();
