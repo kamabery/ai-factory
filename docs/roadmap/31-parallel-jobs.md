@@ -31,7 +31,7 @@ protects today is everything the jobs share, and the grill has to settle each.
 - **D6. The two changes.** An open-todo count above the list ("3 open"), and a "Clear completed" button that deletes the
   checked-off todos. Neither needs a migration; both touch the todo page, so the second merge exercises D3.
   **Correction, 2026-12-22:** tagtodo already shows "N open" (`Pages/Todos.razor`), so the first change needs replacing.
-  Proposed: an overdue count beside it ("3 open, 1 overdue"). Not confirmed.
+  Replaced by an overdue count beside it ("3 open, 1 overdue"), confirmed by Kurt.
 
 ## Also decided (Kurt, 2026-12-22)
 
