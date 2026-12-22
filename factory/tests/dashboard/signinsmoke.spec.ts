@@ -91,4 +91,24 @@ test.describe('the screens', () => {
       expect(r.out.match(/problem:/g)).toHaveLength(1);
     } finally { a.close(); }
   });
+
+  // J-063: FluentUI keeps its <input> in a shadow root behind <label for>; a list had the field's name; and the page's
+  // own button, under the open dialog, had the name of the dialog's.
+  test('fill a component\'s inner input by its label, and click the one of two buttons that can be clicked', async () => {
+    const a = await app('');
+    const dir = mkdtempSync(path.join(os.tmpdir(), 'screens-'));
+    writeFileSync(path.join(dir, 'index.html'), `<body style="margin:0;height:100px"><button id="page">Add todo</button><ul aria-label="Title"><li>chip</li></ul>
+      <div style="position:fixed;inset:0;background:#fff"><label for="f">Title <span aria-hidden="true">*</span></label><x-field id="f"></x-field>
+      <button onclick="document.body.style.height = f.shadowRoot.querySelector('input').value">Add todo</button></div>
+      <button style="position:absolute;top:0" hidden>Add todo</button>
+      <script>customElements.define('x-field', class extends HTMLElement { connectedCallback() { this.attachShadow({ mode: 'open' }).innerHTML = '<input>' } })</script></body>`);
+    const list = path.join(dir, 'screens.json');
+    writeFileSync(list, JSON.stringify([
+      { name: 'form', preview: { path: '/' }, prototype: { path: 'index.html', do: [{ fill: 'Title', with: '1700px' }, { click: 'Add todo' }] } }]));
+    try {
+      const r = await signIn(a.front, 30, dir, '--screens', list, '--prototype', dir);
+      expect(r.out).not.toContain('problem:');
+      expect(size(path.join(dir, 'form-prototype.png'))).toEqual([1280, 1700]);
+    } finally { a.close(); }
+  });
 });

@@ -220,17 +220,30 @@ async function take(p, step) {
   if (step.press) { await p.keyboard.press(step.press).catch(() => {}); return null }
   const name = step.click ?? step.fill
   const exact = { name, exact: true }
+  const failedTo = (e) => `could not ${step.click ? 'click' : 'fill'} '${name}': ${String(e.message).split('\n')[0]}`
   const wanted = step.click
     ? [...['button', 'link', 'tab', 'menuitem', 'option', 'checkbox', 'switch', 'radio'].map((r) => p.getByRole(r, exact)), p.getByLabel(name, { exact: true }), p.getByText(name, { exact: true })]
     : [p.getByLabel(name, { exact: true }), p.getByPlaceholder(name, { exact: true }), p.getByLabel(name)]
+  // A web component's label points at the component, whose real input is inside it (FluentUI; J-063). A `*` marks required.
+  const label = p.locator('label').filter({ hasText: new RegExp(`^\\s*${name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\s*\\*?\\s*$`) })
+  const editable = 'input, textarea, select, [contenteditable]'
   for (const until = Date.now() + 5000; ;) {
-    for (const w of wanted) {
-      const seen = w.filter({ visible: true }).first()
-      if (!(await seen.count())) continue
-      const done = step.click ? seen.click({ timeout: 5000 }) : seen.fill(step.with, { timeout: 5000 })
-      return await done.then(() => null, (e) => `could not ${step.click ? 'click' : 'fill'} '${name}': ${String(e.message).split('\n')[0]}`)
+    const ids = step.click ? [] : (await label.all()).map((l) => l.getAttribute('for', { timeout: 1000 }).catch(() => null))
+    const fields = (await Promise.all(ids)).filter(Boolean).map((id) => p.locator(`[id=${JSON.stringify(id)}]`))
+    let covered = false
+    for (const w of [...wanted, ...fields]) {
+      // The last one first: a dialog comes after the page it covers, and may have a button of the same name.
+      for (const seen of (await w.filter({ visible: true }).all()).reverse()) {
+        if (step.click) {
+          if (await seen.click({ trial: true, timeout: 1000 }).then(() => true, () => false)) return await seen.click({ timeout: 5000 }).then(() => null, failedTo)
+          covered = true
+          continue
+        }
+        const box = (await seen.evaluate((e, css) => e.matches(css), editable).catch(() => false)) ? seen : seen.locator(editable).filter({ visible: true }).first()
+        if (await box.count()) return await box.fill(step.with, { timeout: 5000 }).then(() => null, failedTo)
+      }
     }
-    if (Date.now() >= until) return `nothing to ${step.click ? 'click' : 'fill'} named '${name}'`
+    if (Date.now() >= until) return covered ? `'${name}' is there but cannot be clicked: covered or disabled` : `nothing to ${step.click ? 'click' : 'fill'} named '${name}'`
     await sleep(250)
   }
 }
