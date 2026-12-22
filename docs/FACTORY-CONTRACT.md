@@ -1912,7 +1912,9 @@ every `ready` job with a PR that GitHub reports merged, and prints each one's id
    reviewer flag by dragging to Done, but cannot skip the gate.
 2. It runs `publish` (push, and the PR if there is none yet).
 3. It merges the PR through the API with `merge_method: merge` and `sha` set to the gated head, so
-   GitHub refuses it if the branch moved. A refusal (a conflict, branch protection, a moved head)
+   GitHub refuses it if the branch moved. GitHub works out whether a PR can merge in the background after each push, and
+   answers 405 until it has (J-065, right after a re-check): while the PR's `mergeable` is null the merge waits, up to
+   60 s with the board lock released, then asks once more. A refusal (a conflict, branch protection, a moved head)
    leaves the job in `ready` with flag `merge-blocked` and GitHub's message as the detail.
 4. On success it deletes the branch `factory/<id>` on GitHub, fetches the merge commit to fill
    `merged`, moves the job to `done`, appends a `merge` event, and deletes the work directory. A

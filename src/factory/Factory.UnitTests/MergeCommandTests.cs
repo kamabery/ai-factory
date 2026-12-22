@@ -17,6 +17,7 @@ public class MergeCommandTests : CommandTestBase
 
     public MergeCommandTests()
     {
+        _pause = new FakePause(Clock);
         _work.Fetch(Arg.Any<string>(), Arg.Any<string[]>()).Returns(new GitResult(0, ""));
         // The helpers answer null for "no error"; a substitute would answer "".
         _work.EnsureClone(Arg.Any<JsonObject>(), Arg.Any<string>()).Returns((string?)null);
@@ -27,7 +28,9 @@ public class MergeCommandTests : CommandTestBase
         _gh.Send(HttpMethod.Put, Arg.Any<string>(), Arg.Any<JsonNode?>()).Returns(new GitHubResponse(200, JsonNode.Parse("""{"sha":"m123"}"""), null));
     }
 
-    private MergeCommand Sut => new(Paths, _git, _gh, _work, Clock);
+    private readonly FakePause _pause;
+
+    private MergeCommand Sut => new(Paths, _git, _gh, _work, _pause, Clock);
 
     private static FakeSession Ready(params JsonObject[] more) => FakeSession.With([
         Jobs.New("J-001", "ready").With("pr", new JsonObject { ["number"] = 4, ["url"] = "u4" }).With("gate", JsonNode.Parse("""{"build":0,"sha":"g1"}""")), .. more]);
@@ -162,6 +165,56 @@ public class MergeCommandTests : CommandTestBase
 
         _work.Received(1).Gate(s, "J-001");
         _work.Received(1).CompleteMerge(s, Arg.Any<Job>(), "m123");
+    }
+
+    private static readonly GitHubResponse NotMergeable = new(405, JsonNode.Parse("""{"message":"Pull Request is not mergeable"}"""), "Pull Request is not mergeable");
+
+    private static JsonObject PrThatIs(bool? mergeable) => new() { ["merged"] = false, ["mergeable"] = mergeable };
+
+    [Fact]
+    public void A_merge_refused_while_GitHub_still_works_out_the_PR_is_asked_again_once_it_knows()
+    {
+        _gh.Send(HttpMethod.Put, Arg.Any<string>(), Arg.Any<JsonNode?>()).Returns(NotMergeable, new GitHubResponse(200, JsonNode.Parse("""{"sha":"m123"}"""), null));
+        _gh.Pr("o/r", 4).Returns(PrThatIs(null), PrThatIs(null), PrThatIs(true));
+        var s = Ready();
+
+        Assert.Equal(0, Sut.Run(Args("merge", "J-001"), s).ExitCode);
+
+        Assert.Equal(2, _pause.Sleeps.Count);
+        // Nothing else waits for the board meanwhile.
+        Assert.Equal(1, s.Unlocks);
+        _gh.Received(2).Send(HttpMethod.Put, "/repos/o/r/pulls/4/merge", Arg.Any<JsonNode?>());
+        _work.Received(1).CompleteMerge(s, Arg.Is<Job>(j => ReferenceEquals(j.Node, s.Job("J-001"))), "m123");
+    }
+
+    [Theory]
+    [InlineData(false, 0, 1)]
+    [InlineData(null, 30, 1)]
+    [InlineData(true, 0, 2)]
+    public void A_merge_GitHub_goes_on_refusing_blocks_the_job(bool? mergeable, int waits, int asked)
+    {
+        _gh.Send(HttpMethod.Put, Arg.Any<string>(), Arg.Any<JsonNode?>()).Returns(NotMergeable);
+        _gh.Pr("o/r", 4).Returns(_ => PrThatIs(mergeable));
+        var s = Ready();
+
+        Assert.Contains("not mergeable", Assert.Throws<FactoryException>(() => Sut.Run(Args("merge", "J-001"), s)).Message, StringComparison.Ordinal);
+
+        Assert.Equal(("ready", "merge-blocked"), ((string?)s.Job("J-001")["stage"], (string?)s.Job("J-001")["flag"]!["reason"]));
+        Assert.Equal(waits, _pause.Sleeps.Count);
+        _gh.Received(asked).Send(HttpMethod.Put, "/repos/o/r/pulls/4/merge", Arg.Any<JsonNode?>());
+    }
+
+    [Fact]
+    public void A_job_that_left_ready_while_GitHub_was_waited_for_is_not_merged()
+    {
+        _gh.Send(HttpMethod.Put, Arg.Any<string>(), Arg.Any<JsonNode?>()).Returns(NotMergeable);
+        _gh.Pr("o/r", 4).Returns(PrThatIs(null), PrThatIs(true));
+        var s = Ready();
+        s.WhileUnlocked = b => b["jobs"]![0]!["stage"] = "done";
+
+        Assert.Equal("merge refused: J-001 is in 'done', needs ready", Assert.Throws<FactoryException>(() => Sut.Run(Args("merge", "J-001"), s)).Message);
+
+        _gh.Received(1).Send(HttpMethod.Put, Arg.Any<string>(), Arg.Any<JsonNode?>());
     }
 
     /// <summary>main has commits the branch does not, until it is merged in.</summary>

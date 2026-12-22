@@ -11,7 +11,7 @@ namespace Factory.Cli;
 /// otherwise a clean tree with commits beyond main and a green gate at its head is published and merged on GitHub at the
 /// gated sha. Anything in the way leaves the job in ready, flagged.
 /// </summary>
-public sealed class MergeCommand(IFactoryPaths paths, IGitClient git, IGitHub github, IJobWork work, TimeProvider clock) : ICommand
+public sealed class MergeCommand(IFactoryPaths paths, IGitClient git, IGitHub github, IJobWork work, IPause pause, TimeProvider clock) : ICommand
 {
     public string Name => "merge";
 
@@ -52,13 +52,36 @@ public sealed class MergeCommand(IFactoryPaths paths, IGitClient git, IGitHub gi
         if (!string.IsNullOrEmpty(j.Base) && github.Send(HttpMethod.Patch, $"/repos/{j.Target}/pulls/{pr}", new JsonObject { ["base"] = "main" }) is { Status: not 200 } rb)
             throw Blocked(session, j, "human", "merge-blocked", GitHubErrors.Text(rb), $"merge blocked: {GitHubErrors.Text(rb)}");
         // sha pins the gated head: GitHub refuses the merge if the branch moved since.
-        var res = github.Send(HttpMethod.Put, $"/repos/{j.Target}/pulls/{pr}/merge", new JsonObject
+        GitHubResponse Merge() => github.Send(HttpMethod.Put, $"/repos/{j.Target}/pulls/{pr}/merge", new JsonObject
         {
             ["merge_method"] = "merge", ["sha"] = PsJsonReader.Str(j.Node["gate"]?["sha"]),
             ["commit_title"] = $"Merge factory/{j.Id}: {PsJsonReader.Text(j.Node["title"])}",
         });
+        var res = Merge();
+        if (res.Status == 405)
+        {
+            // GitHub answers 405 until it has worked out the head just pushed (J-065): wait for that, then ask once more.
+            var target = j.Target!;
+            var mergeable = false;
+            session.Unlocked(() => mergeable = Mergeable(target, pr));
+            j = session.Board.Job(id);
+            Transitions.RequireStage(j, [Stages.Ready], "merge");
+            if (mergeable) res = Merge();
+        }
         if (res.Status != 200) throw Blocked(session, j, "human", "merge-blocked", GitHubErrors.Text(res), $"merge blocked: {GitHubErrors.Text(res)}");
         return CommandResult.Ok([.. work.CompleteMerge(session, j, PsJsonReader.Text((res.Body as JsonObject)?["sha"]))]);
+    }
+
+    /// <summary>Whether GitHub says the PR can merge, once it knows: its <c>mergeable</c> is null until then. Up to 60 s.</summary>
+    private bool Mergeable(string target, int number)
+    {
+        for (var waits = 0; ; waits++)
+        {
+            if (github.Pr(target, number) is not { } p || !p.ContainsKey("mergeable")) return false;
+            if (p["mergeable"] is { } known) return PsJsonReader.Truthy(known);
+            if (waits == 30) return false;
+            pause.Sleep(TimeSpan.FromSeconds(2));
+        }
     }
 
     /// <summary>Whether origin/main has commits the job's branch does not.</summary>
