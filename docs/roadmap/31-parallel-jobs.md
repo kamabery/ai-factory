@@ -1,6 +1,6 @@
 # 31: More than one job building at a time
 
-**Status:** roadmap item, drafted 2026-12-08, grilled 2026-12-22 (D1-D6, P1-P6); built, and proven on the local board 2026-12-22 (J-064 and J-065). Not merged. Cloud board parallelism (P2) is a later part. **Branch:** `feature/31-parallel-jobs`.
+**Status:** roadmap item, drafted 2026-12-08, grilled 2026-12-22 (D1-D6, P1-P6); built, and proven on the local board 2026-12-22 (J-064 and J-065), merged in PR #65. Cloud board parallelism (P2) is a later part. **Branch:** `feature/31-parallel-jobs`.
 **Depends on:** 30 (run order only). Proven on the local board first, then the cloud board (README, "Both boards at
 the end").
 
