@@ -211,6 +211,22 @@ public class SetStageCommandTests : CommandTestBase
         Assert.Equal([stage], Sut.Run(Args("set-stage", "J-001", "review"), s).Out);
     }
 
+    /// <summary>J-063 (2026-12-22): the devops agent's fix of a stale lock file blocked a job whose spec left IaC out.</summary>
+    [Theory]
+    [InlineData("IaC/.terraform.lock.hcl", "review")]
+    [InlineData("IaC/main.tf", "ready")]
+    [InlineData("src/other/.terraform.lock.hcl", "ready")]
+    public void The_provider_lock_file_alone_is_never_outside_scope(string path, string stage)
+    {
+        var s = FakeSession.With(Jobs.New("J-001", "build"));
+        Files.Put(JobFile("J-001", "round-1/build.md"), "# Build");
+        Files.Put(JobFile("J-001", "spec.md"), "## Scope\n- In:\n  - `docs/**`\n");
+        Clone("J-001");
+        Diff("docs/a.md", path);
+
+        Assert.Equal([stage], Sut.Run(Args("set-stage", "J-001", "review"), s).Out);
+    }
+
     [Fact]
     public void Build_to_review_with_paths_outside_scope_blocks_a_deployable_job_listing_them()
     {

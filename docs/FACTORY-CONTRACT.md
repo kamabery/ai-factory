@@ -970,7 +970,9 @@ detail `<n> paths outside Scope: In: <first path>, ...`, and `why` listing every
 agent's `IaC/` and workflow edits are checked like the builder's: J-022's stray `IaC/adopt.tf` was
 in `IaC/`. A path whose every commit on the branch (`factory/base..HEAD`) is the factory's own
 (`factory@localhost`) is not a stray: `checkout` commits the product or epic document (spec 32), which no spec's Scope
-names. It is one as soon as any other commit touches it.
+names. It is one as soon as any other commit touches it. `IaC/.terraform.lock.hcl` is never a stray (spec 38): it is generated,
+and the devops agent commits it when `terraform init` finds it out of step ([Agents](#agents)), which no spec can foresee (J-063).
+The security reviewer still sees it in the diff.
 
 A rework note widens the scope with one line, `Scope +: <glob>, <glob>`. `rework` appends each glob
 as an In sub-bullet to `jobs/<id>/spec.md`, followed by `(rework <n>)`, and appends a `note` event
