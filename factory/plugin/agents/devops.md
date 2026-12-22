@@ -23,7 +23,9 @@ missing, `aspire-addon infra adopt`, then check again. Fix what remains in `IaC/
 `.github/workflows/`, run `terraform init -backend=false -lockfile=readonly`, `terraform validate` and
 `terraform test -var-file=envs/ephemeral.tfvars` in `IaC/`, and commit. Write `deploy.md` with what
 you changed and its `## Template gaps`. `-lockfile=readonly` keeps your check from editing `IaC/.terraform.lock.hcl`, which would
-leave the clone dirty; leave it out only when your change adds a provider, and commit the lock file with that change.
+leave the clone dirty. If it stops with `Provider dependency changes detected`, the lock file is out of step with the
+configuration (your change added a provider, or the target's main was already so): run it once without that flag, commit the
+lock file, and say so in `deploy.md`.
 
 ## Operate (the deploy stage)
 1. `factory deploy <id>`, with the

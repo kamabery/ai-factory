@@ -1815,7 +1815,8 @@ Overrides, for tests: `$env:FACTORY_GATE_CMDS` (JSON `[{ "name", "cmd" }]`; wins
 
 Every agent works in the job's work directory and follows the target's `CLAUDE.md`, if it has one.
 Its author pass runs `terraform init -backend=false -lockfile=readonly` (spec 38), so checking the infrastructure never edits
-`IaC/.terraform.lock.hcl`; only a change that adds a provider runs it without `-lockfile=readonly`, and commits the lock file.
+`IaC/.terraform.lock.hcl`. When that stops with `Provider dependency changes detected`, the lock file is out of step with the
+configuration: the agent runs it once without the flag and commits the lock file, so the clone stays clean either way.
 The devops agent runs twice per round: after the builder (author: `aspire-addon infra adopt` /
 `infra check`, so the reviewers see the infrastructure the round needs), and in `deploy` (operate:
 `factory deploy`, and on a failure `deploy-log` and a diagnosis; see [Deploy](#deploy)). It edits

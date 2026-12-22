@@ -21,8 +21,14 @@ public sealed class PluginTests
 
     // Spec 38: tagtodo's J-061, where a plain init edited the lock file and left the clone dirty.
     [Fact]
-    public void The_devops_agent_checks_the_infrastructure_without_editing_the_lock_file() =>
-        Assert.Contains("terraform init -backend=false -lockfile=readonly", File.ReadAllText(Plugin("agents", "devops.md")));
+    public void The_devops_agent_checks_the_infrastructure_without_editing_the_lock_file()
+    {
+        var agent = File.ReadAllText(Plugin("agents", "devops.md"));
+
+        Assert.Contains("terraform init -backend=false -lockfile=readonly", agent);
+        // Terraform's own words for a lock file out of step with the configuration, as tagtodo's was on main.
+        Assert.Contains("Provider dependency changes detected", agent);
+    }
 
     // Spec 27: the SRE stage's agent, as the contract's "Agents" and "The SRE stage" give it.
     [Fact]

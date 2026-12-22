@@ -1,6 +1,6 @@
 # 38: The gaps the first prototyped repo found
 
-**Status:** started 2026-12-22 (agreed 2026-12-21); items 1-8 (3: the factory half), 10 and 12 built, live proof to do. **Branch:** `feature/38-first-run-gaps`.
+**Status:** started 2026-12-22 (agreed 2026-12-21); items 1-8, 10 and 12 built (this branch), 11 and 3's template half on template-projects `feature/38-template-gaps`; live proof to do. **Branch:** `feature/38-first-run-gaps`.
 **Depends on:** 30. Runs before 31: parallel jobs would make each of these worse. Proven on the local board first, then the
 cloud board (README, "Both boards at the end").
 
