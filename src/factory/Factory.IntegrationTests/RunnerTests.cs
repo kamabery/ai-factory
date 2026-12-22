@@ -75,6 +75,8 @@ public sealed class RunnerTests : IDisposable
                 .Run("J-001", "/factory:factory run J-001", wt, log, new Dictionary<string, string?> { ["ANTHROPIC_API_KEY"] = null }, "sess-9");
 
             Assert.Equal((1, 0.25), (run.Code, (double)run.Result!["total_cost_usd"]!));
+            // The last rejected event's; the allowed one after it says nothing (spec 38).
+            Assert.Equal(DateTimeOffset.FromUnixTimeSeconds(1797873600), run.ResetsAt);
             var lines = File.ReadAllLines(log);
             // stdout and stderr are two pipes merged into one log: stdout keeps its order, and where the stderr line
             // falls among it is a race (under load it can come first), which the contract does not promise either way.

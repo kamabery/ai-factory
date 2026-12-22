@@ -1,3 +1,6 @@
+/** When a usage limit resets, in the human's time. */
+export const resetTime = (at: string) => new Date(at).toLocaleString([], { weekday: 'short', hour: 'numeric', minute: '2-digit' })
+
 /** What each flag reason means for the human, shown above the flag's own detail in the job modal (contract, "Blocked"). */
 export const FLAG_MEANS: Record<string, string> = {
   escalated: 'the factory stopped short of the gate and needs your decision before this goes further.',

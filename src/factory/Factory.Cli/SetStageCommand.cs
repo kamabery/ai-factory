@@ -80,6 +80,8 @@ public sealed partial class SetStageCommand(
             var flag = (JsonObject)j.Node["flag"]!;
             flag["stage"] = from;
             flag["session"] = sessionId;
+            // Only a time still ahead: the watchdog resumes on it, and a stale one would resume in a loop.
+            if (Iso.Parse(args.Named("ResetsAt")) is { } resets && resets > now) flag["resetsAt"] = Iso.Format(resets);
             return Done(session, [e]);
         }
         if (PsJsonReader.Is(to, Stages.Ready) && PsJsonReader.In(from, Stages.Building) && PsJsonReader.Is(args.Named("Reason"), "escalated"))

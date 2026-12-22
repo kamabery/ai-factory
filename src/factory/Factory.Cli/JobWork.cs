@@ -51,7 +51,7 @@ public sealed partial class JobWork(
             // Only a branch this board published (it recorded the PR) is this job's: ids are per board, so another
             // board's job of the same id may have left one on the target (contract, "factory commands", checkout).
             if (j.Node["pr"] is null)
-                return $"{target} already has {branch}, which this board never published (another board's job?); delete or rename that branch, then approve the job again";
+                return $"{target} already has {branch}, which this board never published (another board's job?); delete or rename that branch, then Rework the job";
             r = git.Run(wt, "checkout", "-q", "-B", branch, $"origin/{branch}");
         }
         else if (git.Run(wt, "rev-parse", "--verify", "--quiet", $"refs/remotes/origin/{start}").Code == 0)

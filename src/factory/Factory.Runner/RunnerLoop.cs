@@ -140,7 +140,8 @@ public sealed partial class RunnerLoop(
         if (limited && PsJsonReader.In(Stage(id), Resumable) && result!.ContainsKey("session_id"))
         {
             var text = result.ContainsKey("result") ? PsJsonReader.Text(result["result"]) : "usage limit";
-            if (factory.Run("set-stage", id, "ready", "-By", "runner", "-Reason", "usage-limit", "-Detail", text, "-Session", PsJsonReader.Text(result["session_id"])).Code == 0)
+            string[] resets = run.ResetsAt is { } at ? ["-ResetsAt", Iso.Format(at)] : [];
+            if (factory.Run(["set-stage", id, "ready", "-By", "runner", "-Reason", "usage-limit", "-Detail", text, "-Session", PsJsonReader.Text(result["session_id"]), .. resets]).Code == 0)
                 return "usage-limit";
         }
 

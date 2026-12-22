@@ -1,11 +1,12 @@
 import type { DragEvent, MouseEvent, ReactNode } from 'react'
 import { useState } from 'react'
-import { useCanaryDue, useData } from '@/app/data'
+import { useCanaryDue, useData, useMerging } from '@/app/data'
 import { canaryProgress } from '@/components/CanaryBanner'
 import { useUi } from '@/app/ui'
 import { Spinner } from '@/components/ui/spinner'
 import { api, enc } from '@/lib/api'
 import { blockedFromDeploy, BUILDING, elapsed, leaf, preview, ROLES, usageLimited, waitReason } from '@/lib/board'
+import { resetTime } from '@/lib/flags'
 import { cn } from '@/lib/cn'
 import type { Job } from '@/lib/types'
 
@@ -28,7 +29,8 @@ function PreviewBar({ j, now }: { j: Job; now: number }) {
   const { toast } = useUi()
   const d = j.deploy
   if (!d?.status) return null
-  const { status, label, url, live } = preview(j, now)
+  const { status, label, url, live, opens, current } = preview(j, now)
+  if (!current) return null
   const title = label === 'destroy failed' ? d.destroyError : d.destroyAt ? `auto-destroys ${new Date(d.destroyAt).toLocaleString()}` : undefined
   const qaLogin = async () => {
     const r = await fetch(`/api/jobs/${enc(j.id)}/qa-login`)
@@ -42,8 +44,8 @@ function PreviewBar({ j, now }: { j: Job; now: number }) {
   return (
     <div className="meta mt-1" data-preview-bar>
       <span className={cn('chip preview', status)} data-preview title={title}>preview: {label}</span>
-      {live && url && <a className="chip action bg-surface-raised text-content" data-launch href={url} target="_blank" rel="noopener" draggable={false} onClick={stop}>Launch</a>}
-      {live && <ChipButton data-qa onClick={qaLogin}>QA login</ChipButton>}
+      {opens && url && <a className="chip action bg-surface-raised text-content" data-launch href={url} target="_blank" rel="noopener" draggable={false} onClick={stop}>Launch</a>}
+      {opens && <ChipButton data-qa onClick={qaLogin}>QA login</ChipButton>}
       {(live || status === 'failed') && <ChipButton data-teardown onClick={tearDown}>Tear down</ChipButton>}
     </div>
   )
@@ -99,7 +101,8 @@ export function JobCard({ j, now, onDragStart, onDragEnd }: {
   const { board, canary, config } = useData()
   const { open, openModal, moving } = useUi()
   const isMoving = moving.has(j.id)
-  const draggable = j.stage === 'ready' && !isMoving
+  const merging = useMerging(j.id)
+  const draggable = j.stage === 'ready' && !isMoving && !merging
   const reviews = j.reviews && ROLES.some((r) => j.reviews![r] && j.reviews![r] !== 'pending')
   // Stacked on an unmerged job (contract, "Stacked jobs"): built on its branch, merged after it.
   const baseJob = j.base ? board.jobs.find((x) => x.id === j.base) : null
@@ -116,6 +119,7 @@ export function JobCard({ j, now, onDragStart, onDragEnd }: {
       {j.target && <div className="repo" title={j.target}>→ {leaf(j.target)}</div>}
       <div className="meta">
         {isMoving && <span className="sub inline-flex items-center gap-1" data-moving><Spinner size="sm" label="Moving…" className="text-intent-running" />Moving…</span>}
+        {merging && <span className="sub inline-flex items-center gap-1" data-merging><Spinner size="sm" label="Merging…" className="text-intent-running" />Merging…</span>}
         {j.kind === 'bootstrap' && <span className="chip kind" data-kind="bootstrap">bootstrap</span>}
         {baseJob && baseJob.stage !== 'done' && <span className="chip kind" data-base title={`built on ${j.base}'s unmerged branch; merges after it`}>on {j.base}</span>}
         {j.baseMoved?.by && (
@@ -128,6 +132,7 @@ export function JobCard({ j, now, onDragStart, onDragEnd }: {
           ? <span className="sub">{j.stage} r{j.round}{j.stage === 'deploy' && j.deploy ? ` · ${j.deploy.attempts}/5` : ''}</span>
           : j.stage === 'approved' && <span className="sub" data-wait>{waitReason(j, board.jobs, canary, config.deploys)}</span>}
         {j.flag && <span className="flag" data-flag title={j.flag.detail}>{j.flag.reason}</span>}
+        {j.flag?.resetsAt && <span className="sub" data-resets>resets {resetTime(j.flag.resetsAt)}</span>}
         {reviews && ROLES.map((r) => <span key={r} className={cn('chip', j.reviews![r])} data-review={r} title={r}>{r}:{j.reviews![r]}</span>)}
         {j.sre && <span className={cn('chip', j.sre)} data-sre title="sre">sre:{j.sre}</span>}
         {j.costUsd != null && <span data-cost>${Number(j.costUsd).toFixed(2)}</span>}

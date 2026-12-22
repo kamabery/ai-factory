@@ -1,3 +1,4 @@
+import { resetTime } from '@/lib/flags'
 import { act, fireEvent, waitFor } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { config, fakeServer, find, job, renderApp, writes } from '@/test/server'
@@ -178,6 +179,17 @@ describe('card actions', () => {
     const { $ } = renderApp()
     fireEvent.click(await find('[data-qa]'))
     await waitFor(() => expect($('#toast')).toHaveTextContent('HTTP 200'))
+  })
+
+  it('a usage-limited card and its modal say when the limit resets (spec 38)', async () => {
+    const resetsAt = '2999-01-01T12:20:00.000Z'
+    fakeServer({}, { jobs: [job('J-2', 'blocked', { flag: { reason: 'usage-limit', detail: 'x', resetsAt } }), job('J-3', 'blocked', { flag: { reason: 'usage-limit' } })], ideas: [] })
+    const { $ } = renderApp()
+    await find('[data-card="J-2"] [data-resets]')
+    expect($('[data-card="J-2"] [data-resets]')).toHaveTextContent(`resets ${resetTime(resetsAt)}`)
+    expect($('[data-card="J-3"] [data-resets]')).toBeNull()
+    fireEvent.click($('[data-card="J-2"]')!)
+    expect(await find('[data-flagbox]')).toHaveTextContent('the factory resumes it by itself two minutes later')
   })
 
   it('a blocked card offers Retry deploy, Rework and Discard; a usage-limited one Resume', async () => {

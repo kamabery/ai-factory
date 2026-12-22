@@ -94,7 +94,7 @@ public sealed class GitHubClient(HttpClient http, IDotEnv dotEnv, IGitHubCredent
     private const string NoUserToken = "the GitHub App has no user token; run factory init";
 
     private static string Refused(string target, string why) =>
-        $"GitHub refused to create {target} ({why}); create it, empty, then approve the job again";
+        $"GitHub refused to create {target} ({why}); create it, empty, then Rework the job";
 
     public PullRequest? OpenPr(string target, string branch)
     {

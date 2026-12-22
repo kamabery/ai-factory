@@ -22,7 +22,8 @@
 // user (Entra External ID: email, then password; Keycloak: both on one page), and passes when the
 // browser is back on the front end's origin, the header shows Sign out, and the app's own
 // GET /api/me (sent with the access token) answered 200. Prints one line per step reached
-// (`step: ...`), then `url:` (no query), `error:` and `screenshot:` on a failure, and exits 1.
+// (`step: ...`), then `url:` (no query), `error:`, the browser's `console:` errors, each `failed:` request (failed, or
+// answered 400 or more; no query) and `screenshot:` on a failure, and exits 1.
 // Never prints the password. Playwright comes from factory/tests/dashboard's node_modules.
 import { createRequire } from 'node:module'
 import { mkdirSync, readFileSync } from 'node:fs'
@@ -65,11 +66,27 @@ const page = await browser.newPage()
 const me = []
 page.on('response', (r) => { if (new URL(r.url()).pathname.replace(/\/$/, '') === '/api/me') me.push(r.status()) })
 
+// What the browser saw go wrong (spec 38), the newest 20 of each: J-062's failed sign-in left only the page's text, so
+// nobody could name the cause. No line holds a token, a query or the password.
+const clean = (s) => {
+  const t = s.replace(/\s+/g, ' ').replace(/(https?:\/\/[^\s?#"']*)[?#][^\s"',)]*/g, '$1').replace(/eyJ[\w-]+(\.[\w-]*)*/g, '***')
+    .replace(/((?:token|code|secret|password|assertion)["']?\s*[=:]\s*["']?)[^\s"',&)]+/gi, '$1***')
+  return (password ? t.replaceAll(password, '***') : t).slice(0, 300)
+}
+const consoleErrors = []
+const failures = []
+page.on('console', (m) => { if (m.type() === 'error') consoleErrors.push(clean(m.text())) })
+page.on('pageerror', (e) => consoleErrors.push(clean(String(e?.message ?? e))))
+page.on('response', (r) => { if (r.status() >= 400) failures.push(`${r.request().method()} ${noQuery(r.url())} ${r.status()}`) })
+page.on('requestfailed', (q) => failures.push(`${q.method()} ${noQuery(q.url())} ${q.failure()?.errorText ?? 'failed'}`))
+
 async function fail(why) {
   let text = ''
   try { text = (await page.locator('body').innerText({ timeout: 2000 })).replace(/\s+/g, ' ').slice(0, 400) } catch {}
   console.log(`url: ${noQuery(page.url())}`)
   console.log(`error: ${why}`)
+  for (const c of new Set(consoleErrors.slice(-20))) console.log(`console: ${c}`)
+  for (const f of new Set(failures.slice(-20))) console.log(`failed: ${f}`)
   if (text) console.log(`page: ${password ? text.replaceAll(password, '***') : text}`)
   try {
     mkdirSync(shots, { recursive: true })
@@ -178,14 +195,16 @@ const submit = async () => {
 
 try {
   // A fresh container can take a while: reload until the app offers Sign in.
-  const signIn = page.getByRole('button', { name: /^sign in$/i })
+  const signIn = page.getByRole('button', { name: /^sign in$/i }).first()
   while (true) {
     await page.goto(url, { timeout: left() }).catch(() => {})
     if (await signIn.waitFor({ timeout: Math.min(15000, left()) }).then(() => true, () => false)) break
     if (Date.now() >= deadline) await fail('the front end never showed Sign in')
   }
   step('opened the front end; Sign in is showing')
-  await signIn.click()
+  // The header's: a page may have a button of its own by that name (tagtodo, 2026-12-21).
+  const inHeader = page.locator('header, [role=banner], .header').getByRole('button', { name: /^sign in$/i })
+  await ((await inHeader.count()) > 0 ? inHeader.first() : signIn).click()
   step('clicked Sign in')
 
   // The provider's form, page by page, until the browser is back on the front end.

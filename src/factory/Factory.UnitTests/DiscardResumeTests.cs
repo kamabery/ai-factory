@@ -64,6 +64,16 @@ public class DiscardResumeTests : CommandTestBase
     }
 
     [Fact]
+    public void The_watchdogs_resume_is_recorded_as_its_own()
+    {
+        var s = FakeSession.With(Jobs.New("J-001", "blocked").With("flag", new JsonObject { ["reason"] = "usage-limit", ["stage"] = "review", ["session"] = "s" }));
+
+        new ResumeCommand(Clock).Run(Args("resume", "J-001", "-By", "watchdog"), s);
+
+        Assert.Equal("watchdog", (string?)s.Events.Single()["by"]);
+    }
+
+    [Fact]
     public void Resume_refuses_outside_ready_or_blocked_and_a_job_not_flagged_usage_limit()
     {
         var sut = new ResumeCommand(Clock);

@@ -138,6 +138,23 @@ public class ServerRepoFlowTests : ServerTestBase
         Assert.Equal(1, Turns());
     }
 
+    [Theory]
+    [InlineData("approved", true)]
+    [InlineData(null, false)]
+    public void A_features_first_message_says_when_its_app_has_an_approved_prototype(string? prototype, bool said)
+    {
+        PutBoard("done", "drafting");
+        var board = JsonNode.Parse(Files.Text(Path.Combine(Home, "board.json"))!)!.AsObject();
+        board["ideas"]!.AsArray().OfType<JsonObject>().Single(i => (string?)i["id"] == "I-004")["prototype"] = prototype;
+        Files.Put(Path.Combine(Home, "board.json"), board.ToJsonString());
+
+        Repo.Implement("I-004");
+
+        var first = (string?)JsonNode.Parse(Files.Text(SessionFile("S-001", "chat.json"))!)!["messages"]![0]!["content"]![0]!["text"];
+        Assert.Equal(said, first!.Contains("I-004's prototype is approved", StringComparison.Ordinal));
+        Assert.Equal(said, first.Contains("- Prototype: no - built to I-004's approved prototype", StringComparison.Ordinal));
+    }
+
     [Fact]
     public void A_later_feature_needs_no_home()
     {

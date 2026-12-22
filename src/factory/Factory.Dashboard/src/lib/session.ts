@@ -40,9 +40,9 @@ export function waitingText(phase: Phase, s: Waiting): string {
       if (s.pending?.name === 'submit_product') return 'Confirm the product below. Confirming it also approves the bootstrap job that creates the repo, with it as docs/PRODUCT.md.'
       return s.status === 'running' ? 'Claude is working.' : 'Answer Claude below: it grills you on the app, then proposes its product: purpose, users, Home and features.'
     case 'review':
-      return `${phase.job} is ready for review: merge the ${repo} scaffold. Then start its features one at a time, from its card.`
+      return `${phase.job} is ready for review: merge the ${repo} scaffold. Then start its features one at a time, on the Epics page.`
     case 'merged':
-      return `The ${repo} scaffold is merged. Start its features one at a time with Implement, on its card in Ideas.`
+      return `The ${repo} scaffold is merged. Start its features one at a time with Implement, on the Epics page.`
     case 'prototype':
       if (s.pending?.name === 'submit_prototype') return 'Open the prototype (beside Abandon): approve it, or say what to change.'
       return s.status === 'running' ? 'Claude is designing the prototype.' : 'Answer Claude below: it designs the screens, then opens them in a window of their own.'

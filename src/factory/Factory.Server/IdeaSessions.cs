@@ -118,6 +118,7 @@ public sealed partial class IdeaSessions(
             + "Where that document differs from the feature below, the feature below wins: the human changed it, and this feature's PR carries the change. "
             + "Read it and the code first, and grill only what they leave open, then call submit_brief as usual (no epic: a feature is never promoted)."
             + $"\n\nFeature: {heading}\n{BoardFile.Str(next, "text")}"
+            + (BoardFile.Str(idea, "prototype") != "approved" ? "" : $"\n\n{ideaId}'s prototype is approved: the human already saw and approved this app's screens, so do not ask whether to make another. Write the brief's ## Prototype as `- Prototype: no - built to {ideaId}'s approved prototype`, unless the human asks for a new one.")
             + (home is null ? "" : $"\n\nThis is the app's first feature, so its specs decide Home: docs/PRODUCT.md says `{home}`. Record it under the brief's ## Home, and one spec carries it in a ## Home section, as the spec-writer's rules say.");
         return Open(heading, BoardFile.Str(idea, "target"), false, null, about,
             new JsonObject { ["from"] = ideaId, ["feature"] = heading, ["home"] = home });

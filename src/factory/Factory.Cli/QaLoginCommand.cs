@@ -16,7 +16,8 @@ public sealed class QaLoginCommand(IPreviewState state) : ICommand
     public CommandResult Run(CommandArgs args, IBoardSession session)
     {
         var j = session.Board.Job(args.Arg(1));
-        if (j.Node["deploy"] is not JsonObject d || !PsJsonReader.Is(PsJsonReader.Str(d["status"]), "up"))
+        // failed too: a sign-in that failed is when the human needs to try it.
+        if (j.Node["deploy"] is not JsonObject d || !PsJsonReader.In(PsJsonReader.Str(d["status"]), "up", "failed"))
             throw new FactoryException($"qa-login refused: {j.Id} has no live preview");
         var outs = state.Outputs(j.Target ?? "", Preview.Env(j.Id), ["qa_password"]) ?? new Dictionary<string, string?>();
         if (string.IsNullOrEmpty(outs.GetValueOrDefault("qa_user"))) throw new FactoryException("qa-login refused: the preview has no QA user (no auth add-on)");

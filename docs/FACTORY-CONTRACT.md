@@ -497,6 +497,9 @@ specs are written, with the `frontend-design` skill, and the human approves the 
   approved, so the spec that builds its screens needs '## Design' with '- Design: prototype I-NNN'`. A `- Design:`
   line whose value is neither form counts as no decision and is refused the same way, as `spec <k> has a '- Design:'
   line that is neither 'prototype I-NNN' nor 'new'`.
+- **A feature session knows its app's prototype (spec 38).** When the epic or repo idea it comes from has an approved prototype,
+  its first message says so, by id, and that the grill does not ask about another: the brief says `- Prototype: no - built to
+  I-NNN's approved prototype`, unless the human asks for a new one.
 - `add-spec` copies the prototype a spec names (`ideas/I-NNN/prototype/**`) to `jobs/J-NNN/prototype/`, so the builder
   and the ui-reviewer read the approved files, not a later edit. It is refused when the named idea's prototype is not
   approved.
@@ -863,8 +866,8 @@ the sessions that are not `closed` and have no turn running:
 | gate | ready | every gate command exited 0 (no flag), or any one did not. Run by the orchestrator, or by the runner when claude ended with the job in `gate` | `gate-failed` |
 | build / review / deploy / sre | blocked | the job is deployable, and the orchestrator gives up or the runner's `claude` process ends with the job still here | `escalated` |
 | build / review / deploy / approve / gate | ready | the job is not deployable (or is in `approve` or `gate`, so its preview is up), and the orchestrator gives up or the runner's `claude` process ends with the job still here; or `gate` could not run its commands (no work directory, no gate commands), with that error as the detail | `escalated` |
-| build / review / deploy / sre / approve | blocked / ready | the runner's `claude` stopped on a usage limit (see [Runner](#runner)): `set-stage <id> ready -By runner -Reason usage-limit -Detail <result text> -Session <session id>`. `blocked` or `ready` as for `escalated`. The flag also holds `stage` (where it stopped) and `session` | `usage-limit` |
-| ready / blocked | approved | human `resume <id>`, when the flag is `usage-limit`. Sets `resume` to the flag's `stage`, `resumeSession` to its `session`, and `approvedAt`; round, reviews, `deploy.attempts` and `deployFixes` are unchanged | |
+| build / review / deploy / sre / approve | blocked / ready | the runner's `claude` stopped on a usage limit (see [Runner](#runner)): `set-stage <id> ready -By runner -Reason usage-limit -Detail <result text> -Session <session id> [-ResetsAt <time>]`. `blocked` or `ready` as for `escalated`. The flag also holds `stage` (where it stopped), `session` and, when claude said when the limit resets, `resetsAt` | `usage-limit` |
+| ready / blocked | approved | `resume <id>`, when the flag is `usage-limit`: a human, or the watchdog (`-By watchdog`) once the limit has reset (see [Runner](#runner)). Sets `resume` to the flag's `stage`, `resumeSession` to its `session`, and `approvedAt`; round, reviews, `deploy.attempts` and `deployFixes` are unchanged | |
 | ready | done | human `merge`, or `sync-prs` after the human merged the PR on GitHub; see [Gate and merge](#gate-and-merge). Merges the PR (or records the GitHub merge) and deletes the work directory. A bootstrap job's merge moves its idea `waiting` → `drafting` and prints `released <ideaId>` | |
 | ready | ready | human `merge` refused: nothing to merge, uncommitted changes in the work directory, PR not mergeable / red gate | `merge-blocked` / `gate-failed` |
 | ready | approved | human `rework <id> <note>`; writes `jobs/<id>/rework-<n>.md`, round += 1, `deployFixes` back to 0, sets `approvedAt`. A `Scope +:` line in the note widens the spec (see [Build checks](#build-checks)) | |
@@ -892,7 +895,8 @@ blocked job keeps its work directory, its PR (the runner publishes it) and its p
 The human has four ways out:
 
 - **Resume** (`resume`), for `usage-limit` only, once the limit has reset: the job goes back to the
-  stage it stopped in and the runner continues the same claude session, so nothing is re-run.
+  stage it stopped in and the runner continues the same claude session, so nothing is re-run. When the flag has a
+  `resetsAt` the watchdog does it two minutes after that time (spec 38); the human can still do it sooner.
 - **Retry deploy** (`redeploy`), once the cause is fixed. Only for a job blocked from `deploy`; one
   blocked from `build` or `review` never had a passing round to deploy.
 - **Rework** with a note: a new round, as from Ready for review.
@@ -1204,7 +1208,8 @@ those lines and nothing else; if one is missing or malformed, the script treats 
   (process exit codes).
 - `flag` is `null` or `{ "reason": "<code from the table>", "detail": "<one line>" }`. Only a
   `ready` or `blocked` job carries one. A `usage-limit` flag also has `"stage"` (the Building stage
-  claude stopped in) and `"session"` (claude's `session_id`).
+  claude stopped in), `"session"` (claude's `session_id`) and, when known, `"resetsAt"` (ISO time the limit resets;
+  spec 38). `set-stage` leaves out a time that is not ahead of now, so a stale one can never resume a job in a loop.
 - `deployFixes` is the number of rounds started by `deploy-fix` since the last rework, 0..2; absent
   means 0. When the approver escalates, `read-decision` copies the decision's
   `## Escalation reason` section into the flag: its first line is `detail`, and the whole section
@@ -1218,7 +1223,10 @@ those lines and nothing else; if one is missing or malformed, the script treats 
   has the stage it stopped in (`build`, `review`, `deploy` or `approve`) and `resumeSession`, the
   claude session to continue; the runner moves it to that stage and clears both.
 - `deploy` is `null` (or absent) until the first `deploy`, then
-  `{ "env": "j001", "status": "waking|applying|up|failed|destroying|down", "attempts": 1, "sha": "<the last head dispatched>", "run": "<GitHub run url>", "urls": { "frontend": "...", "api": "...", "health": "..." }, "appliedAt": "...", "destroyAt": "...", "destroyStartedAt": "...", "destroyError": null, "destroyFailures": 0 }`. The last three exist once a destroy has started; a successful destroy clears the error and the count.
+  `{ "env": "j001", "status": "waking|applying|up|failed|destroying|down", "attempts": 1, "sha": "<the last head dispatched>", "run": "<GitHub run url>", "urls": { "frontend": "...", "api": "...", "health": "..." }, "appliedAt": "...", "destroyAt": "...", "round": 2, "destroyStartedAt": "...", "destroyError": null, "destroyFailures": 0 }`. The last three exist once a destroy has started; a successful destroy clears the error and the count.
+  `round` is the round the last attempt was for (spec 38): the card shows a preview only when that is the job's round, since a
+  new round's build says nothing about the last one's preview; a failed destroy is always shown, and a record with no `round`
+  (an older factory's) always is. A failed attempt keeps the `urls` it got as far as reading.
   `urls.frontend` is null for an API-only target. `destroyAt` is 24 hours after the last attempt that dispatched a run; after it
   the dashboard treats the preview as gone whatever `status` says, and `sweep` destroys it. `destroy` and `qa-login` work
   while deploys are off: they need only the previews settings. A record from before roadmap spec 34 also has `workspace` and
@@ -1759,11 +1767,11 @@ it writes no specs.
 | `rework <id> <note>` · `discard <id>` (both from `ready` or `blocked`; `discard` also from `backlog` and `canary`) · `merge <id>` · `purge [<id>...]` | the server (human drags, the blocked card's buttons, and **Clear**) |
 | `gate-check <id> [<name>]` (runs the spec's gate commands, or the one named, in the job's work directory exactly as `gate` does, and records nothing on the board; prints the output and exits with the first non-zero code; see [Gate and merge](#gate-and-merge)) · `provenance <id>` (prints this round's template-sourced paths) | the builder, the reviewers, the approver, `/factory run` |
 | `sync-prs` (moves each `ready` job whose PR was merged on GitHub to `done`; prints their ids) | the server (PR sync) |
-| `next` (prints the next runnable approved id, or nothing; nothing at all while any job is flagged `usage-limit`, since the limit holds for every job until the human resumes; a deployable job is runnable only after a canary pass for the current fingerprint, and `next -NeedsCanary` prints `canary` when that is all that holds it back) · `checkout <id>` (creates the GitHub repo if needed, then clones or reuses `<work>\jobs\<id>` on `factory/<id>`, fetches, and points `factory/base` at the base branch; prints the work directory. It builds on a `factory/<id>` already on GitHub only when the job has a PR, that is, when this board published it; otherwise the branch is another board's job of the same id, and checkout fails with `<owner/name> already has factory/<id>, which this board never published (another board's job?); delete or rename that branch, then approve the job again`, before anything is built or pushed) · `publish <id>` (`ready` or `blocked`: pushes `factory/<id>` and opens the job's PR if it has none; prints the PR url) · `set-cost <id> <usd> <ms>` | the runner |
+| `next` (prints the next runnable approved id, or nothing; nothing at all while any job is flagged `usage-limit`, since the limit holds for every job until that one is resumed; a deployable job is runnable only after a canary pass for the current fingerprint, and `next -NeedsCanary` prints `canary` when that is all that holds it back) · `checkout <id>` (creates the GitHub repo if needed, then clones or reuses `<work>\jobs\<id>` on `factory/<id>`, fetches, and points `factory/base` at the base branch; prints the work directory. It builds on a `factory/<id>` already on GitHub only when the job has a PR, that is, when this board published it; otherwise the branch is another board's job of the same id, and checkout fails with `<owner/name> already has factory/<id>, which this board never published (another board's job?); delete or rename that branch, then approve the job again`, before anything is built or pushed) · `publish <id>` (`ready` or `blocked`: pushes `factory/<id>` and opens the job's PR if it has none; prints the PR url) · `set-cost <id> <usd> <ms>` | the runner |
 | `set-stage <id> <to> [-By] [-Reason] [-Detail] [-Session]` · `set-review <id> <role> <state>` · `read-reviews <id>` · `read-sre <id>` (spec 27; see [The SRE stage](#the-sre-stage)) · `read-decision <id>` · `gate <id>` | `/factory run` |
 | `deploy <id>` (deploy only) · `deploy-log <id>` (prints the last failed attempt's log) · `deploy-fix <id> -File <diagnosis>` · `block <id> -Detail <line>` (both deploy only, after a failed attempt) | `/factory run`, the devops agent (`deploy-log` also the approver) |
 | `redeploy <id>` (`blocked` from `deploy`, or `ready` from `deploy` before `blocked` existed: back to Approved with `resume: deploy` and a fresh attempt budget once the cause is fixed; the runner resumes it at deploy) | the server (**Retry deploy**), a human |
-| `resume <id>` (`ready` or `blocked` with flag `usage-limit`: back to Approved, to continue its claude session in the stage it stopped in) | the server (**Resume**), a human |
+| `resume <id> [-By watchdog]` (`ready` or `blocked` with flag `usage-limit`: back to Approved, to continue its claude session in the stage it stopped in) | the server (**Resume**, and its watchdog after `resetsAt`), a human |
 | `canary [-Force] [-Full] [-Retry] [-Due]` (see [Canary](#canary)) | the runner (before a deployable job), the server (**Run canary**; `-Due` for the due chip), a human |
 | `destroy <id>` (any stage; a no-op without a preview) · `qa-login <id>` (prints the preview's QA user and password) | the server (**Tear down**, **QA login**), and `merge`/`discard` |
 | `check telemetry <id> [-Read <path>] [-Event <type> -Writes <file>]` (re-runs [deploy step 7b](#deploy) against the job's live preview, writing nothing to the board; see `factory check telemetry` above) · `query telemetry <id> -File <kql>` (one read-only query of its Application Insights) · `probe dependency <id> [-Restore]` (the advisory dependency probe; see above) | a human, the SRE agent (spec 27) |
@@ -1806,6 +1814,8 @@ Overrides, for tests: `$env:FACTORY_GATE_CMDS` (JSON `[{ "name", "cmd" }]`; wins
 | approver | opus | spec.md, every build.md, review, deploy.md and sre.md in the job; smoke-tests the preview | decision.md |
 
 Every agent works in the job's work directory and follows the target's `CLAUDE.md`, if it has one.
+Its author pass runs `terraform init -backend=false -lockfile=readonly` (spec 38), so checking the infrastructure never edits
+`IaC/.terraform.lock.hcl`; only a change that adds a provider runs it without `-lockfile=readonly`, and commits the lock file.
 The devops agent runs twice per round: after the builder (author: `aspire-addon infra adopt` /
 `infra check`, so the reviewers see the infrastructure the round needs), and in `deploy` (operate:
 `factory deploy`, and on a failure `deploy-log` and a diagnosis; see [Deploy](#deploy)). It edits
@@ -2070,7 +2080,8 @@ which owns that app and holds Graph's `Application.ReadWrite.OwnedBy`, so it can
    after about 45 s, so an agent checking a preview retries too.
 7a. Sign-in smoke, when the preview outputs `qa_user` and `qa_password` (the auth add-on's, the
    ones `qa-login` reads) and there is a front end. `factory/scripts/signin-smoke.mjs` (Playwright,
-   headless Chromium) opens `<urls.frontend>`, clicks **Sign in**, completes the identity
+   headless Chromium) opens `<urls.frontend>`, clicks the header's **Sign in** (a page may have a button of that name too; spec
+   38), completes the identity
    provider's form as the QA user (Entra External ID: email, then password; Keycloak: username and
    password), and passes when the browser is back on the front end's origin with the header showing
    **Sign out** and the app's own `GET /api/me` (which it sends with the access token; `/api/me` is
@@ -2080,7 +2091,9 @@ which owns that app and holds Graph's `Application.ReadWrite.OwnedBy`, so it can
    tries, `$env:FACTORY_SIGNIN_RETRY_SECONDS` apart (default 30). Any other error page on the way (an `AADSTS` code,
    an `error=` on the redirect, a timeout of `$env:FACTORY_SIGNIN_SECONDS`, default 120) is a failed
    attempt, as are five of those. `deploy-<a>.log` then ends with a `## Sign-in smoke` section: each step reached, the
-   final url without its query, the page's error text, and a screenshot path under `jobs/<id>/`.
+   final url without its query, the page's error text, the browser's console errors (`console:`) and each request that failed or
+   answered 400 or more (`failed: <method> <address without its query> <status>`; spec 38), and a screenshot path under
+   `jobs/<id>/`. No line holds a token, a query or the password.
    A pass leaves evidence too: `jobs/<id>/signin/smoke-<a>.log` holds the steps (never the
    password), and the smoke saves a screenshot of the signed-in page under `jobs/<id>/signin/`.
    The smoke runs on every apply, not only when auth changed: J-022's sign-in worked on the round-8
@@ -2369,7 +2382,8 @@ step 1 starts, never in the dashboard's container. `canary -Retry` runs nothing:
 failure it sets `status` to `retry` (so the canary is wanted again for that fingerprint) and prints
 `canary: retry queued`, else `canary: nothing to retry`.
 
-**`factory qa-login <id>`** prints `qa_user` and `qa_password` from the preview's outputs (the
+**`factory qa-login <id>`** works while the preview is `up` or its last deploy `failed` (spec 38: a failed sign-in is when a
+human needs it; the card then offers **Launch** and **QA login** too, if the attempt got as far as the addresses). It prints `qa_user` and `qa_password` from the preview's outputs (the
 auth add-on's), or refuses when the preview has none. Only the dashboard calls it, for the human.
 
 ## Dashboard API
@@ -2553,7 +2567,9 @@ longer running. Otherwise it loops:
    escalation: when the result line has `api_error` `usage_limit_reached` (the subscription's limit)
    or `api_error_status` 429 (a Foundry quota), the runner flags the job `usage-limit` with the
    result text and its `session_id`, skips `publish` and `lesson` for it (the job is unfinished), and
-   ends the drain (`exit usage-limit`); `next` then holds the queue until the human resumes. A job
+   ends the drain (`exit usage-limit`); `next` then holds the queue until the job is resumed. The reset time is
+   `rate_limit_info.resetsAt` (Unix seconds) of the run's last `rate_limit_event` whose `status` is `rejected`, five-hour and
+   weekly alike; a run with none (a Foundry 429) waits for the human. A job
    queued by `resume` runs as `claude -p --resume <resumeSession> "<continue prompt>"` with the same
    plugins and settings, in the same work directory, so the orchestrator picks up where it stopped.
    Once the job is
@@ -2574,6 +2590,8 @@ longer running. Otherwise it loops:
 `approved` and `runner.lock` is missing or names a PID that is no longer running, it starts
 `factory runner` detached and logs `watchdog: started runner`. A runner that died, or one that was
 never started (an approval made outside the dashboard), costs one interval, not a stalled queue.
+It first runs `resume <id> -By watchdog` for each `usage-limit` job whose `resetsAt` passed two minutes ago (spec 38), unless
+that job is merging or another dashboard write is running; then it looks again at the next check.
 Each check also sweeps the idea sessions (see [Idea sessions](#idea-sessions-dashboard), "Advancing and notices"),
 so a bootstrap that PR sync recorded as merged starts its spec turn within one interval.
 

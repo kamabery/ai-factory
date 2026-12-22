@@ -10,7 +10,7 @@ const EMPTY: Board = { jobs: [], ideas: [] }
 export const parseEvents = (text: string): FactoryEvent[] =>
   text.split('\n').filter(Boolean).flatMap((l) => { try { return [JSON.parse(l)] } catch { return [] } })
 
-export const keys = { config: ['config'], board: ['board'], events: ['events'], sessions: ['sessions'], canary: ['canary'], canaryDue: ['canary-due'], platform: ['platform'] } as const
+export const keys = { config: ['config'], board: ['board'], events: ['events'], sessions: ['sessions'], canary: ['canary'], canaryDue: ['canary-due'], platform: ['platform'], merging: ['merging'] } as const
 
 /** Whether a canary is due and why: asked only while deploys are on, every 30 s (the server caches it for 60 s). */
 export function useCanaryDue() {
@@ -34,6 +34,12 @@ export function usePlatform() {
     enabled: !!config.deploys,
   })
   return config.deploys ? (q.data ?? null) : null
+}
+
+/** The jobs the server is merging now: their gate takes minutes, and no other write to them is taken. */
+export function useMerging(id: string): boolean {
+  const q = useQuery({ queryKey: keys.merging, queryFn: async () => (await getJson<string[]>('/api/merging')) ?? [], refetchInterval: POLL_MS })
+  return (q.data ?? []).includes(id)
 }
 
 export function useConfig() {

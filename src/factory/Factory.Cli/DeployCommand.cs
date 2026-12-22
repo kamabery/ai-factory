@@ -54,6 +54,7 @@ public sealed class DeployCommand(IDeployService deploy, IPlatform platform, IFa
         if (!died && PsJsonReader.Int(d["attempts"]) >= Preview.MaxAttempts)
             throw new FactoryException($"deploy refused: {j.Id} has used its {Preview.MaxAttempts} attempts");
         if (!died) d["attempts"] = PsJsonReader.Int(d["attempts"]) + 1;
+        d["round"] = j.Round;
         var attempt = PsJsonReader.Int(d["attempts"]);
 
         var res = Wake(session, j, d) ?? Apply(session, id, resume, since);
@@ -63,10 +64,10 @@ public sealed class DeployCommand(IDeployService deploy, IPlatform platform, IFa
         if (res.Sha is not null) d["sha"] = res.Sha;
         d["run"] = res.Run;
         if (res.DestroyAt is not null) d["destroyAt"] = res.DestroyAt;
+        if (res.Urls is not null) d["urls"] = res.Urls;
         if (res.Ok)
         {
             d["status"] = "up";
-            d["urls"] = res.Urls;
             d["appliedAt"] = Iso.Format(clock.GetUtcNow());
             session.Save();
             var frontend = PsJsonReader.Str(res.Urls?["frontend"]);

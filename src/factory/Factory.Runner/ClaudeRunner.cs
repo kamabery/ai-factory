@@ -49,6 +49,7 @@ public sealed class ClaudeRunner(IFactoryPaths paths, IFileStore files, IOptions
 
         using var output = new StreamWriter(new FileStream(log, FileMode.Create, FileAccess.Write, FileShare.ReadWrite | FileShare.Delete), Utf8) { AutoFlush = true };
         JsonObject? result = null;
+        DateTimeOffset? resetsAt = null;
         var gate = new object();
         void Line(object _, DataReceivedEventArgs e)
         {
@@ -60,6 +61,7 @@ public sealed class ClaudeRunner(IFactoryPaths paths, IFileStore files, IOptions
                 {
                     try { result = JsonNode.Parse(e.Data) as JsonObject ?? result; } catch (JsonException) { }
                 }
+                resetsAt = RateLimitEvent.ResetsAt(e.Data) ?? resetsAt;
             }
         }
         // claude writes UTF-8; a runner started by serve.ps1 has a console on the OEM code page, which a child inherits.
@@ -74,7 +76,7 @@ public sealed class ClaudeRunner(IFactoryPaths paths, IFileStore files, IOptions
             p.BeginOutputReadLine();
             p.BeginErrorReadLine();
             p.WaitForExit();
-            lock (gate) return new ClaudeRun(p.ExitCode, result);
+            lock (gate) return new ClaudeRun(p.ExitCode, result, resetsAt);
         }
         finally { restore?.Invoke(); }
     }
