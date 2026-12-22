@@ -15,7 +15,7 @@ public sealed class NextCommand(IDotEnv dotEnv, ICanary canary) : ICommand
 
     public CommandResult Run(CommandArgs args, IBoardSession session)
     {
-        var next = Queue.Next(session.Board, Deploys.On(dotEnv), canary.State, args.Has("NeedsCanary"));
+        var next = Queue.Next(session.Board, Deploys.On(dotEnv), canary.State, args.Has("NeedsCanary"), MaxJobs.Of(dotEnv));
         return next is null ? CommandResult.Ok() : CommandResult.Ok(next);
     }
 }

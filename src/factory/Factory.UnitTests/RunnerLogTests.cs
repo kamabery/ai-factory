@@ -22,4 +22,22 @@ public class RunnerLogTests : CommandTestBase
             Files.Text(Path.Combine(Home, "runner.log")));
         Assert.Equal("runner 2026-11-16T10:00:00.0000000Z exit one\n", stdout.ToString());
     }
+
+    [Fact]
+    public void Lines_written_at_once_by_two_jobs_are_written_one_after_the_other()
+    {
+        var files = Substitute.For<Factory.Core.Abstractions.IFileStore>();
+        int now = 0, most = 0;
+        files.When(f => f.AppendText(Arg.Any<string>(), Arg.Any<string>())).Do(_ =>
+        {
+            most = Math.Max(most, Interlocked.Increment(ref now));
+            Thread.Sleep(5);
+            Interlocked.Decrement(ref now);
+        });
+        var sut = new RunnerLog(Paths, files, _clock, Options.Create(new RunnerOptions()));
+
+        Parallel.For(0, 8, new ParallelOptions { MaxDegreeOfParallelism = 8 }, i => sut.Write($"take J-00{i}"));
+
+        Assert.Equal(1, most);
+    }
 }

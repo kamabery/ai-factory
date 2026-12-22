@@ -164,6 +164,52 @@ public class MergeCommandTests : CommandTestBase
         _work.Received(1).CompleteMerge(s, Arg.Any<Job>(), "m123");
     }
 
+    /// <summary>main has commits the branch does not, until it is merged in.</summary>
+    private void MainMoved()
+    {
+        var behind = true;
+        _git.On("merge-base --is-ancestor origin/main factory/J-001", () => new GitResult(behind ? 1 : 0, ""));
+        _git.On("merge --no-edit origin/main", () => { behind = false; return new GitResult(0, ""); });
+    }
+
+    [Fact]
+    public void When_main_has_moved_it_is_merged_in_and_the_gate_runs_on_the_two_together()
+    {
+        MainMoved();
+        // The gate was green at the old head; the merge moves it.
+        _work.GateGreen(Arg.Any<Job>()).Returns(_ => _git.Ran("merge --no-edit origin/main").Count == 0 || _work.ReceivedCalls().Any(c => c.GetMethodInfo().Name == "Gate"));
+        var s = Ready();
+
+        Assert.Equal(0, Sut.Run(Args("merge", "J-001"), s).ExitCode);
+
+        Assert.Equal(Wt, Assert.Single(_git.Ran("merge --no-edit origin/main")).Dir);
+        _work.Received(1).Gate(s, "J-001");
+        _work.Received(1).CompleteMerge(s, Arg.Any<Job>(), "m123");
+    }
+
+    [Fact]
+    public void A_main_that_conflicts_is_undone_and_blocks_the_merge_naming_the_files()
+    {
+        _git.On("merge-base --is-ancestor", 1).On("merge --no-edit origin/main", 1, "CONFLICT").On("diff --name-only --diff-filter=U", 0, "src/a.tsx\nsrc/b.cs");
+        var s = Ready();
+
+        Assert.Equal("merge blocked: conflicts with main", Blocked(s, "merge-blocked"));
+
+        Assert.Equal("conflicts with main in src/a.tsx, src/b.cs; Rework it, and the builder merges main first", (string?)s.Job("J-001")["flag"]!["detail"]);
+        Assert.Single(_git.Ran("merge --abort"));
+        _work.DidNotReceiveWithAnyArgs().Gate(default!, default!);
+    }
+
+    [Fact]
+    public void A_main_that_moves_again_while_the_gate_runs_blocks_the_merge()
+    {
+        var checks = 0;
+        _git.On("merge-base --is-ancestor", () => new GitResult(++checks == 1 ? 0 : 1, ""));
+        _work.GateGreen(Arg.Any<Job>()).Returns(false, true);
+
+        Assert.Equal("merge blocked: main moved while the gate ran; merge again", Blocked(Ready(), "merge-blocked"));
+    }
+
     [Fact]
     public void A_job_that_left_ready_while_the_gate_ran_is_not_merged()
     {

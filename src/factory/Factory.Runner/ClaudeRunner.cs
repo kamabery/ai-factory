@@ -21,12 +21,19 @@ public sealed class ClaudeRunner(IFactoryPaths paths, IFileStore files, IOptions
 {
     private static readonly UTF8Encoding Utf8 = new(false);
 
+    /// <summary>Guards what the jobs of one runner share: the settings file and the console's code page.</summary>
+    private static readonly Lock Shared = new();
+    private static int _consoleUsers;
+    private static Encoding? _consoleWas;
+
     private string FactoryRoot => Path.GetFullPath(Path.Combine(paths.ScriptsDir, "..", ".."));
 
     public ClaudeRun Run(string jobId, string prompt, string workDir, string log, IReadOnlyDictionary<string, string?> childEnv, string resumeSession)
     {
         var settings = Path.Combine(paths.Home, "headless-settings.json");
-        files.WriteAtomic(settings, Utf8.GetBytes(PsJson.Write(HeadlessSettings.Build(FactoryRoot, paths.TemplatesRoot, paths.Home), Environment.NewLine)));
+        var text = PsJson.Write(HeadlessSettings.Build(FactoryRoot, paths.TemplatesRoot, paths.Home), Environment.NewLine);
+        // Every job shares this file: left alone when it is right, since another job's claude may be reading it.
+        lock (Shared) if (files.ReadText(settings) != text) files.WriteAtomic(settings, Utf8.GetBytes(text));
         files.EnsureDirectory(Path.GetDirectoryName(log)!);
 
         var psi = Start(prompt, settings, resumeSession);
@@ -111,12 +118,27 @@ public sealed class ClaudeRunner(IFactoryPaths paths, IFileStore files, IOptions
 
     private static Action? ConsoleUtf8()
     {
-        try
+        // The first job in switches the console to UTF-8, and the last one out restores it.
+        lock (Shared)
         {
-            var was = Console.OutputEncoding;
-            Console.OutputEncoding = Utf8;
-            return () => { try { Console.OutputEncoding = was; } catch (IOException) { } };
+            try
+            {
+                if (_consoleUsers == 0)
+                {
+                    _consoleWas = Console.OutputEncoding;
+                    Console.OutputEncoding = Utf8;
+                }
+                _consoleUsers++;
+                return () =>
+                {
+                    lock (Shared)
+                    {
+                        if (--_consoleUsers > 0) return;
+                        try { Console.OutputEncoding = _consoleWas!; } catch (IOException) { }
+                    }
+                };
+            }
+            catch (IOException) { return null; }
         }
-        catch (IOException) { return null; }
     }
 }

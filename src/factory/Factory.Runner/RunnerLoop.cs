@@ -4,18 +4,19 @@ using System.Text.Json.Nodes;
 using System.Text.RegularExpressions;
 using Factory.Core;
 using Factory.Runner.Abstractions;
+using Factory.Store;
 using Factory.Store.Abstractions;
 
 namespace Factory.Runner;
 
 /// <summary>
-/// runner.ps1: drains the Approved queue one job at a time, each in its own temp clone (contract, "Runner"). One job's
-/// failure never stalls the queue: it is logged, the job escalated, and the next taken. A usage limit stops the drain.
+/// runner.ps1: drains the Approved queue, FACTORY_MAX_JOBS at a time, each job in its own temp clone (contract, "Runner"). One job's
+/// failure never stalls the queue: it is logged, the job escalated, and the next taken. A usage limit stops the drain once the running jobs end.
 /// Returns how the drain ended: drained, usage-limit, fatal: ..., or locked when another runner holds the queue.
 /// </summary>
 public sealed partial class RunnerLoop(
     IRunnerLock runnerLock, IFactoryCommands factory, IClaudeRunner claude, ILlmProvider provider, IRunnerLog log, IFactoryPaths paths,
-    Core.Abstractions.IFileStore files, IRunnerStarter starter, Microsoft.Extensions.Options.IOptions<RunnerOptions> options)
+    Core.Abstractions.IFileStore files, IRunnerStarter starter, IDotEnv dotEnv, Microsoft.Extensions.Options.IOptions<RunnerOptions> options)
 {
     private static readonly string[] Building = [Stages.Build, Stages.Review, Stages.Deploy, Stages.Sre, Stages.Approve, Stages.Gate];
     private static readonly string[] Resumable = [Stages.Build, Stages.Review, Stages.Deploy, Stages.Sre, Stages.Approve];
@@ -38,54 +39,95 @@ public sealed partial class RunnerLoop(
 
     private string Drain()
     {
+        // A job execution takes one job whatever the setting (contract, "Runner", "How many at once").
+        var slots = options.Value.One ? 1 : MaxJobs.Of(dotEnv);
+        var running = new List<Task<string?>>();
+        try { return Drain(slots, running); }
+        // An error here must not end the process under a job that is still running.
+        finally { Task.WhenAll(running).ContinueWith(_ => { }, TaskScheduler.Default).Wait(); }
+    }
+
+    private string Drain(int slots, List<Task<string?>> running)
+    {
         var canaryRan = false;
+        string? stop = null;
         while (true)
         {
-            // A deployable job waits for a canary pass on the current deploy inputs (contract, "Canary"). One run per
-            // drain: a failure leaves those jobs in Approved for the human.
-            var id = (canaryRan ? factory.Run("next") : factory.Run("next", "-NeedsCanary")).Out;
-            if (id == "canary")
+            foreach (var ended in running.Where(t => t.IsCompleted).ToList())
             {
-                canaryRan = true;
-                var c = factory.Run("canary");
-                log.Write(c.Code == 0 ? "canary pass" : $"canary failed: {CanaryPrefix().Replace(c.Err, "")}");
-                continue;
-            }
-            if (id.Length == 0)
-            {
-                // Previews that outlived their work; a failure here must not read as a failed drain.
-                var sw = factory.Run("sweep");
-                if (sw.Code != 0) log.Write($"sweep failed: {sw.Err}");
-                else if (sw.Out.Length > 0) log.Write($"sweep started: {NewLines().Replace(sw.Out, " ")}");
-                return "drained";
-            }
-
-            // A redeployed job resumes at deploy, and a resumed one at the stage a usage limit stopped it in, continuing
-            // that claude session; everything else starts at build.
-            var sj = StatusJob(id);
-            var resume = PsJsonReader.Str(sj?["resume"]);
-            var session = PsJsonReader.Str(sj?["resumeSession"]) ?? "";
-            var to = PsJsonReader.In(resume, Resumable) ? resume! : Stages.Build;
-            if (factory.Run("set-stage", id, to, "-By", "runner").Code != 0) return $"fatal: set-stage {id} {to} refused";
-            log.Write($"take {id}");
-            try
-            {
-                if (TakeJob(id, session) is { } stop) return stop;
-            }
-            catch (Exception e)
-            {
-                log.Write($"error {id}: {e.Message}\n{e.StackTrace}");
-                if (PsJsonReader.In(Stage(id), Building)) Escalate(id, $"runner error: {e.Message}");
-            }
-            finally { log.Write($"stage {id} {Stage(id)}"); }
-
-            // A job execution takes one job; the next waits for an execution of its own (contract, "Runner").
-            if (options.Value.One)
-            {
+                running.Remove(ended);
+                stop ??= ended.GetAwaiter().GetResult();
+                // A job execution takes one job; the next waits for an execution of its own (contract, "Runner").
+                if (!options.Value.One || stop is not null) continue;
                 if (factory.Run("next").Out.Length > 0) log.Write(starter.Start());
-                return "one";
+                stop = "one";
             }
+
+            if (stop is null && running.Count < slots)
+            {
+                // A deployable job waits for a canary pass on the current deploy inputs (contract, "Canary"). One run per
+                // drain: a failure leaves those jobs in Approved for the human.
+                var id = (canaryRan ? factory.Run("next") : factory.Run("next", "-NeedsCanary")).Out;
+                if (id == "canary")
+                {
+                    canaryRan = true;
+                    var c = factory.Run("canary");
+                    log.Write(c.Code == 0 ? "canary pass" : $"canary failed: {CanaryPrefix().Replace(c.Err, "")}");
+                    continue;
+                }
+                if (id.Length > 0)
+                {
+                    var (job, refused) = Take(id);
+                    if (job is not null)
+                    {
+                        running.Add(job);
+                        continue;
+                    }
+                    // Beside a running job the board may have changed since next (a usage limit, say): ask again.
+                    if (running.Count == 0) stop = $"fatal: {refused}";
+                    else log.Write($"take {id} refused");
+                }
+                else if (running.Count == 0)
+                {
+                    // Previews that outlived their work; a failure here must not read as a failed drain.
+                    var sw = factory.Run("sweep");
+                    if (sw.Code != 0) log.Write($"sweep failed: {sw.Err}");
+                    else if (sw.Out.Length > 0) log.Write($"sweep started: {NewLines().Replace(sw.Out, " ")}");
+                    return "drained";
+                }
+            }
+
+            if (running.Count == 0) return stop!;
+            Task.WaitAny([.. running], stop is null && running.Count < slots ? options.Value.Poll : Timeout.InfiniteTimeSpan);
         }
+    }
+
+    /// <summary>Moves the queue's head into Building and starts its pass; no pass, and why, when the move is refused.</summary>
+    private (Task<string?>? Pass, string? Refused) Take(string id)
+    {
+        // A redeployed job resumes at deploy, and a resumed one at the stage a usage limit stopped it in, continuing
+        // that claude session; everything else starts at build.
+        var sj = StatusJob(id);
+        var resume = PsJsonReader.Str(sj?["resume"]);
+        var session = PsJsonReader.Str(sj?["resumeSession"]) ?? "";
+        var to = PsJsonReader.In(resume, Resumable) ? resume! : Stages.Build;
+        if (factory.Run("set-stage", id, to, "-By", "runner").Code != 0)
+            return (null, $"set-stage {id} {to} refused");
+        log.Write($"take {id}");
+        return (Task.Factory.StartNew(() => Pass(id, session), CancellationToken.None, TaskCreationOptions.LongRunning, TaskScheduler.Default), null);
+    }
+
+    /// <summary>One job's pass, whose errors are its own: logged, and the job escalated.</summary>
+    private string? Pass(string id, string session)
+    {
+        try { return TakeJob(id, session); }
+        catch (Exception e)
+        {
+            log.Write($"error {id}: {e.Message}\n{e.StackTrace}");
+            if (PsJsonReader.In(Stage(id), Building)) Escalate(id, $"runner error: {e.Message}");
+            return null;
+        }
+        finally { log.Write($"stage {id} {Stage(id)}"); }
     }
 
     /// <summary>One job's pass. Returns how the drain ends when it must stop (a usage limit), else null.</summary>

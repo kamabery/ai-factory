@@ -365,4 +365,19 @@ public class SetStageCommandTests : CommandTestBase
         Assert.Equal($"transition {from}->{to} refused (use the dedicated command, or see FACTORY-CONTRACT.md)",
             Assert.Throws<FactoryException>(() => Sut.Run(Args(args), s)).Message);
     }
+
+    [Theory]
+    [InlineData(null, false)]
+    [InlineData("2", true)]
+    public void FACTORY_MAX_JOBS_lets_next_and_the_take_go_past_a_building_job(string? maxJobs, bool taken)
+    {
+        DotEnv.Get("FACTORY_MAX_JOBS").Returns(maxJobs);
+        var s = FakeSession.With(Jobs.New("J-001", "review"), Jobs.New("J-002", "approved").With("approvedAt", "2026-12-22T10:00:00.000Z"));
+
+        Assert.Equal(taken ? ["J-002"] : [], new NextCommand(DotEnv, _canary).Run(Args("next"), s).Out);
+        if (taken) Sut.Run(Args("set-stage", "J-002", "build"), s);
+        else Assert.Throws<FactoryException>(() => Sut.Run(Args("set-stage", "J-002", "build"), s));
+
+        Assert.Equal(taken ? "build" : "approved", (string?)s.Job("J-002")["stage"]);
+    }
 }

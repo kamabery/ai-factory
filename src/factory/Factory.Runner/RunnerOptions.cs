@@ -9,6 +9,9 @@ public sealed class RunnerOptions
     /// <summary>--one: take at most one job, start the runner again while the queue is not empty, and exit (a job execution).</summary>
     public bool One { get; set; }
 
+    /// <summary>How often a free slot asks for the next job while another job runs (contract, "Runner").</summary>
+    public TimeSpan Poll { get; set; } = TimeSpan.FromSeconds(10);
+
     /// <summary>FACTORY_CONTAINER (set by factory container): every runner.log line is also written to stdout.</summary>
     public bool Echo { get; set; }
 

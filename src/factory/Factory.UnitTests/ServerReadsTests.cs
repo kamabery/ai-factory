@@ -52,13 +52,14 @@ public class ServerReadsTests : ServerTestBase
     {
         Settings.Env("GITHUB_OWNER").Returns("kamabery");
         Settings.Env("FACTORY_DEPLOYS").Returns("on");
+        Settings.Env("FACTORY_MAX_JOBS").Returns("2");
         Settings.Env("ANTHROPIC_API_KEY").Returns("sk-secret");
         Settings.Mode.Returns("cloud");
         Settings.IdeaBlocker.Returns((string?)null);
 
         var body = Reads.IdeateConfig().Body;
 
-        Assert.Equal("""{"enabled":true,"mode":"cloud","provider":"foundry","model":"claude-opus-5-5","owner":"kamabery","templatesRepo":null,"deploys":true}""", body);
+        Assert.Equal("""{"enabled":true,"mode":"cloud","provider":"foundry","model":"claude-opus-5-5","owner":"kamabery","templatesRepo":null,"deploys":true,"maxJobs":2}""", body);
         Assert.DoesNotContain("sk-secret", body);
     }
 

@@ -85,8 +85,8 @@ goes Grill → Scaffold → Review → Merged; once you merge the scaffold it of
 text (the first one's specs carry the Home decision). **Dismiss** stops offering them. From the CLI it is
 `factory idea <owner/name> --feature <k>`.
 
-**Approved** is a FIFO queue, and jobs build one at a time, each in its own temp clone that is deleted when the job is
-done or discarded. With previews on, a job that would deploy while the current templates and deploy code have no
+**Approved** is a FIFO queue. Jobs build one at a time, or as many at once as `FACTORY_MAX_JOBS` in `.env` says (each uses the
+model's rate limit), each in its own temp clone that is deleted when the job is done or discarded. With previews on, a job that would deploy while the current templates and deploy code have no
 **canary** pass waits in the **Canary** column first: the canary deploys a throwaway scaffold the way a preview would,
 so a broken template fails there, not in your job ([docs/DEPLOY.md](docs/DEPLOY.md), "The canary"). A "canary due"
 chip in the header says when that will happen, and why. A building card's pipeline strip lights up as each agent runs:

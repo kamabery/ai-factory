@@ -32,6 +32,8 @@ public sealed class MergeCommand(IFactoryPaths paths, IGitClient git, IGitHub gi
         var dirty = git.Run(wt, "-c", "core.quotepath=false", "-c", "core.safecrlf=false", "diff", "--name-only", "HEAD").Out;
         var ahead = dirty.Length > 0 ? "" : git.Run(wt, "rev-list", "--count", $"origin/main..factory/{j.Id}").Out;
         if (MergeRules.WorkBlock(j.Id, dirty, ahead) is { } wb) throw Blocked(session, j, "human", "merge-blocked", wb.Detail, wb.Refusal);
+        // The gate must judge the job and main together (contract, "Gate and merge", the re-check).
+        if (MainMoved(wt, id) && MergeMain(wt) is { } conflict) throw Blocked(session, j, "human", "merge-blocked", conflict.Detail, conflict.Refusal);
         if (!work.GateGreen(j))
         {
             var g = work.Gate(session, j.Id);
@@ -40,6 +42,8 @@ public sealed class MergeCommand(IFactoryPaths paths, IGitClient git, IGitHub gi
             Transitions.RequireStage(j, [Stages.Ready], "merge");
             if (g is not null) throw Blocked(session, j, "gate", "merge-blocked", g, $"merge blocked: {g}");
             if (!work.GateGreen(j)) throw Blocked(session, j, "gate", "gate-failed", "gate red at merge; see gate.log", "merge refused: gate red");
+            const string Again = "main moved while the gate ran; merge again";
+            if (work.Fetch(wt).Code != 0 || MainMoved(wt, id)) throw Blocked(session, j, "human", "merge-blocked", Again, $"merge blocked: {Again}");
         }
         var (_, perr) = work.Publish(session, j);
         if (perr is not null) throw Blocked(session, j, "human", "merge-blocked", perr, $"merge blocked: {perr}");
@@ -55,6 +59,22 @@ public sealed class MergeCommand(IFactoryPaths paths, IGitClient git, IGitHub gi
         });
         if (res.Status != 200) throw Blocked(session, j, "human", "merge-blocked", GitHubErrors.Text(res), $"merge blocked: {GitHubErrors.Text(res)}");
         return CommandResult.Ok([.. work.CompleteMerge(session, j, PsJsonReader.Text((res.Body as JsonObject)?["sha"]))]);
+    }
+
+    /// <summary>Whether origin/main has commits the job's branch does not.</summary>
+    private bool MainMoved(string wt, string id) => git.Run(wt, "merge-base", "--is-ancestor", "origin/main", $"factory/{id}").Code != 0;
+
+    /// <summary>Merges origin/main into the job's branch, or undoes a merge that conflicts and says where.</summary>
+    private (string Detail, string Refusal)? MergeMain(string wt)
+    {
+        var m = git.Run(wt, "-c", "user.name=factory", "-c", "user.email=factory@localhost", "merge", "--no-edit", "origin/main");
+        if (m.Code == 0) return null;
+        var files = git.Run(wt, "-c", "core.quotepath=false", "diff", "--name-only", "--diff-filter=U").Out
+            .Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+        git.Run(wt, "merge", "--abort");
+        return files.Length > 0
+            ? ($"conflicts with main in {string.Join(", ", files)}; Rework it, and the builder merges main first", "merge blocked: conflicts with main")
+            : ($"cannot merge main: {m.Out}", "merge blocked: cannot merge main");
     }
 
     /// <summary>The job stays in ready, flagged; the command refuses.</summary>

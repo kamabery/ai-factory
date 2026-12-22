@@ -33,7 +33,7 @@ public sealed partial class SetStageCommand(
         // factory.ps1's messages name the move as its switch clause spells it: "approved->build", "approved->$to".
         void RequireNext(string move)
         {
-            if (!Queue.IsNext(board, j, deploysOn, canary.State)) throw new FactoryException($"{move} refused: {j.Id} is not next in the queue, or a job is already building");
+            if (!Queue.IsNext(board, j, deploysOn, canary.State, MaxJobs.Of(dotEnv))) throw new FactoryException($"{move} refused: {j.Id} is not next in the queue, or a job is already building");
         }
 
         // A job waiting in Canary leaves it as one in Approved does, once a canary has passed (contract, "Canary").

@@ -42,7 +42,7 @@ Use the existing factory approval flow for specs.
 - **The dashboard's write endpoints are thin `factory` wrappers.** The server (`Factory.Server`) holds no
   transition logic of its own.
 - **Targets are GitHub repos (`owner/name`), and every job builds in its own temp clone**,
-  `<work>\jobs\<id>` (`$env:FACTORY_WORK`, else `%TEMP%\ai-factory`), one job at a time. The
+  `<work>\jobs\<id>` (`$env:FACTORY_WORK`, else `%TEMP%\ai-factory`), one job at a time unless `FACTORY_MAX_JOBS` allows more. The
   clone is deleted when the job reaches Done (its PR merged) or is discarded. Only the `factory` CLI
   holds the GitHub PAT (`.env`) and pushes; agents never push.
 - **No agent weakens the thing that judges it.** Factory jobs never edit `factory/`, `.claude/`,

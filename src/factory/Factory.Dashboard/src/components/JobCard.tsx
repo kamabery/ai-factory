@@ -130,7 +130,7 @@ export function JobCard({ j, now, onDragStart, onDragEnd }: {
         )}
         {BUILDING.includes(j.stage) || j.stage === 'blocked'
           ? <span className="sub">{j.stage} r{j.round}{j.stage === 'deploy' && j.deploy ? ` · ${j.deploy.attempts}/5` : ''}</span>
-          : j.stage === 'approved' && <span className="sub" data-wait>{waitReason(j, board.jobs, canary, config.deploys)}</span>}
+          : j.stage === 'approved' && <span className="sub" data-wait>{waitReason(j, board.jobs, canary, config.deploys, config.maxJobs)}</span>}
         {j.flag && <span className="flag" data-flag title={j.flag.detail}>{j.flag.reason}</span>}
         {j.flag?.resetsAt && <span className="sub" data-resets>resets {resetTime(j.flag.resetsAt)}</span>}
         {reviews && ROLES.map((r) => <span key={r} className={cn('chip', j.reviews![r])} data-review={r} title={r}>{r}:{j.reviews![r]}</span>)}
