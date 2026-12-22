@@ -36,8 +36,13 @@ of none of them. The tests missed these gaps because they use stand-ins for GitH
    human needs it.
 9. **Look at the screens before Ready.** The UI reviewer passed J-062 from the code alone, and missed three details of the
    approved prototype. Decide where in the pipeline the preview is compared with it.
-
-J-062, P1's feature, may add to this list before spec 30 closes.
+10. **The card shows this round's preview.** While a new round builds, the card still says "preview: failed" from the
+    round before. It shows a preview only for the current round.
+11. **A Blazor app asks the API who is signed in.** The sign-in smoke waits for `GET /api/me` to answer 200, and the Blazor
+    template never sends it, so J-062 had to add the call itself (`Auth/CurrentUserCheck.cs`, tagtodo 04fdaec). The template
+    sends it once per sign-in; this is a template-projects change.
+12. **A usage limit resumes by itself.** A job paused on the subscription's usage limit waits for a human to resume it
+    (J-062, twice). The runner resumes it once the limit resets.
 
 ## Out of scope
 

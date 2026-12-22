@@ -1,6 +1,7 @@
 # 30: New UI through the factory uses the Frontend Design skill, with a Prototype stage for complex UI
 
-**Status:** grilled 2026-12-17 (D1-D9 below), not started. **Branch:** `feature/30-frontend-design`.
+**Status:** done 2026-12-22 on the local board (grilled 2026-12-17, D1-D9 below): P2 proven 2026-12-18, P1 by tagtodo (I-052, J-061, J-062). Not proven live: a later feature
+following `docs/DESIGN.md` with no `- Design:` line; tagtodo's next feature shows it. **Branch:** `feature/30-frontend-design`.
 **Depends on:** 27 (run order only; nothing it builds is needed), plus a template-projects half (the skill's
 template copy and DESIGN.md's direction section). Proven on the local board only (README, "Both boards at the end").
 **Size:** grew in the grill from 1 session to about 2-3 (a new column and stage).
