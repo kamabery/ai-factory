@@ -1,6 +1,6 @@
 # 31: More than one job building at a time
 
-**Status:** roadmap item, drafted 2026-12-08, grilled 2026-12-22 (D1-D6, P1-P6); built and green locally 2026-12-22, live proof not run. **Branch:** `feature/31-parallel-jobs`.
+**Status:** roadmap item, drafted 2026-12-08, grilled 2026-12-22 (D1-D6, P1-P6); built, and proven on the local board 2026-12-22 (J-064 and J-065). Not merged. Cloud board parallelism (P2) is a later part. **Branch:** `feature/31-parallel-jobs`.
 **Depends on:** 30 (run order only). Proven on the local board first, then the cloud board (README, "Both boards at
 the end").
 
@@ -71,3 +71,17 @@ gate alone, 60 s each for two at once. About 7 GB of memory was free afterwards.
 - The Approved card's text, and `maxJobs` in `GET /api/ideate/config`.
 - Suites: unit 1933, integration 275 + 1 skipped, Playwright 61, Vitest and the coverage gates green.
 - Not built: parallel executions on the deployed cloud board (P2).
+
+## Proven (2026-12-22, local board on Foundry, limit 2)
+
+- J-064 (overdue count) and J-065 (Clear completed) were taken 4 s apart, were in Building together, and both reached
+  Ready for review in round 1: about 31 and 32 minutes, $2.57 and $3.20, 33 minutes for the pair.
+- D5: no rate-limit retries in either job's log at capacity 40, so it was not raised. Two small jobs only.
+- D3: J-064 merged first. `merge` brought the new main into J-065 and reran its gate on the two together (459 tests).
+  J-065 then merged, and main's tree is the one that was gated.
+- **Found by the proof:** GitHub answered 405 to J-065's first merge, asked seconds after the re-check's push, and the
+  job was flagged `merge-blocked`. `merge` now waits up to 60 s while the PR's `mergeable` is null, then asks once more.
+- **Still open:** that wait has only been seen in unit tests. J-065's second drag came after GitHub had its answer. The
+  next merge that needs a re-check is its first live use.
+- Also fixed: an idea with specs to approve opened on an empty brief; it now opens on the spec, with Approve first.
+- Suites after these fixes: unit 1938, integration 275 + 1 skipped, Vitest 186, Playwright 61, coverage gates green.
