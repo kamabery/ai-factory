@@ -108,7 +108,6 @@ public static partial class Verdicts
         if (job.Round < 2)
         {
             job.Node["round"] = job.Round + 1;
-            job.Node["sre"] = null;
             Transitions.ResetReviews(job);
             return [Transitions.Move(job, Stages.Build, "orchestrator", null, null, null, now)];
         }
