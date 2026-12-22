@@ -1568,7 +1568,7 @@ or `FACTORY_SERVER`) with those arguments and `--parent-pid` with its own PID; t
 orphaned server, and a reused PID with a different start time does not count as the parent. Started without
 `--parent-pid` (the AppHost), it does not watch. Without `--port` it takes a free localhost port and prints it.
 It keeps the [Dashboard API](#dashboard-api): static reads (`/state`, `/assets`, the page) are served
-concurrently, `/api` requests one at a time, and each write is one `factory` call. The AppHost
+and `/api` reads concurrently, writes one at a time (Dashboard API, "Order"), and each write is one `factory` call. The AppHost
 (`src/factory/Factory.AppHost`) runs the server on port 4317 and a runner, and passes `FACTORY_HOME`,
 `FACTORY_ENV_FILE` (as `--env-file`), `FACTORY_MODE`, `FACTORY_FOUNDRY_RESOURCE` and `FACTORY_WORK` through
 when they are set.
@@ -2381,6 +2381,11 @@ state dir: it rejects `..`, and serves `.md` as text/plain. The SPA's source is 
 wrapper over one `factory` call. The response is `{ "ok": bool, "message": "<stderr or stdout>" }`,
 and a refused move snaps the card back and shows the message.
 
+**Order (spec 38).** Reads are answered at once, whatever else runs. Writes run one at a time, in the order they arrive,
+since a session write reads, changes and writes `session.json`. A merge is the exception, because its gate takes minutes:
+it waits for the write before it, then holds only its own job. Meanwhile any other write to that job is refused (409,
+`<id> is merging`), every other write runs, and the card says **Merging…** and cannot be dragged.
+
 | Request | Calls | Then |
 | --- | --- | --- |
 | `GET /api/jobs/<id>/files` | (read-only) | the job's artifact paths, relative to `jobs/<id>/` |
@@ -2403,6 +2408,7 @@ and a refused move snaps the card back and shows the message.
 | `POST /api/ideas/<I>/feature` `{ "feature", "heading", "text" }` or `{ "feature", "delete": true }` | `edit-feature`, then `idea-done` when no feature is left to start | **Edit** and **Delete** on the epic's page; refused while an open session works on that feature |
 | `POST /api/jobs/<id>/destroy` | `destroy`, started detached | **Tear down** on a card with a live preview; answers at once, the card shows `destroying` until the board says `down` |
 | `GET /api/jobs/<id>/qa-login` | `qa-login` | `{ ok, message }` with the user and password; the card's **QA login** shows it, never stores it |
+| `GET /api/merging` | (read-only) | the ids of the jobs this server is merging now, as a JSON array; empty after a restart |
 | `GET /api/lessons` | (read-only) | every `lessons/<id>.json`, newest job first; the markdown is at `/state/lessons/<id>.md` |
 | `POST /api/lessons/<id>/mark` `{ status, session? }` | `lesson-mark` | |
 | `GET /api/evals` | (read-only) | every `evals/<id>.json`, newest job first; the markdown is at `/state/evals/<id>.md` |

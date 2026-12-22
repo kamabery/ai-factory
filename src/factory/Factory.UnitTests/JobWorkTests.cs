@@ -188,7 +188,7 @@ public class JobWorkTests : CommandTestBase
     {
         Clone();
 
-        Assert.Equal("o/r already has factory/J-001, which this board never published (another board's job?); delete or rename that branch, then approve the job again",
+        Assert.Equal("o/r already has factory/J-001, which this board never published (another board's job?); delete or rename that branch, then Rework the job",
             Sut.EnsureClone(FakeSession.With(Jobs.New("J-001", "build")).Board, "J-001"));
         Assert.Empty(_git.Ran("checkout"));
     }

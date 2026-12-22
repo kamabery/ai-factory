@@ -24,7 +24,7 @@ public class ServerRepoFlowTests : ServerTestBase
         Factory.Run("check-target", "me/fresh").Returns(CallResult.Done("existing"));
     }
 
-    private IdeaSessions Repo => new(Factory, Launcher, Paths, Files, Settings, Board, Sessions, Jobs, Sync, State, Opts, Clock, _products, Prototypes);
+    private IdeaSessions Repo => new(Factory, Launcher, Paths, Files, Settings, Board, Sessions, Jobs, Sync, State, Opts, Clock, _products, Prototypes, Gate);
 
     private string SessionFile(string id, string name) => Path.Combine(Home, "sessions", id, name);
 

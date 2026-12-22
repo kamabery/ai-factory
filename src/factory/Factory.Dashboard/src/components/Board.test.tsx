@@ -95,6 +95,22 @@ describe('the board', () => {
   })
 })
 
+describe('a job the server is merging (spec 38)', () => {
+  it('says Merging… on its card, which cannot be dragged, and its modal offers no second write', async () => {
+    fakeServer({ 'GET /api/merging': ['J-1'] }, { jobs: [job('J-1', 'ready'), job('J-2', 'ready')], ideas: [] })
+    const { $ } = renderApp()
+    await waitFor(() => expect($('[data-card="J-1"] [data-merging]')).toHaveTextContent('Merging…'))
+    expect($('[data-card="J-1"]')).toHaveAttribute('draggable', 'false')
+    expect($('[data-card="J-2"] [data-merging]')).toBeNull()
+    expect($('[data-card="J-2"]')).toHaveAttribute('draggable', 'true')
+
+    fireEvent.click($('[data-card="J-1"]')!)
+    await waitFor(() => expect($('#merge-btn')).toHaveTextContent('Merging…'))
+    expect($('#merge-btn')).toBeDisabled()
+    expect($('#discard-btn')).toBeDisabled()
+  })
+})
+
 describe('dragging a card', () => {
   const drag = (from: HTMLElement, to: HTMLElement) => {
     const dataTransfer = { setData: vi.fn(), effectAllowed: '' }

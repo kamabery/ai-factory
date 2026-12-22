@@ -92,6 +92,7 @@ public static class ServerComposition
         services.AddSingleton<SessionFiles>();
         services.AddSingleton<StaticFiles>();
         services.AddSingleton<JobsApi>();
+        services.AddSingleton<WriteGate>();
         services.AddSingleton<ReadsApi>();
         services.AddSingleton<CanaryDue>();
         services.AddSingleton<PlatformApi>();

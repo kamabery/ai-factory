@@ -18,7 +18,7 @@ namespace Factory.Server;
 public sealed partial class IdeaSessions(
     IFactoryCalls factory, IFactoryLauncher launcher, IFactoryPaths paths, IFileStore files, IServerSettings settings, BoardFile board,
     SessionFiles sessions, JobsApi jobs, IStateSync sync, IStateSettings state, IOptions<ServerOptions> options, TimeProvider clock,
-    ProductReads products, Prototypes prototypes)
+    ProductReads products, Prototypes prototypes, WriteGate gate)
 {
     private const string RepoEnd = "The session ends in submit_product, the app's product document (the product template), not a brief: this session writes no specs. Its features are started one by one once the scaffold merges.";
 
@@ -172,13 +172,30 @@ public sealed partial class IdeaSessions(
 
     private List<JsonObject> OpenSessions() => [.. SessionIds().Select(sessions.Read).Where(s => BoardFile.Str(s, "status") != "closed")];
 
-    /// <summary>A job move (the board's drag, a modal's buttons, the session's Merge), then a sweep of the sessions.</summary>
+    /// <summary>
+    /// A job move (the board's drag, a modal's buttons, the session's Merge), then a sweep of the sessions. It takes the
+    /// write gate itself: a merge must not hold it while the job's gate runs.
+    /// </summary>
     public Reply Move(string jobId, string body)
     {
-        var r = jobs.Move(jobId, body);
-        Sweep();
-        return r;
+        if (BoardFile.Str(JsonNode.Parse(body) as JsonObject, "to") == "done")
+        {
+            using var merge = gate.Merge(jobId);
+            if (merge is null) return IsMerging(jobId);
+            var merged = jobs.Move(jobId, body);
+            using (gate.Enter()) Sweep();
+            return merged;
+        }
+        using (gate.Enter())
+        {
+            if (gate.IsMerging(jobId)) return IsMerging(jobId);
+            var r = jobs.Move(jobId, body);
+            Sweep();
+            return r;
+        }
     }
+
+    internal static Reply IsMerging(string jobId) => Reply.Of(CallResult.Refuse($"{jobId} is merging"));
 
     /// <summary>
     /// Contract, "Advancing and notices": every session that is not closed and has no turn running gets its spec turn
