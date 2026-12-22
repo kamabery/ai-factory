@@ -55,17 +55,18 @@ export function waitReason(j: Job, jobs: Job[], canary: Canary | null, deploys: 
   return ahead ? `after ${ahead.id}` : 'next'
 }
 
-export type Preview = { status: string; label: string; url: string | null; live: boolean }
+/** `opens`: it can be opened and signed in to (live, or a failed deploy that got that far). `current`: it is this round's. */
+export type Preview = { status: string; label: string; url: string | null; live: boolean; opens: boolean; current: boolean }
 
 /** The preview's state (up, or expired once its auto-destroy time has passed) and where to open it. */
 export function preview(j: Job, now: number): Preview {
   const d = j.deploy ?? {}
   const url = d.urls?.frontend ?? (d.urls?.api ? `${d.urls.api}/openapi/v1.json` : null)
   // A failed destroy outranks the timer: what it left behind is still there, and still billing.
-  if (d.destroyError && d.status !== 'destroying' && d.status !== 'down') return { status: 'failed', label: 'destroy failed', url, live: false }
+  if (d.destroyError && d.status !== 'destroying' && d.status !== 'down') return { status: 'failed', label: 'destroy failed', url, live: false, opens: false, current: true }
   const expired = d.status === 'up' && !!d.destroyAt && Date.parse(d.destroyAt) < now
   const status = expired ? 'expired' : String(d.status)
-  return { status, label: status, url, live: status === 'up' }
+  return { status, label: status, url, live: status === 'up', opens: status === 'up' || (status === 'failed' && !!url), current: d.round === undefined || d.round === j.round }
 }
 
 /** Agents between their start and stop, by node, with the ids they run for; a job in gate lights the gate. */

@@ -80,7 +80,7 @@ public class GitHubClientAppTests
     {
         Reply(p => p == "/user" ? (200, """{"login":"kamabery"}""") : (403, """{"message":"Resource not accessible by integration"}"""));
 
-        Assert.Equal("GitHub refused to create kamabery/books (GitHub 403: Resource not accessible by integration); create it, empty, then approve the job again",
+        Assert.Equal("GitHub refused to create kamabery/books (GitHub 403: Resource not accessible by integration); create it, empty, then Rework the job",
             Sut.CreateRepo("kamabery/books"));
     }
 
@@ -89,7 +89,7 @@ public class GitHubClientAppTests
     {
         _cred.UserToken().Returns((string?)null);
 
-        Assert.Equal("GitHub refused to create o/n (the GitHub App has no user token; run factory init); create it, empty, then approve the job again",
+        Assert.Equal("GitHub refused to create o/n (the GitHub App has no user token; run factory init); create it, empty, then Rework the job",
             Sut.CreateRepo("o/n"));
         Assert.Empty(_calls);
     }

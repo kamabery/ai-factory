@@ -89,7 +89,7 @@ export function NewSession() {
           <Actions className="mt-0">
             <Button id="s-start" disabled={busy} onClick={start}>Start</Button>
             {target === NEW
-              ? <span id="s-new-note" className="text-sm">A new repo: Claude grills you on the app and its features, and a bootstrap job scaffolds it with them as docs/PRODUCT.md. You start each feature from its card once you merge it.</span>
+              ? <span id="s-new-note" className="text-sm">A new repo: Claude grills you on the app and its features, and a bootstrap job scaffolds it with them as docs/PRODUCT.md. You start each feature on the Epics page once you merge it.</span>
               : <span className="text-xs text-content-muted">An existing repo, or a new one that a bootstrap job creates and scaffolds.</span>}
           </Actions>
         </div>

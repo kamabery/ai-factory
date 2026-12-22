@@ -1,3 +1,5 @@
+using System.Text.Json.Nodes;
+using Factory.Core;
 using Factory.Core.Abstractions;
 using Factory.Server.Abstractions;
 using Factory.Store.Abstractions;
@@ -12,10 +14,13 @@ namespace Factory.Server;
 /// </summary>
 public sealed class Watchdog(
     BoardFile board, IFactoryPaths paths, IFileStore files, IFactoryLauncher launcher, IRunnerStarter runner, IStateLeases leases, IFactoryCalls factory, IProcessProbe procs,
-    IdeaSessions ideas, IOptions<ServerOptions> options, TimeProvider clock, ILogger<Watchdog> log) : BackgroundService
+    IdeaSessions ideas, WriteGate gate, IOptions<ServerOptions> options, TimeProvider clock, ILogger<Watchdog> log) : BackgroundService
 {
     /// <summary>How long a started runner execution may take to start and take the runner lease.</summary>
     private static readonly TimeSpan ExecutionStart = TimeSpan.FromMinutes(3);
+
+    /// <summary>How long after a usage limit resets its job is resumed.</summary>
+    private static readonly TimeSpan AfterReset = TimeSpan.FromMinutes(2);
 
     private DateTimeOffset? _executionStarted;
     private DateTimeOffset _nextWatch = DateTimeOffset.MinValue;
@@ -37,13 +42,14 @@ public sealed class Watchdog(
         if (now >= _nextWatch)
         {
             _nextWatch = now.AddSeconds(options.Value.WatchdogSeconds);
+            try { ResumeLimited(now); } catch (Exception e) { log.LogWarning("resume: {Message}", e.Message); }
             try { Watch(now); } catch (Exception e) { log.LogWarning("watchdog: {Message}", e.Message); }
-            // Session writes keep the API's order: skip this tick's sweep while a request holds the gate.
-            if (DashboardRoutes.ApiGate.Wait(0))
+            // Session writes keep their order: skip this tick's sweep while a write holds the gate.
+            using var held = gate.TryEnter();
+            if (held is not null)
             {
                 try { ideas.Sweep(); }
                 catch (Exception e) { log.LogWarning("session sweep: {Message}", e.Message); }
-                finally { DashboardRoutes.ApiGate.Release(); }
             }
         }
         if (now >= _nextSync)
@@ -54,6 +60,22 @@ public sealed class Watchdog(
                 if (board.Jobs().Any(j => BoardFile.Str(j, "stage") == "ready" && IdeaSessions.Truthy(j["pr"]))) launcher.StartDetached(["sync-prs"]);
             }
             catch (Exception e) { log.LogWarning("pr sync: {Message}", e.Message); }
+        }
+    }
+
+    /// <summary>A job a usage limit stopped goes on by itself once the limit has reset (spec 38).</summary>
+    private void ResumeLimited(DateTimeOffset now)
+    {
+        var due = board.Jobs().Where(j => BoardFile.Str(j, "stage") is "ready" or "blocked" && j["flag"] is JsonObject f
+            && BoardFile.Str(f, "reason") == "usage-limit" && Iso.Parse(BoardFile.Str(f, "resetsAt")) is { } at && now >= at + AfterReset)
+            .Select(j => BoardFile.Str(j, "id")!).ToList();
+        if (due.Count == 0) return;
+        using var held = gate.TryEnter();
+        if (held is null) return;
+        foreach (var id in due.Where(id => !gate.IsMerging(id)))
+        {
+            var r = factory.Run("resume", id, "-By", "watchdog");
+            if (!r.Ok) log.LogWarning("resume {Id}: {Message}", id, r.Message);
         }
     }
 

@@ -325,7 +325,7 @@ describe('New idea', () => {
     const { $ } = renderApp()
     // Never on load.
     fireEvent.click(await find('#new-idea-btn'))
-    await waitFor(() => expect($('#s-new-note')).toHaveTextContent('a bootstrap job scaffolds it with them as docs/PRODUCT.md. You start each feature from its card once you merge it.'))
+    await waitFor(() => expect($('#s-new-note')).toHaveTextContent('a bootstrap job scaffolds it with them as docs/PRODUCT.md. You start each feature on the Epics page once you merge it.'))
     expect(ask).not.toHaveBeenCalled()
     fireEvent.change($('#s-target')!, { target: { value: 'sim/sandbox' } })
     expect($('#s-new-note')).toBeNull()

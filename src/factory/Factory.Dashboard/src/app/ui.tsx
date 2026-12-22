@@ -93,7 +93,7 @@ export function UiProvider({ children }: { children: ReactNode }) {
   const dismissToast = useCallback(() => { clearTimeout(toastTimer.current); setToast(null) }, [])
 
   const refresh = useCallback(async () => {
-    await Promise.all([keys.board, keys.events, keys.sessions, keys.canary].map((queryKey) => qc.invalidateQueries({ queryKey })))
+    await Promise.all([keys.board, keys.events, keys.sessions, keys.canary, keys.merging].map((queryKey) => qc.invalidateQueries({ queryKey })))
   }, [qc])
 
   const openModal = useCallback((kind: OpenKind, id: string | null, opts: { focusRework?: boolean } = {}) => {

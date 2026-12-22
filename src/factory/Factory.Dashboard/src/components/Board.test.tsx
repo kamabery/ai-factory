@@ -1,3 +1,4 @@
+import { resetTime } from '@/lib/flags'
 import { act, fireEvent, waitFor } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { config, fakeServer, find, job, renderApp, writes } from '@/test/server'
@@ -95,6 +96,22 @@ describe('the board', () => {
   })
 })
 
+describe('a job the server is merging (spec 38)', () => {
+  it('says Merging… on its card, which cannot be dragged, and its modal offers no second write', async () => {
+    fakeServer({ 'GET /api/merging': ['J-1'] }, { jobs: [job('J-1', 'ready'), job('J-2', 'ready')], ideas: [] })
+    const { $ } = renderApp()
+    await waitFor(() => expect($('[data-card="J-1"] [data-merging]')).toHaveTextContent('Merging…'))
+    expect($('[data-card="J-1"]')).toHaveAttribute('draggable', 'false')
+    expect($('[data-card="J-2"] [data-merging]')).toBeNull()
+    expect($('[data-card="J-2"]')).toHaveAttribute('draggable', 'true')
+
+    fireEvent.click($('[data-card="J-1"]')!)
+    await waitFor(() => expect($('#merge-btn')).toHaveTextContent('Merging…'))
+    expect($('#merge-btn')).toBeDisabled()
+    expect($('#discard-btn')).toBeDisabled()
+  })
+})
+
 describe('dragging a card', () => {
   const drag = (from: HTMLElement, to: HTMLElement) => {
     const dataTransfer = { setData: vi.fn(), effectAllowed: '' }
@@ -162,6 +179,17 @@ describe('card actions', () => {
     const { $ } = renderApp()
     fireEvent.click(await find('[data-qa]'))
     await waitFor(() => expect($('#toast')).toHaveTextContent('HTTP 200'))
+  })
+
+  it('a usage-limited card and its modal say when the limit resets (spec 38)', async () => {
+    const resetsAt = '2999-01-01T12:20:00.000Z'
+    fakeServer({}, { jobs: [job('J-2', 'blocked', { flag: { reason: 'usage-limit', detail: 'x', resetsAt } }), job('J-3', 'blocked', { flag: { reason: 'usage-limit' } })], ideas: [] })
+    const { $ } = renderApp()
+    await find('[data-card="J-2"] [data-resets]')
+    expect($('[data-card="J-2"] [data-resets]')).toHaveTextContent(`resets ${resetTime(resetsAt)}`)
+    expect($('[data-card="J-3"] [data-resets]')).toBeNull()
+    fireEvent.click($('[data-card="J-2"]')!)
+    expect(await find('[data-flagbox]')).toHaveTextContent('the factory resumes it by itself two minutes later')
   })
 
   it('a blocked card offers Retry deploy, Rework and Discard; a usage-limited one Resume', async () => {

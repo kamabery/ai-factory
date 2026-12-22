@@ -62,7 +62,7 @@ public class DeployCommandsTests : CommandTestBase
         Assert.Equal(["frontend: https://web", "api: https://api"], r.Out);
         var j = s.Job("J-001");
         Assert.Equal("sre", (string?)j["stage"]);
-        Assert.Equal("""{"env":"j001","status":"up","attempts":1,"sha":"sha-1","run":"https://gh/runs/1","urls":{"frontend":"https://web","api":"https://api","health":"https://web/api/health"},"appliedAt":"2026-11-10T12:00:00.000Z","destroyAt":"2026-11-11T12:00:00Z"}""",
+        Assert.Equal("""{"env":"j001","status":"up","attempts":1,"sha":"sha-1","run":"https://gh/runs/1","urls":{"frontend":"https://web","api":"https://api","health":"https://web/api/health"},"appliedAt":"2026-11-10T12:00:00.000Z","destroyAt":"2026-11-11T12:00:00Z","round":1}""",
             j["deploy"]!.ToJsonString());
         Assert.Equal(["deploy", "stage"], s.Kinds);
         Assert.Equal("up https://web", (string?)s.Events[0]["detail"]);
@@ -263,6 +263,19 @@ public class DeployCommandsTests : CommandTestBase
         Assert.Equal(("deploy", "failed", "sha-2", "2026-11-11T12:00:00Z"), ((string?)j["stage"], (string?)j["deploy"]!["status"], (string?)j["deploy"]!["sha"], (string?)j["deploy"]!["destroyAt"]));
         Assert.Equal("## GitHub\nrun x: failure\nError: exec: az not found" + Environment.NewLine, Files.Text(JobFile("J-001", "deploy-1.log")));
         Assert.Equal("failed (attempt 1): Error: exec: az not found", (string?)s.Events.Single()["detail"]);
+    }
+
+    [Fact]
+    public void An_attempt_records_its_round_and_a_failed_one_keeps_the_addresses_it_read()
+    {
+        var s = InDeploy(new JsonObject { ["env"] = "j001", ["status"] = "failed", ["attempts"] = 0, ["round"] = 1 });
+        s.Job("J-001")["round"] = 2;
+        Attempt(Failed("## Sign-in smoke\nError: sign-in smoke: x") with { Urls = new JsonObject { ["frontend"] = "https://fe" } });
+
+        Assert.Throws<FactoryException>(() => Deploy.Run(Args("deploy", "J-001"), s));
+
+        var d = s.Job("J-001")["deploy"]!;
+        Assert.Equal(("failed", 2, "https://fe"), ((string?)d["status"], (int?)d["round"], (string?)d["urls"]?["frontend"]));
     }
 
     [Fact]
@@ -625,6 +638,15 @@ public class DeployCommandsTests : CommandTestBase
         var s = FakeSession.With(Jobs.New("J-001", "approve", target: "o/todo").With("deploy", new JsonObject { ["status"] = "up" }));
         _state.Outputs("o/todo", "j001", Arg.Is<IReadOnlyCollection<string>>(c => c.SequenceEqual(new[] { "qa_password" })))
             .Returns(new Dictionary<string, string?> { ["qa_user"] = "qa@x.test", ["qa_password"] = "pw" });
+
+        Assert.Equal(["user: qa@x.test", "password: pw"], new QaLoginCommand(_state).Run(Args("qa-login", "J-001"), s).Out);
+    }
+
+    [Fact]
+    public void QaLogin_works_on_a_preview_whose_deploy_failed()
+    {
+        _state.Outputs("o/r", "j001", Arg.Any<IReadOnlyList<string>>()).Returns(new Dictionary<string, string?> { ["qa_user"] = "qa@x.test", ["qa_password"] = "pw" });
+        var s = FakeSession.With(Jobs.New("J-001", "blocked").With("deploy", new JsonObject { ["status"] = "failed" }));
 
         Assert.Equal(["user: qa@x.test", "password: pw"], new QaLoginCommand(_state).Run(Args("qa-login", "J-001"), s).Out);
     }

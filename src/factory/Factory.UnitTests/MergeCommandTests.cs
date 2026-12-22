@@ -120,6 +120,38 @@ public class MergeCommandTests : CommandTestBase
         Assert.Equal("merge blocked: nothing to merge", Blocked(Ready(), "merge-blocked"));
     }
 
+    [Theory]
+    [InlineData("escalated")]
+    [InlineData("usage-limit")]
+    public void A_job_that_never_built_is_refused_before_the_gate_and_keeps_its_flag(string reason)
+    {
+        _work.GateGreen(Arg.Any<Job>()).Returns(false);
+        // J-061: a GitHub 502 at checkout, so the job left build with nothing built.
+        var s = FakeSession.With(Jobs.New("J-001", "ready")
+            .With("flag", new JsonObject { ["reason"] = reason, ["detail"] = "work dir: GitHub 502", ["session"] = "s1" })
+            .With("history", JsonNode.Parse("""[{"from":"approved","to":"build","by":"runner"},{"from":"build","to":"ready","by":"runner"}]""")));
+        var before = s.Board.ToJsonString();
+
+        var e = Assert.Throws<FactoryException>(() => Sut.Run(Args("merge", "J-001"), s));
+
+        Assert.Equal("merge refused: J-001 was never built (work dir: GitHub 502); Rework it", e.Message);
+        Assert.Equal((before, 0), (s.Board.ToJsonString(), s.Events.Count));
+        _work.DidNotReceiveWithAnyArgs().EnsureClone(default!, default!);
+        _work.DidNotReceiveWithAnyArgs().Gate(default!, default!);
+    }
+
+    [Theory]
+    [InlineData("escalated", "review")]
+    [InlineData("out-of-scope", "ready")]
+    public void A_flagged_job_that_was_built_can_still_be_merged(string reason, string to)
+    {
+        var s = Ready();
+        s.Job("J-001").With("flag", new JsonObject { ["reason"] = reason, ["detail"] = "x" })
+            .With("history", new JsonArray(new JsonObject { ["from"] = "build", ["to"] = to }));
+
+        Assert.Equal(0, Sut.Run(Args("merge", "J-001"), s).ExitCode);
+    }
+
     [Fact]
     public void Without_a_green_gate_at_the_head_the_gate_runs_first()
     {
@@ -130,6 +162,18 @@ public class MergeCommandTests : CommandTestBase
 
         _work.Received(1).Gate(s, "J-001");
         _work.Received(1).CompleteMerge(s, Arg.Any<Job>(), "m123");
+    }
+
+    [Fact]
+    public void A_job_that_left_ready_while_the_gate_ran_is_not_merged()
+    {
+        _work.GateGreen(Arg.Any<Job>()).Returns(false, true);
+        var s = Ready();
+        _work.Gate(s, "J-001").Returns(_ => { s.Job("J-001")["stage"] = "done"; return null; });
+
+        Assert.Equal("merge refused: J-001 is in 'done', needs ready", Assert.Throws<FactoryException>(() => Sut.Run(Args("merge", "J-001"), s)).Message);
+
+        _work.DidNotReceiveWithAnyArgs().Publish(default!, default!);
     }
 
     [Fact]

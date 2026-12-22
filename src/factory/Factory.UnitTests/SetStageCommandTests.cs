@@ -312,6 +312,19 @@ public class SetStageCommandTests : CommandTestBase
         Assert.Equal("""{"reason":"usage-limit","detail":"limit until 5pm","stage":"review","session":"s-1"}""", s.Job("J-001")["flag"]!.ToJsonString());
     }
 
+    [Theory]
+    [InlineData("2026-11-10T14:20:00.000Z", "2026-11-10T14:20:00.000Z")]
+    [InlineData("2026-11-10T11:59:00.000Z", null)]
+    [InlineData("soon", null)]
+    public void A_usage_limit_keeps_a_reset_time_only_when_it_is_still_ahead(string given, string? kept)
+    {
+        var s = FakeSession.With(Jobs.New("J-001", "review"));
+
+        Sut.Run(Args("set-stage", "J-001", "ready", "-Reason", "usage-limit", "-Session", "s-1", "-ResetsAt", given), s);
+
+        Assert.Equal(kept, (string?)s.Job("J-001")["flag"]!["resetsAt"]);
+    }
+
     [Fact]
     public void The_orchestrator_escalates_a_building_job_to_ready_or_blocked()
     {

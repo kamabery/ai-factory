@@ -23,6 +23,9 @@ public interface IJobWork
     /// <summary>Gate-Commands: FACTORY_GATE_CMDS, else the spec's <c>## Gate</c>.</summary>
     IReadOnlyList<GateCommand> GateCommands(Job job);
 
+    /// <summary>Why these gate commands cannot run now: one of them needs Docker, which is off (contract, "Gate", "Docker"). Null when they can.</summary>
+    string? DockerBlock(string id, IReadOnlyList<GateCommand> commands);
+
     /// <summary>
     /// Invoke-Gate: runs the gate in the work dir with the board lock released and records the exit codes and sha on the
     /// job. Null when it ran (green or red), else why not. Callers re-fetch the job.

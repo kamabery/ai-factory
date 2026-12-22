@@ -242,6 +242,21 @@ public class RunnerLoopTests : CommandTestBase
     }
 
     [Fact]
+    public void A_usage_limit_passes_on_the_time_the_run_said_it_resets()
+    {
+        _factory.Add("J-001");
+        _claude.Configure().Run(default!, default!, default!, default!, default!, default!).ReturnsForAnyArgs(_ =>
+        {
+            _factory.Stage("J-001", Stages.Build);
+            return new ClaudeRun(1, JsonNode.Parse("""{"api_error":"usage_limit_reached","result":"limit","session_id":"s-1"}""")!.AsObject(), DateTimeOffset.FromUnixTimeSeconds(1797873600));
+        });
+
+        Sut.Run();
+
+        Assert.Contains("set-stage J-001 ready -By runner -Reason usage-limit -Detail limit -Session s-1 -ResetsAt 2026-12-21T17:20:00.000Z", _factory.Calls);
+    }
+
+    [Fact]
     public void A_429_without_a_session_is_an_escalation()
     {
         _factory.Add("J-001");

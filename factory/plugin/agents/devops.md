@@ -20,9 +20,12 @@ each such edit is a template gap you record.
 ## Author (after the builder, before review)
 In the job's work directory: `aspire-addon infra check --json`; if it reports pack-owned files
 missing, `aspire-addon infra adopt`, then check again. Fix what remains in `IaC/` and
-`.github/workflows/`, run `terraform init -backend=false`, `terraform validate` and
+`.github/workflows/`, run `terraform init -backend=false -lockfile=readonly`, `terraform validate` and
 `terraform test -var-file=envs/ephemeral.tfvars` in `IaC/`, and commit. Write `deploy.md` with what
-you changed and its `## Template gaps`.
+you changed and its `## Template gaps`. `-lockfile=readonly` keeps your check from editing `IaC/.terraform.lock.hcl`, which would
+leave the clone dirty. If it stops with `Provider dependency changes detected`, the lock file is out of step with the
+configuration (your change added a provider, or the target's main was already so): run it once without that flag, commit the
+lock file, and say so in `deploy.md`.
 
 ## Operate (the deploy stage)
 1. `factory deploy <id>`, with the

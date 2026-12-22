@@ -80,7 +80,7 @@ describe('the preview chip', () => {
   const withDeploy = (deploy: Job['deploy']) => job('J-8', 'ready', 0, { deploy })
 
   it('up with its frontend url is live; with only an api it links the OpenAPI document', () => {
-    expect(preview(withDeploy({ status: 'up', urls: { frontend: 'https://fe' } }), now)).toEqual({ status: 'up', label: 'up', url: 'https://fe', live: true })
+    expect(preview(withDeploy({ status: 'up', urls: { frontend: 'https://fe' } }), now)).toEqual({ status: 'up', label: 'up', url: 'https://fe', live: true, opens: true, current: true })
     expect(preview(withDeploy({ status: 'up', urls: { frontend: null, api: 'https://api' } }), now).url).toBe('https://api/openapi/v1.json')
     expect(preview(withDeploy({ status: 'up', urls: null }), now).url).toBeNull()
   })
@@ -88,6 +88,23 @@ describe('the preview chip', () => {
   it('past its auto-destroy time it is expired, not live', () => {
     expect(preview(withDeploy({ status: 'up', destroyAt: at(5) }), now)).toMatchObject({ status: 'expired', live: false })
     expect(preview(withDeploy({ status: 'up', destroyAt: at(50) }), now)).toMatchObject({ status: 'up', live: true })
+  })
+
+  it('is shown only for the current round, unless its destroy failed (spec 38)', () => {
+    const at2 = (deploy: object) => job('J-1', 'build', 0, { round: 2, deploy })
+    expect(preview(at2({ status: 'failed', round: 1 }), now).current).toBe(false)
+    expect(preview(at2({ status: 'failed', round: 2 }), now).current).toBe(true)
+    expect(preview(at2({ status: 'up' }), now).current).toBe(true)
+    expect(preview(at2({ status: 'up', round: 1, destroyError: 'boom' }), now).current).toBe(true)
+  })
+
+  it('a failed deploy that got as far as its addresses can still be opened, a failed destroy not (spec 38)', () => {
+    const urls = { frontend: 'https://fe' }
+    expect(preview(withDeploy({ status: 'failed', urls }), now)).toMatchObject({ live: false, opens: true })
+    expect(preview(withDeploy({ status: 'failed' }), now).opens).toBe(false)
+    expect(preview(withDeploy({ status: 'up', urls }), now).opens).toBe(true)
+    expect(preview(withDeploy({ status: 'up', urls, destroyError: 'boom' }), now).opens).toBe(false)
+    expect(preview(withDeploy({ status: 'down', urls }), now).opens).toBe(false)
   })
 
   it('a failed destroy outranks the timer, until a new destroy runs or the preview is down', () => {

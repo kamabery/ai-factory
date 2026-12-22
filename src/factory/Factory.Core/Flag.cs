@@ -13,4 +13,6 @@ public sealed class Flag(JsonObject node)
     public string? Stage => PsJsonReader.Str(Node["stage"]);
     /// <summary>usage-limit only: claude's session id.</summary>
     public string? Session => PsJsonReader.Str(Node["session"]);
+    /// <summary>usage-limit only: when the limit resets, if claude said.</summary>
+    public string? ResetsAt => PsJsonReader.Str(Node["resetsAt"]);
 }

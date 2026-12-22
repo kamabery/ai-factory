@@ -167,6 +167,20 @@ public class GitCommandsTests : CommandTestBase
     }
 
     [Fact]
+    public void Gate_check_refuses_before_it_runs_anything_while_Docker_is_off_and_asks_only_for_the_named_command()
+    {
+        Head("abc");
+        _work.DockerBlock("J-001", Arg.Is<IReadOnlyList<GateCommand>>(c => c.Any(g => g.Name == "b"))).Returns("Docker is not running, and so on");
+        _shell.Run(Arg.Any<GateCommand>(), Arg.Any<string>()).Returns(new ShellResult(0, ""));
+
+        Assert.Equal("gate-check refused: Docker is not running, and so on",
+            Assert.Throws<FactoryException>(() => GateCheck.Run(Args("gate-check", "J-001"), FakeSession.With(Jobs.New("J-001", "build")))).Message);
+        _shell.DidNotReceiveWithAnyArgs().Run(default!, default!);
+
+        Assert.Equal(0, GateCheck.Run(Args("gate-check", "J-001", "a"), FakeSession.With(Jobs.New("J-001", "build"))).ExitCode);
+    }
+
+    [Fact]
     public void Gate_check_runs_only_the_named_command_and_refuses_an_unknown_name()
     {
         Head("abc");

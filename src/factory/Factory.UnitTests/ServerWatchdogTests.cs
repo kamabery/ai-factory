@@ -84,7 +84,7 @@ public class ServerWatchdogTests : ServerTestBase
         var written = new DateTimeOffset(Files.Stat(RunnerLock)!.LastWriteTicks, TimeSpan.Zero);
         var clock = new Microsoft.Extensions.Time.Testing.FakeTimeProvider(written.AddSeconds(2));
 
-        new Factory.Server.Watchdog(Board, Paths, Files, Launcher, Runner, Leases, Factory, Procs, Ideas, Opts, clock, Microsoft.Extensions.Logging.Abstractions.NullLogger<Factory.Server.Watchdog>.Instance).Tick();
+        new Factory.Server.Watchdog(Board, Paths, Files, Launcher, Runner, Leases, Factory, Procs, Ideas, Gate, Opts, clock, Microsoft.Extensions.Logging.Abstractions.NullLogger<Factory.Server.Watchdog>.Instance).Tick();
 
         Launcher.DidNotReceive().StartDetached(Arg.Is<IReadOnlyList<string>>(a => a[0] == "runner" || a[0] == "idea-turn"));
     }
@@ -116,6 +116,38 @@ public class ServerWatchdogTests : ServerTestBase
         Clock.Advance(TimeSpan.FromSeconds(30));
         dog.Tick();
         Launcher.Received(1).StartDetached(Arg.Is<IReadOnlyList<string>>(a => a.SequenceEqual(new[] { "sync-prs" })));
+    }
+
+    private void Limited(string? resetsAt) => Files.Put(Path.Combine(Home, "board.json"),
+        "{\"jobs\":[{\"id\":\"J-001\",\"stage\":\"blocked\",\"flag\":{\"reason\":\"usage-limit\"" + (resetsAt is null ? "" : $",\"resetsAt\":\"{resetsAt}\"") + "}}],\"ideas\":[]}");
+
+    [Theory]
+    [InlineData("2026-11-10T11:58:00.000Z", 1)]
+    [InlineData("2026-11-10T11:58:01.000Z", 0)]
+    [InlineData(null, 0)]
+    public void Resumes_a_usage_limited_job_two_minutes_after_its_limit_reset(string? resetsAt, int times)
+    {
+        Limited(resetsAt);
+
+        Dog.Tick();
+
+        Factory.Received(times).Run("resume", "J-001", "-By", "watchdog");
+    }
+
+    [Fact]
+    public void Leaves_a_limited_job_that_is_merging_or_while_another_write_runs()
+    {
+        Limited("2026-11-10T11:00:00.000Z");
+        var dog = Dog;
+
+        using (Gate.Merge("J-001")) dog.Tick();
+        Clock.Advance(TimeSpan.FromSeconds(10));
+        using (Gate.Enter()) dog.Tick();
+        Factory.DidNotReceive().Run("resume", "J-001", "-By", "watchdog");
+
+        Clock.Advance(TimeSpan.FromSeconds(10));
+        dog.Tick();
+        Factory.Received(1).Run("resume", "J-001", "-By", "watchdog");
     }
 
     [Fact]

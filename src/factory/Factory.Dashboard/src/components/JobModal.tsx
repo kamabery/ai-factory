@@ -1,13 +1,13 @@
 import { useEffect, useRef, useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
-import { POLL_MS, useData } from '@/app/data'
+import { POLL_MS, useData, useMerging } from '@/app/data'
 import { useUi } from '@/app/ui'
 import { Button } from '@/components/ui/button'
 import { control } from '@/components/ui/control'
 import { api, enc, getJson, getText } from '@/lib/api'
 import { blockedFromDeploy, BUILDING, preview, usageLimited } from '@/lib/board'
 import { cn } from '@/lib/cn'
-import { FLAG_MEANS } from '@/lib/flags'
+import { FLAG_MEANS, resetTime } from '@/lib/flags'
 import { md } from '@/lib/markdown'
 import type { FactoryEvent, Job } from '@/lib/types'
 import { Actions, Body, CloseButton, FlagBox, Head, Md, SubMeta, Tabs, Title } from './Modal'
@@ -51,6 +51,7 @@ export function JobModal({ id, focusRework }: { id: string; focusRework: boolean
 
 function JobHead({ j, focusRework }: { j: Job; focusRework: boolean }) {
   const { moving, move, closeModal, toast, isDirty, refresh } = useUi()
+  const merging = useMerging(j.id)
   const [now] = useState(() => Date.now())
   const [note, setNote] = useState('')
   const [busy, setBusy] = useState<string | null>(null)
@@ -58,9 +59,10 @@ function JobHead({ j, focusRework }: { j: Job; focusRework: boolean }) {
   useEffect(() => { if (focusRework) setTimeout(() => noteRef.current?.focus(), 50) }, [focusRework])
 
   const flag = j.flag
-  const live = j.deploy?.status ? preview(j, now) : null
+  const shown = j.deploy?.status ? preview(j, now) : null
+  const live = shown?.current ? shown : null
   const workbook = live?.live && j.deploy?.urls?.workbook
-  const previewBtn = live?.live && live.url && <>
+  const previewBtn = live?.opens && live.url && <>
     <a className="button" id="preview-btn" href={live.url} target="_blank" rel="noopener">{btn('Open preview')}</a>
     {workbook && <a className="button" id="observability-btn" href={workbook} target="_blank" rel="noopener">{btn('Open observability')}</a>}
   </>
@@ -93,13 +95,13 @@ function JobHead({ j, focusRework }: { j: Job; focusRework: boolean }) {
     try { await navigator.clipboard.writeText([...(m?.added ?? []), ...(m?.modified ?? [])].join('\n')); toast('Paths copied') } catch { toast('Copy failed', true) }
   }
 
-  const discard = <Button id="discard-btn" variant="danger" disabled={moving.has(j.id)} onClick={() => move(j.id, 'discarded')}>Discard</Button>
+  const discard = <Button id="discard-btn" variant="danger" disabled={moving.has(j.id) || merging} onClick={() => move(j.id, 'discarded')}>Discard</Button>
   const resume = usageLimited(j) && <Button id="resume-btn" disabled={busy === 'resume'} onClick={() => post('resume', 'resuming')}>Resume</Button>
   let actions = null
   if (j.stage === 'backlog') actions = moving.has(j.id)
     ? <><Button id="approve-btn" loading>Approving…</Button>{discard}</>
     : <><Button id="approve-btn" onClick={approve}>Approve</Button>{discard}</>
-  if (j.stage === 'ready') actions = <>{resume}{previewBtn}{prBtn}<Button id="merge-btn" disabled={busy === 'merge'} onClick={() => run('merge', () => move(j.id, 'done'))}>{busy === 'merge' ? 'Merging…' : 'Merge (Done)'}</Button>{discard}</>
+  if (j.stage === 'ready') actions = <>{resume}{previewBtn}{prBtn}<Button id="merge-btn" disabled={merging || busy === 'merge'} onClick={() => run('merge', () => move(j.id, 'done'))}>{merging || busy === 'merge' ? 'Merging…' : 'Merge (Done)'}</Button>{discard}</>
   if (j.stage === 'blocked') actions = <>{resume}{previewBtn}{prBtn}
     {!usageLimited(j) && blockedFromDeploy(j) && <Button id="redeploy-btn" disabled={busy === 'redeploy'} onClick={() => post('redeploy', 'retrying deploy')}>Retry deploy</Button>}{discard}</>
 
@@ -116,6 +118,7 @@ function JobHead({ j, focusRework }: { j: Job; focusRework: boolean }) {
       {flag && (
         <FlagBox data-flagbox>
           <b>{flag.reason}</b>{FLAG_MEANS[flag.reason] && `: ${FLAG_MEANS[flag.reason]}`}
+          {flag.resetsAt && <div>The limit resets {resetTime(flag.resetsAt)}; the factory resumes it by itself two minutes later.</div>}
           {flag.why ? <Md html={md(flag.why)} /> : <div>{flag.detail}</div>}
         </FlagBox>
       )}
@@ -136,7 +139,7 @@ function JobHead({ j, focusRework }: { j: Job; focusRework: boolean }) {
           <textarea id="rework-note" ref={noteRef} rows={2} value={note} onChange={(e) => setNote(e.target.value)}
             placeholder="Rework: what should change? The note goes to the builder."
             className={cn(control, 'font-mono text-[12.5px]')} />
-          <Actions><Button id="rework-btn" variant="secondary" disabled={busy === 'rework' || !note.trim()} title={note.trim() ? undefined : 'Write what should change first'}
+          <Actions><Button id="rework-btn" variant="secondary" disabled={merging || busy === 'rework' || !note.trim()} title={note.trim() ? undefined : 'Write what should change first'}
             onClick={rework}>{busy === 'rework' ? 'Reworking…' : 'Rework'}</Button></Actions>
         </div>
       )}

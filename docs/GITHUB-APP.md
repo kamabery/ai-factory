@@ -71,7 +71,7 @@ Every `warn` or `fail` line is followed by a `fix:` line that says what to do.
 | `... is installed on selected repositories` | The installation's settings page (in the fix line): Repository access → **All repositories** |
 | `the installation on <owner> lacks <permission>` | The App's permissions changed (`github-app.json`): accept them on the installation's settings page |
 | `github: GitHub 401 (GET /app)` | The App or its key is gone: run `factory init` again |
-| A job escalated with `GitHub refused to create <repo> (...); create it, empty, then approve the job again` | Create the repo yourself, private and empty, on the owner; then approve the job again |
+| A job escalated with `GitHub refused to create <repo> (...); create it, empty, then Rework the job` | Create the repo yourself, private and empty, on the owner; then **Rework** the job (from Ready for review; a Rework needs a note) |
 | `env-secrets: still in .env: GITHUB_APP_PRIVATE_KEY, ...` | `factory init --move-env-secrets` copies them to the store and comments them out |
 
 A `github-permission` flag on a deploy names the permission the App lacks. Add it in the App's settings

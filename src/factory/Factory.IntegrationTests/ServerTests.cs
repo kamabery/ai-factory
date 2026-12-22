@@ -56,6 +56,25 @@ public sealed class ServerTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task While_a_job_merges_reads_are_answered_its_own_writes_refused_and_a_held_write_gate_stops_no_read()
+    {
+        var gate = _app!.Services.GetRequiredService<WriteGate>();
+        using var soon = new CancellationTokenSource(TimeSpan.FromSeconds(20));
+        using (gate.Merge("J-001"))
+        {
+            Assert.Equal("""["J-001"]""", (await Get("/api/merging")).Body);
+            using var resume = await _http.PostAsync("/api/jobs/J-001/resume", null, soon.Token);
+            Assert.Equal((409, """{"ok":false,"message":"J-001 is merging"}"""), ((int)resume.StatusCode, await resume.Content.ReadAsStringAsync(soon.Token)));
+        }
+        using (gate.Enter())
+        {
+            using var read = await _http.GetAsync("/api/lessons", soon.Token);
+            Assert.Equal(200, (int)read.StatusCode);
+        }
+        Assert.Equal("[]", (await Get("/api/merging")).Body);
+    }
+
+    [Fact]
     public async Task An_unknown_route_or_a_bad_id_is_a_json_404()
     {
         Assert.Equal((404, "application/json; charset=utf-8", """{"ok":false,"message":"not found"}"""),

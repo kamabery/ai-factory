@@ -1,16 +1,14 @@
 using System.Text;
+using System.Text.Json.Nodes;
+using System.Text.RegularExpressions;
 
 namespace Factory.Server;
 
 /// <summary>The contract's "Dashboard API" table, mapped. Anything else is a 404 with <c>{ ok, message }</c>.</summary>
-public static class DashboardRoutes
+public static partial class DashboardRoutes
 {
     private const string Job = "{id:regex(^[A-Z]+-\\d+$)}";
     private const string Session = "{sid:regex(^S-\\d+$)}";
-
-    // serve.ps1 answered one request at a time. Session writes read, change and write session.json, so the API keeps
-    // that order; static reads (the board poll, run logs) are served alongside. The watchdog's session sweep takes it too.
-    internal static readonly SemaphoreSlim ApiGate = new(1, 1);
 
     public static WebApplication MapDashboard(this WebApplication app, bool requireSignin = false)
     {
@@ -22,15 +20,22 @@ public static class DashboardRoutes
                 await ReplyWriter.WriteAsync(ctx, Reply.BadPath());
                 return;
             }
-            var api = ctx.Request.Path.StartsWithSegments("/api");
-            if (api) await ApiGate.WaitAsync(ctx.RequestAborted);
+            // Writes take the gate, except a move: it may be a merge, so IdeaSessions.Move takes it itself.
+            var gate = ctx.RequestServices.GetRequiredService<WriteGate>();
+            var write = ctx.Request.Path.StartsWithSegments("/api") && !HttpMethods.IsGet(ctx.Request.Method) && !HttpMethods.IsHead(ctx.Request.Method);
+            var job = JobPath().Match(ctx.Request.Path.Value ?? "");
+            using var held = write && job.Groups[2].Value != "move" ? await gate.EnterAsync(ctx.RequestAborted) : null;
+            if (held is not null && gate.IsMerging(job.Groups[1].Value))
+            {
+                await ReplyWriter.WriteAsync(ctx, IdeaSessions.IsMerging(job.Groups[1].Value));
+                return;
+            }
             try { await next(ctx); }
             catch (Exception e) when (!ctx.Response.HasStarted)
             {
                 app.Logger.LogWarning("{Method} {Path}: {Message}", ctx.Request.Method, ctx.Request.Path, e.Message);
                 await ReplyWriter.WriteAsync(ctx, Reply.Error(500, e.Message));
             }
-            finally { if (api) ApiGate.Release(); }
         });
 
         Get(app, "/", (StaticFiles f) => f.Index());
@@ -53,6 +58,7 @@ public static class DashboardRoutes
         app.MapPost("/api/platform/start", (HttpContext ctx, PlatformApi p) => ReplyWriter.WriteAsync(ctx, p.Start()));
         app.MapPost("/api/platform/sleep", (HttpContext ctx, PlatformApi p) => ReplyWriter.WriteAsync(ctx, p.Sleep()));
 
+        Get(app, "/api/merging", (WriteGate g) => Reply.Data(new JsonArray([.. g.Merging.Select(id => (JsonNode)id)])));
         Get(app, "/api/lessons", (ReadsApi r) => r.Lessons());
         Map(app, "POST", $"/api/lessons/{Job}/mark", (ReadsApi r, string id, string body) => r.MarkLesson(id, body));
         Get(app, "/api/evals", (ReadsApi r) => r.Evals());
@@ -81,6 +87,9 @@ public static class DashboardRoutes
         app.MapFallback((HttpContext ctx) => ReplyWriter.WriteAsync(ctx, Reply.NotFound()));
         return app;
     }
+
+    /// <summary>/api/jobs/&lt;id&gt;/&lt;action&gt;: the job a write is about.</summary>
+    [GeneratedRegex("^/api/jobs/([^/]+)/([^/]+)$", RegexOptions.IgnoreCase)] private static partial Regex JobPath();
 
     private static void Get<T>(WebApplication app, string pattern, Func<T, Reply> handler) where T : notnull =>
         app.MapGet(pattern, (HttpContext ctx, T svc) => ReplyWriter.WriteAsync(ctx, handler(svc)));
