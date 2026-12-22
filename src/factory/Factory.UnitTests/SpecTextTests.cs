@@ -241,4 +241,16 @@ public class SpecTextTests
     {
         Assert.Null(SpecText.EventsDecision(Lines($"# Spec: S\n{body}\n")));
     }
+    // Spec 30: the - Design: line under ## Design.
+    [Theory]
+    [InlineData("## Design\n- Design: prototype I-004", "prototype I-004", "I-004")]
+    [InlineData("## Design\n* Design: new  ", "new", null)]
+    [InlineData("## Design\n- Design: something else", "something else", null)]
+    [InlineData("## Scope\n- Design: new", null, null)]
+    [InlineData("## Risks\n- none", null, null)]
+    public void The_design_line_and_the_prototype_it_names(string body, string? line, string? idea)
+    {
+        var value = SpecText.DesignLine(Lines($"# Spec: S\n{body}\n## Risks\n- none"));
+        Assert.Equal((line, idea), (value, SpecText.DesignPrototype(value)));
+    }
 }

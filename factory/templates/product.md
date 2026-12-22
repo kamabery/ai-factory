@@ -15,6 +15,11 @@
      dashboard of the sample resource (and why). Never "not sure". The first feature's specs copy this line. -->
 - Home: <replace | redirect | keep>: <detail>
 
+## Prototype
+<!-- Spec 30: `- Prototype: yes - <why>` to design the app's Home and key screens for the human to approve while the
+     scaffold builds (the approved prototype is the app's direction), or `- Prototype: no - <why>`. Required. -->
+- Prototype: <yes | no> - <why>
+
 ## Features
 <!-- 1 to 10, in the order to build them. Each is a ### heading (a short name, unique) and a paragraph saying
      what a user can do once it is built, and what is out of it. The first is the one that makes the app useful. -->

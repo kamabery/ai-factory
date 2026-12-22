@@ -1,3 +1,5 @@
+import { useData } from '@/app/data'
+import { PrototypeLink } from './PrototypeLink'
 import { useLayoutEffect, useRef, useState } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { keys, POLL_MS, useConfig } from '@/app/data'
@@ -19,7 +21,7 @@ export type SessionFile = {
   /** A New repo session (spec 22); a feature session started from a repo idea has `from` and `feature`. */
   kind?: string | null; from?: string | null; feature?: string | null
   costUsd?: number; idea?: string | null; bootstrap?: string | null; error?: string
-  pending?: { id: string; name: string; input?: { questions?: Question[]; markdown?: string } & Partial<Scaffold> } | null
+  pending?: { id: string; name: string; input?: { questions?: Question[]; markdown?: string; summary?: string } & Partial<Scaffold> } | null
   specs?: SpecEntry[]
 }
 type Sess = { s: SessionFile; chat: ChatMessage[]; stream: StreamEvent[] }
@@ -75,6 +77,9 @@ export function SessionModal({ id }: { id: string }) {
   const sessApi = useSessApi(id)
   const [busy, setBusy] = useState(false)
   const canClose = s && s.status !== 'running' && s.status !== 'closed'
+  const { board } = useData()
+  // The prototype opens beside Abandon once it has a file, and stays there once approved (spec 30).
+  const prototype = s?.idea && ((phase?.name === 'prototype' && (phase.files ?? 0) > 0) || board.ideas.some((i) => i.id === s.idea && i.prototype === 'approved')) ? s.idea : null
   const closeSession = async () => {
     const { r } = await sessApi('close', { failed: true, reason: 'closed in session before every spec was decided' })
     if (r.ok) { toast(`${id} closed`); closeModal(true); await refresh() }
@@ -92,8 +97,11 @@ export function SessionModal({ id }: { id: string }) {
           {' · '}<span data-cost>{money(s?.costUsd)}</span>
           {canClose && <> · <Button id="s-close" variant="danger" size="sm" onClick={closeSession}>Close session</Button></>}
         </SubMeta>
-        {canClose && (
-          <Actions><Button id="session-abandon-btn" variant="danger" disabled={busy} onClick={() => { setBusy(true); abandon(id, true) }}>Abandon</Button></Actions>
+        {(canClose || prototype) && (
+          <Actions>
+            {prototype && <PrototypeLink idea={prototype} />}
+            {canClose && <Button id="session-abandon-btn" variant="danger" disabled={busy} onClick={() => { setBusy(true); abandon(id, true) }}>Abandon</Button>}
+          </Actions>
         )}
       </Head>
       <Body>
@@ -141,6 +149,7 @@ function SessionActions({ id, s, sessApi }: { id: string; s: SessionFile; sessAp
         : p?.name === 'propose_scaffold' ? <ScaffoldForm key={p.id} proposal={p.input ?? {}} hasTarget={!!s.target} sessApi={sessApi} />
         : p?.name === 'submit_brief' ? <BriefForm key={p.id} markdown={p.input?.markdown ?? ''} sessApi={sessApi} />
         : p?.name === 'submit_product' ? <BriefForm key={p.id} markdown={p.input?.markdown ?? ''} sessApi={sessApi} what="product" />
+        : p?.name === 'submit_prototype' ? <PrototypeForm key={p.id} summary={p.input?.summary ?? ''} sessApi={sessApi} />
         : specs.length ? <SpecsForm id={id} s={s} sessApi={sessApi} /> : null}
       {!p && (
         <Actions className="items-end">
@@ -243,6 +252,29 @@ function BriefForm({ markdown, sessApi, what = 'brief' }: { markdown: string; se
       <Actions>
         <Button id="s-confirm-brief" disabled={busy} onClick={confirm}>Confirm {what}</Button>
         <Button id="s-correct" variant="secondary" onClick={() => (correction.trim() ? sessApi('reply', { text: correction.trim() }) : toast('Say what to correct', true))}>Send correction</Button>
+      </Actions>
+    </>
+  )
+}
+
+/** A shown prototype (spec 30): Approve, which goes on to the specs, or what to change, which Claude redesigns from. */
+function PrototypeForm({ summary, sessApi }: { summary: string; sessApi: SessApi }) {
+  const { toast } = useUi()
+  const [change, setChange] = useState('')
+  const [busy, setBusy] = useState(false)
+  const approve = async () => {
+    setBusy(true)
+    const { r } = await sessApi('prototype/approve')
+    if (r.ok) toast('Prototype approved'); else setBusy(false)
+  }
+  return (
+    <>
+      <p>Try the prototype with <b>Open prototype</b> above. Approve it, and the specs build to it, or say what to change.</p>
+      {summary && <Md html={md(summary)} data-prototype-summary className="mb-2 rounded-surface border border-border-subtle px-3.5 py-1" />}
+      <textarea id="s-prototype-change" rows={3} value={change} onChange={(e) => setChange(e.target.value)} placeholder="What should change?" className={control} />
+      <Actions>
+        <Button id="s-approve-prototype" disabled={busy} onClick={approve}>Approve prototype</Button>
+        <Button id="s-change-prototype" variant="secondary" onClick={() => (change.trim() ? sessApi('reply', { text: change.trim() }) : toast('Say what to change', true))}>Change</Button>
       </Actions>
     </>
   )

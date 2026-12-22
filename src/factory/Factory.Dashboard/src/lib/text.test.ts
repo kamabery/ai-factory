@@ -75,6 +75,8 @@ describe('idea sessions', () => {
     expect(toolLine({ name: 'revise_spec', input: { k: 2 } })).toBe('▸ revised spec 2')
     expect(toolLine({ name: 'read_file', input: { path: 'README.md' } })).toBe('▸ read_file(README.md)')
     expect(toolLine({ name: 'grep' })).toBe('▸ grep()')
+    expect(toolLine({ name: 'write_prototype', input: { files: [{}, {}] } })).toBe('▸ wrote the prototype (2 files)')
+    expect(toolLine({ name: 'submit_prototype', input: { summary: 's' } })).toBe('▸ showed the prototype')
   })
 
   it('the log shows the human, Claude, tools, the confirmed brief and errors; the live turn comes from the stream', () => {
@@ -106,6 +108,11 @@ describe('idea sessions', () => {
       { kind: 'claude', text: 'ing', live: true },
     ])
     expect(sessionLog({ text: 't', status: 'idle' }, [], stream)).toEqual([])
+    // Spec 30: Approve on the prototype, and a change asked for it.
+    const shown = (answer: string) => [{ role: 'assistant', content: [{ type: 'tool_use', id: 'p', name: 'submit_prototype', input: {} }] },
+      { role: 'user', content: [{ type: 'tool_result', tool_use_id: 'p', content: answer }] }]
+    expect(sessionLog({ text: 't', status: 'idle' }, shown('The human approved the prototype. Now be the spec-writer.'), []).at(-1)).toEqual({ kind: 'tool', text: '✓ prototype approved' })
+    expect(sessionLog({ text: 't', status: 'idle' }, shown('bigger table'), []).at(-1)).toEqual({ kind: 'you', text: 'bigger table' })
     expect(sessionLog({ text: 't', status: 'running' }, [], [])).toEqual([{ kind: 'claude', text: '', live: true }])
   })
 

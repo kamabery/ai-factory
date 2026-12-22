@@ -32,7 +32,14 @@ public sealed class IdeaToolsTests : IDisposable
     private void Session(string json) =>
         _files.SaveSession("S-001", JsonNode.Parse(json.Replace("CHECKOUT", _target.Replace("\\", "\\\\")))!.AsObject());
 
-    private ToolAnswer Call(string name, string input) => new IdeaTools(_files, "S-001").Call(name, JsonNode.Parse(input)!.AsObject());
+    private bool _approved;
+    private string _ideas = "[]";
+
+    private JsonObject Board() => JsonNode.Parse(_approved ? """{"jobs":[],"ideas":[{"id":"I-001","prototype":"approved"}]}""" : $$"""{"jobs":[],"ideas":{{_ideas}}}""")!.AsObject();
+
+    private ToolAnswer Call(string name, string input) => new IdeaTools(_files, "S-001", Board).Call(name, JsonNode.Parse(input)!.AsObject());
+
+    private static JsonObject Obj(string json) => JsonNode.Parse(json)!.AsObject();
 
     private static string Json(string s) => System.Text.Json.JsonSerializer.Serialize(s);
 
@@ -232,5 +239,96 @@ public sealed class IdeaToolsTests : IDisposable
 
         Assert.Equal(new ToolAnswer(missing, true), Call("revise_spec", $$"""{"k":2,"markdown":{{half}}}"""));
         Assert.Equal(new ToolAnswer("spec 2 revised"), Call("revise_spec", $$"""{"k":2,"markdown":{{none}}}"""));
+    }
+    // Spec 30: the prototype phase writes self-contained screens into the idea's state, then shows them.
+    private string Prototype => _dir["state/ideas/I-001/prototype"];
+
+    private void Brief(string decision) =>
+        File.WriteAllText(Directory.CreateDirectory(_dir["state/ideas/I-001"]).FullName + "/brief.md", $"# Brief: x\n## Prototype\n- Prototype: {decision} - why\n");
+
+    private const string Screens = """{"files":[{"path":"index.html","content":"<h1>Books</h1>"},{"path":"css/app.css","content":"h1{}"}]}""";
+
+    [Fact]
+    public void Write_prototype_replaces_the_ideas_prototype_while_its_brief_says_yes_and_it_is_not_approved()
+    {
+        Session("""{"id":"S-001","target":"a/b","checkout":"CHECKOUT","idea":"I-001","specs":[]}""");
+        Brief("yes");
+        Directory.CreateDirectory(Path.Combine(Prototype, "old"));
+        File.WriteAllText(Path.Combine(Prototype, "old", "gone.html"), "stale");
+
+        Assert.Equal(new ToolAnswer("wrote 2 prototype file(s); call submit_prototype to show them"), Call("write_prototype", Screens));
+
+        Assert.Equal(["css/app.css", "index.html"], Directory.GetFiles(Prototype, "*", SearchOption.AllDirectories)
+            .Select(f => Path.GetRelativePath(Prototype, f).Replace('\\', '/')).Order());
+        Assert.Equal("<h1>Books</h1>", File.ReadAllText(Path.Combine(Prototype, "index.html")));
+    }
+
+    [Fact]
+    public void A_product_says_yes_for_a_repo_idea()
+    {
+        Session("""{"id":"S-001","target":"a/b","kind":"repo","idea":"I-001","specs":[]}""");
+        File.WriteAllText(Directory.CreateDirectory(_dir["state/ideas/I-001"]).FullName + "/product.md", "# Product: x\n## Prototype\n- Prototype: yes - a new app\n");
+
+        Assert.False(Call("write_prototype", Screens).IsError);
+    }
+
+    [Fact]
+    public void Write_prototype_is_refused_outside_the_prototype_phase_and_for_a_bad_upload()
+    {
+        const string phase = "write_prototype is only for the prototype phase: after the human confirms a brief or product that says '- Prototype: yes', and until they approve the prototype";
+        Assert.Equal(new ToolAnswer(phase, true), Call("write_prototype", Screens));
+        Session("""{"id":"S-001","target":"a/b","checkout":"CHECKOUT","idea":"I-001","specs":[]}""");
+        Brief("no");
+        Assert.Equal(new ToolAnswer(phase, true), Call("write_prototype", Screens));
+        Brief("yes");
+        _approved = true;
+        Assert.Equal(new ToolAnswer(phase, true), Call("write_prototype", Screens));
+        _approved = false;
+
+        Assert.Equal(new ToolAnswer("'../x.html' must be a relative path inside the prototype ending in .html, .css, .js, .svg or .json", true),
+            Call("write_prototype", """{"files":[{"path":"../x.html","content":"x"}]}"""));
+        Assert.False(Directory.Exists(Prototype));
+    }
+
+    [Fact]
+    public void Submit_prototype_needs_an_index_html_and_then_ends_the_turn()
+    {
+        Session("""{"id":"S-001","target":"a/b","checkout":"CHECKOUT","idea":"I-001","specs":[]}""");
+        Brief("yes");
+        var tools = new IdeaTools(_files, "S-001", Board);
+
+        Assert.Equal(new ToolAnswer("there is no prototype to show: write ideas/I-001/prototype/index.html with write_prototype first", true),
+            tools.Call("submit_prototype", Obj("""{"summary":"two screens"}""")));
+        tools.Call("write_prototype", Obj("""{"files":[{"path":"index.html","content":"<h1>x</h1>"}]}"""));
+        Assert.Equal(new ToolAnswer(IdeaTools.Shown), tools.Call("submit_prototype", Obj("""{"summary":"two screens"}""")));
+        Assert.Equal("submit_prototype", (string?)_files.Session("S-001")!["pending"]!["name"]);
+    }
+    // Spec 30: once the idea's prototype is approved, the spec set builds to it; a - Design: line is one of two forms.
+    [Fact]
+    public void An_approved_prototype_needs_a_spec_built_to_it_and_a_design_line_is_one_of_two_forms()
+    {
+        Session("""{"id":"S-001","target":"a/b","checkout":"CHECKOUT","idea":"I-001","scaffold":null,"specs":[]}""");
+        _approved = true;
+        var plain = Json("# Spec: Api\n");
+        var built = Json("# Spec: Loans\n## Design\n- Design: prototype I-001\n");
+        const string need = "this idea's prototype is approved, so the spec that builds its screens needs '## Design' with '- Design: prototype I-001'";
+
+        Assert.Equal(new ToolAnswer(need, true), Call("submit_specs", $$"""{"specs":[{"k":1,"markdown":{{plain}}}]}"""));
+        Assert.Equal(new ToolAnswer("spec 2 has a '- Design:' line that is neither 'prototype I-NNN' nor 'new'", true),
+            Call("submit_specs", $$"""{"specs":[{"k":1,"markdown":{{built}}},{"k":2,"markdown":{{Json("# Spec: B\n## Design\n- Design: pretty\n")}}}]}"""));
+        Assert.Equal(new ToolAnswer("wrote 2 spec(s); the human now decides each one in the panel"),
+            Call("submit_specs", $$"""{"specs":[{"k":1,"markdown":{{built}}},{"k":2,"markdown":{{plain}}}]}"""));
+
+        Assert.Equal(new ToolAnswer(need, true), Call("revise_spec", $$"""{"k":1,"markdown":{{plain}}}"""));
+        Assert.Equal(new ToolAnswer("spec 2 revised"), Call("revise_spec", $$"""{"k":2,"markdown":{{Json("# Spec: B\n## Design\n- Design: new\n")}}}"""));
+    }
+
+    [Fact]
+    public void Without_an_approved_prototype_a_spec_set_needs_no_design_line()
+    {
+        Session("""{"id":"S-001","target":"a/b","checkout":"CHECKOUT","idea":"I-001","scaffold":null,"specs":[]}""");
+        _ideas = """[{"id":"I-001"}]""";
+
+        Assert.False(Call("submit_specs", $$"""{"specs":[{"k":1,"markdown":{{Json("# Spec: Api\n")}}}]}""").IsError);
     }
 }

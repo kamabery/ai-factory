@@ -42,9 +42,11 @@ public abstract class ServerTestBase : CommandTestBase
 
     protected SessionFiles Sessions => new(Paths, Files, Procs, Opts, Clock);
 
-    protected IdeaSessions Ideas => new(Factory, Launcher, Paths, Files, Settings, Board, Sessions, Jobs, Sync, State, Opts, Clock, new ProductReads(Factory, Clock));
+    protected IdeaSessions Ideas => new(Factory, Launcher, Paths, Files, Settings, Board, Sessions, Jobs, Sync, State, Opts, Clock, new ProductReads(Factory, Clock), Prototypes);
 
-    protected ReadsApi Reads => new(Factory, Paths, Files, Settings, Procs, Board);
+    protected ReadsApi Reads => new(Factory, Paths, Files, Settings, Procs, Board, Prototypes);
+
+    protected Prototypes Prototypes => new(Paths, Files, Board);
 
     protected Watchdog Dog => new(Board, Paths, Files, Launcher, Runner, Leases, Factory, Procs, Ideas, Opts, Clock, NullLogger<Watchdog>.Instance);
 

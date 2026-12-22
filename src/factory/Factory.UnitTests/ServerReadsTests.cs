@@ -84,7 +84,7 @@ public class ServerReadsTests : ServerTestBase
 
         Assert.Equal("""[{"id":"J-010"},{"id":"J-002"}]""", Reads.Evals().Body);
         Assert.Equal("""[{"id":"J-001"}]""", Reads.Lessons().Body);
-        Assert.Equal("[]", new ReadsApi(Factory, Paths, new MemoryFiles(), Settings, Procs, Board).Evals().Body);
+        Assert.Equal("[]", new ReadsApi(Factory, Paths, new MemoryFiles(), Settings, Procs, Board, Prototypes).Evals().Body);
     }
 
     [Fact]

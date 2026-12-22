@@ -22,6 +22,12 @@ the spec needs, for the human to rework with.>
 - `dotnet test <name>.slnx` → exit <code>
 - `npm run build` (src/ui/react) → exit <code>
 
+## Design
+<!-- Only for a spec with a `- Design:` line (spec 30); otherwise delete this section. -->
+- Built to: <prototype I-NNN (the job's prototype/) | a new direction chosen with /aspire-starter:frontend-design>
+- Recorded in: docs/DESIGN.md §9 <what it now says: subject, typefaces, palette intent, composition>
+- Task first: <how the primary task stays the most visible thing, with no hero and no added click>
+
 ## Acceptance criteria status
 - AC1: <met / not met> — <where it is proven>
 

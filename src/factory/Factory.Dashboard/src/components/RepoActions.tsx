@@ -22,11 +22,12 @@ export const productQuery = (i: Pick<Idea, 'id' | 'features' | 'edits'>) => ({
 })
 
 /** The New repo chip and its four steps, the current one lit (contract, "The phase"). */
-export function RepoSteps({ phase }: { phase: Phase }) {
+/** A repo idea's steps; `prototype` adds Prototype after Grill (spec 30). */
+export function RepoSteps({ phase, prototype = false }: { phase: Phase; prototype?: boolean }) {
   return (
     <div className="meta">
       <span data-repo-chip className="chip kind border-brand text-brand">New repo</span>
-      {phaseSteps(phase, null, true).map((st) => (
+      {phaseSteps(phase, null, true, prototype || phase.name === 'prototype').map((st) => (
         <span key={st.key} data-repo-step data-state={st.state}
           className={cn('text-xs', st.state === 'now' ? 'font-semibold text-brand' : st.state === 'done' ? 'text-content' : 'text-content-muted')}>
           {st.label}

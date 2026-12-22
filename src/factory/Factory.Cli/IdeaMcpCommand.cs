@@ -1,6 +1,7 @@
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using Factory.Cli.Abstractions;
+using Factory.Store.Abstractions;
 
 namespace Factory.Cli;
 
@@ -9,7 +10,7 @@ namespace Factory.Cli;
 /// claude (contract, "Idea sessions", Tools). Newline-delimited JSON-RPC 2.0 on stdin and stdout; nothing else is
 /// written to stdout. It lives for one turn, so a UI tool ends the tools for the rest of it.
 /// </summary>
-public sealed class IdeaMcpCommand(IdeaFiles files) : IStandaloneCommand
+public sealed class IdeaMcpCommand(IdeaFiles files, IFactoryStore store) : IStandaloneCommand
 {
     public string Name => "idea-mcp";
 
@@ -20,7 +21,7 @@ public sealed class IdeaMcpCommand(IdeaFiles files) : IStandaloneCommand
             stderr.WriteLine("factory: usage: idea-mcp <session>");
             return 2;
         }
-        var tools = new IdeaTools(files, args[0]);
+        var tools = new IdeaTools(files, args[0], Board);
         while (stdin.ReadLine() is { } line)
         {
             if (line.Trim().Length == 0) continue;
@@ -63,6 +64,13 @@ public sealed class IdeaMcpCommand(IdeaFiles files) : IStandaloneCommand
             }
         }
         return 0;
+    }
+
+    /// <summary>The board, for the prototype and design rules (spec 30): read under the board lock and let go at once.</summary>
+    private JsonObject Board()
+    {
+        using var board = store.Open();
+        return (JsonObject)board.Board.DeepClone();
     }
 
     private static JsonObject Error(int code, string message) => new() { ["code"] = code, ["message"] = message };

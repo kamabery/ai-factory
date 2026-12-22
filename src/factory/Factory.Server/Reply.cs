@@ -6,7 +6,8 @@ using Factory.Server.Abstractions;
 namespace Factory.Server;
 
 /// <summary>One response, as serve.ps1's Send, Send-Result and Send-File wrote it: a body, or a file to serve.</summary>
-public sealed record Reply(int Status, string Body, string Type = "application/json", string? FilePath = null)
+/// <param name="Headers">Response headers beyond the usual ones (a prototype's policy, spec 30).</param>
+public sealed record Reply(int Status, string Body, string Type = "application/json", string? FilePath = null, IReadOnlyDictionary<string, string>? Headers = null)
 {
     internal static readonly JsonSerializerOptions Json = new() { Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping };
 

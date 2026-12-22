@@ -23,7 +23,7 @@ public class ServerEpicFlowTests : ServerTestBase
         Factory.Run("product", "I-007").Returns(CallResult.Done(ProductJson));
     }
 
-    private IdeaSessions Sut => new(Factory, Launcher, Paths, Files, Settings, Board, Sessions, Jobs, Sync, State, Opts, Clock, _products);
+    private IdeaSessions Sut => new(Factory, Launcher, Paths, Files, Settings, Board, Sessions, Jobs, Sync, State, Opts, Clock, _products, Prototypes);
 
     private string SessionFile(string id, string name) => Path.Combine(Home, "sessions", id, name);
 

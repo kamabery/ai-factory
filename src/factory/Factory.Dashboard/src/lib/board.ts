@@ -5,6 +5,7 @@ export type Column = { key: string; label: string; stages?: string[] }
 
 export const COLUMNS: Column[] = [
   { key: 'ideas', label: 'Ideas' },
+  { key: 'prototype', label: 'Prototype' },
   { key: 'approved', label: 'Approved', stages: ['approved'] },
   { key: 'canary', label: 'Canary', stages: ['canary'] },
   { key: 'building', label: 'Building', stages: ['build', 'review', 'deploy', 'sre', 'approve', 'gate', 'blocked'] },

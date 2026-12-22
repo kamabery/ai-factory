@@ -41,6 +41,13 @@
      Delete this section when the repo has no events/asyncapi.yaml. -->
 - Events: <publishes <type>; consumes <type> | none>
 
+## Design
+<!-- New UI only (spec 30), as one line. prototype I-NNN: build the screens to that idea's approved prototype (the
+     job gets its files in prototype/). new: new UI with no prototype; the builder picks a direction with the
+     frontend-design skill, within docs/DESIGN.md §9. Delete this section when the spec changes no UI or only
+     follows existing screens. -->
+- Design: <prototype I-NNN | new>
+
 ## Scope
 <!-- One sub-bullet per path the builder may touch: a backticked repo-relative glob first, prose after.
      `*` stays within one folder, `**` crosses folders. The factory compares the build's diff with these

@@ -44,6 +44,24 @@ public sealed class IdeaFiles(IFactoryPaths paths, IFileStore files)
 
     public string? Text(string path) => files.ReadText(path);
 
+    /// <summary>ideas/&lt;I&gt;/prototype: the idea's prototype (spec 30).</summary>
+    public string PrototypeDir(string idea) => Path.Combine(paths.Home, "ideas", idea, "prototype");
+
+    public bool HasPrototype(string idea) => files.Stat(Path.Combine(PrototypeDir(idea), "index.html")) is not null;
+
+    /// <summary>The confirmed brief, or a repo idea's product: the document that decides the prototype.</summary>
+    public string? IdeaDocument(string idea) =>
+        files.ReadText(Path.Combine(paths.Home, "ideas", idea, "brief.md")) ?? files.ReadText(Path.Combine(paths.Home, "ideas", idea, "product.md"));
+
+    /// <summary>Replaces the whole prototype with <paramref name="upload"/>, whose paths <see cref="Core.PrototypeUpload"/> accepted.</summary>
+    public void ReplacePrototype(string idea, IEnumerable<(string Path, string Content)> upload)
+    {
+        var dir = PrototypeDir(idea);
+        files.DeleteDirectory(dir);
+        foreach (var (path, content) in upload)
+            files.WriteAtomic(Path.Combine([dir, .. Core.PrototypeUpload.Segments(path)!]), Encoding.UTF8.GetBytes(content));
+    }
+
     public void WriteText(string path, string text) => files.WriteAtomic(path, Encoding.UTF8.GetBytes(text));
 
     private void Write(string path, JsonNode node) => files.WriteAtomic(path, Encoding.UTF8.GetBytes(node.ToJsonString(Indented)));

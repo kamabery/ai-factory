@@ -194,4 +194,64 @@ public sealed class PluginTests
         Assert.Contains("/robots933456.txt", agent);
         Assert.Contains("never an application error", agent);
     }
+
+    // Spec 30, D1/D1b: the factory plugin carries frontend-design for idea sessions, and it is the template workspace's
+    // copy, which builds use, to the byte (contract, "Idea sessions", the system prompt).
+    [Fact]
+    public void The_frontend_design_skill_is_the_template_workspaces_copy()
+    {
+        var ours = File.ReadAllText(Plugin("skills", "frontend-design", "SKILL.md"));
+        Assert.Contains("name: frontend-design", ours);
+        Assert.True(File.Exists(Plugin("skills", "frontend-design", "LICENSE.txt")));
+
+        var templates = Environment.GetEnvironmentVariable("FACTORY_TEMPLATES") is { Length: > 0 } t ? t
+            : Path.Combine(Path.GetDirectoryName(GitHubStub.RepoFile("factory", "plugin").TrimEnd(Path.DirectorySeparatorChar))!, "..", "..", "template-projects");
+        var theirs = Path.Combine(templates, ".claude", "skills", "frontend-design", "SKILL.md");
+        Assert.True(File.Exists(theirs), $"the template workspace has no frontend-design skill at {theirs}");
+        Assert.Equal(File.ReadAllText(theirs).ReplaceLineEndings(), ours.ReplaceLineEndings());
+    }
+
+    // Spec 30 (D7, D8, D11): a spec with a - Design: line is built to the approved prototype or a direction chosen with
+    // the template's frontend-design skill, within DESIGN.md §9's Task first; build.md says which under ## Design; the
+    // ui-reviewer blocks a build without that section, one that leaves the prototype, and a hero or an added click.
+    [Fact]
+    public void The_builder_and_ui_reviewer_follow_the_design_line_and_task_first()
+    {
+        var builder = File.ReadAllText(Plugin("agents", "builder.md"));
+        var reviewer = File.ReadAllText(Plugin("agents", "ui-reviewer.md"));
+        var orchestrator = File.ReadAllText(Plugin("skills", "factory", "SKILL.md"));
+
+        foreach (var text in new[] { "`- Design: prototype I-NNN`", "`- Design: new`", "`<job>/prototype/`", "`/aspire-starter:frontend-design`", "## Design", "§9", "Task first" })
+            Assert.Contains(text, builder);
+        foreach (var text in new[] { "`- Design:`", "`<job>/prototype/`", "## Design", "§9", "Task first", "hero", "`Verdict: CHANGES`" })
+            Assert.Contains(text, reviewer);
+        Assert.Contains("## Design", File.ReadAllText(GitHubStub.RepoFile("factory", "templates", "build.md")));
+        Assert.Equal(2, System.Text.RegularExpressions.Regex.Matches(orchestrator, "`<job>/prototype/` if it exists").Count);
+    }
+
+    // Spec 30, D9: the republish skill refreshes frontend-design from anthropics/skills, into both copies, before it
+    // stops the host, and publishes nothing while the two copies differ.
+    [Fact]
+    public void Republish_refreshes_both_frontend_design_copies_from_upstream_first()
+    {
+        var skill = File.ReadAllText(GitHubStub.RepoFile(".claude", "skills", "republish", "SKILL.md"));
+
+        var refresh = skill.IndexOf("npx --yes skills update frontend-design --project --yes", StringComparison.Ordinal);
+        Assert.True(refresh >= 0, "no skills update");
+        Assert.True(refresh < skill.IndexOf("`factory host stop`", StringComparison.Ordinal));
+        foreach (var text in new[] { "factory/plugin/skills/frontend-design/", ".claude/skills/frontend-design/", "skills-lock.json", "stage.ps1", "The_frontend_design_skill_is_the_template_workspaces_copy" })
+            Assert.Contains(text, skill);
+    }
+
+    // Spec 30 (Kurt, P1): every prototype has light and dark, as the template's apps do (DESIGN.md §2), with a toggle,
+    // and the session ends its prototype turn with submit_prototype, not with text.
+    [Fact]
+    public void The_prototype_step_asks_for_a_dark_mode_toggle_and_ends_with_submit_prototype()
+    {
+        var prompt = File.ReadAllText(Plugin("prompts", "idea-api.md")).ReplaceLineEndings(" ");
+
+        foreach (var text in new[] { "light and a dark", "`light-dark()`", "`<html data-theme>`", "toggle" })
+            Assert.Contains(text, prompt);
+        Assert.Contains("end the turn with `submit_prototype`", prompt);
+    }
 }

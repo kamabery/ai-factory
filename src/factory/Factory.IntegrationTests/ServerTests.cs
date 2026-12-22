@@ -80,6 +80,24 @@ public sealed class ServerTests : IAsyncLifetime
         Assert.Equal(404, (await Get("/state/jobs/J-001/missing.md")).Status);
     }
 
+    // Spec 30: an idea's prototype is served for a sandboxed frame, with a policy that keeps it off the network.
+    [Fact]
+    public async Task A_prototype_file_is_served_with_its_type_and_the_sandbox_policy()
+    {
+        var dir = Path.Combine(Home, "ideas", "I-004", "prototype");
+        Directory.CreateDirectory(Path.Combine(dir, "img"));
+        await File.WriteAllTextAsync(Path.Combine(dir, "index.html"), "<h1>Loans</h1>", TestContext.Current.CancellationToken);
+        await File.WriteAllTextAsync(Path.Combine(dir, "img", "logo.svg"), "<svg/>", TestContext.Current.CancellationToken);
+
+        using var r = await _http.GetAsync("/api/ideas/I-004/prototype/index.html", TestContext.Current.CancellationToken);
+
+        Assert.Equal((HttpStatusCode.OK, "text/html; charset=utf-8", "<h1>Loans</h1>"),
+            (r.StatusCode, r.Content.Headers.ContentType?.ToString(), await r.Content.ReadAsStringAsync(TestContext.Current.CancellationToken)));
+        Assert.Equal("sandbox allow-scripts; default-src 'self' 'unsafe-inline' data:", r.Headers.GetValues("Content-Security-Policy").Single());
+        Assert.Equal("image/svg+xml; charset=utf-8", (await Get("/api/ideas/I-004/prototype/img/logo.svg")).Type);
+        Assert.Equal(404, (await Get("/api/ideas/I-004/prototype/missing.html")).Status);
+    }
+
     [Fact]
     public async Task The_index_is_the_dashboard_page()
     {

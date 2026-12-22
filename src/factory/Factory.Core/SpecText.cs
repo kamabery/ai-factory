@@ -66,6 +66,25 @@ public static partial class SpecText
     }
 
     /// <summary>A feature's flag decision on a repo with <c>flags.json</c> (contract, "Ideas", spec 28): the key or <c>none</c> under <c>## Flag</c>, or null.</summary>
+    /// <summary>The value of the <c>- Design:</c> line under <c>## Design</c> (spec 30), or null when there is none.</summary>
+    public static string? DesignLine(IReadOnlyList<string> lines)
+    {
+        var inDesign = false;
+        foreach (var line in lines)
+        {
+            if (AnyHeading().Match(line) is { Success: true } h) { inDesign = string.Equals(h.Groups[1].Value, "Design", StringComparison.OrdinalIgnoreCase); continue; }
+            if (inDesign && DesignLineRx().Match(line) is { Success: true } m) return m.Groups[1].Value;
+        }
+        return null;
+    }
+
+    /// <summary>The idea a <c>- Design:</c> value builds to (<c>prototype I-NNN</c>), or null.</summary>
+    public static string? DesignPrototype(string? value) =>
+        value is not null && DesignPrototypeRx().Match(value) is { Success: true } m ? m.Groups[1].Value.ToUpperInvariant() : null;
+
+    /// <summary>A <c>- Design:</c> value of one of the two forms: <c>prototype I-NNN</c> or <c>new</c>.</summary>
+    public static bool DesignValid(string value) => DesignPrototype(value) is not null || string.Equals(value, "new", StringComparison.OrdinalIgnoreCase);
+
     public static string? FlagDecision(IReadOnlyList<string> lines)
     {
         var inFlag = false;
@@ -160,5 +179,7 @@ public static partial class SpecText
     [GeneratedRegex(@"^\s*[-*]\s+(?i:events):\s*(?:none|publishes\s+" + EventTypeNames + @"(?:\s*;\s*consumes\s+" + EventTypeNames + @")?|consumes\s+" + EventTypeNames + @")\s*$", RegexOptions.CultureInvariant)]
     private static partial Regex EventsLine();
     [GeneratedRegex(@"^\s+\S", I)] private static partial Regex Indented();
+    [GeneratedRegex(@"^\s*[-*]\s+Design:\s*(.*?)\s*$", I)] private static partial Regex DesignLineRx();
+    [GeneratedRegex(@"^prototype\s+(I-\d+)$", I)] private static partial Regex DesignPrototypeRx();
     [GeneratedRegex(@"^[A-Za-z0-9-]+/[A-Za-z0-9._-]+$", I)] private static partial Regex TargetPattern();
 }

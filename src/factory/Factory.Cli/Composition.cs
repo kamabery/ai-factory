@@ -136,6 +136,7 @@ public static class Composition
         services.AddSingleton<ICommand, AddSpecCommand>();
         services.AddSingleton<ICommand, IdeaDoneCommand>();
         services.AddSingleton<ICommand, IdeaAbandonCommand>();
+        services.AddSingleton<ICommand, PrototypeApproveCommand>();
         services.AddSingleton<ICommand, CheckTargetCommand>();
         services.AddSingleton<ICommand, ListReposCommand>();
         services.AddSingleton<ICommand, CloneTargetCommand>();

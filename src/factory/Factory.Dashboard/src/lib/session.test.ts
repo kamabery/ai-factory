@@ -64,3 +64,23 @@ describe('the session card', () => {
     expect(cardState({ ...x, bootstrap: null })).toBe('your turn')
   })
 })
+
+// Spec 30: a brief or product that says Prototype: yes has a Prototype step, before the scaffold.
+describe('a session with a prototype', () => {
+  const s = { status: 'idle', target: 'sim/shelf', newTarget: true }
+  it('steps through Prototype before the scaffold, and keeps it once approved', () => {
+    expect(phaseSteps({ name: 'prototype', files: 2 }, 'J-2', false, true).map((x) => `${x.label}:${x.state}`))
+      .toEqual(['Brief:done', 'Prototype:now', 'Scaffold (J-2):todo', 'Specs:todo', 'Build:todo'])
+    expect(phaseSteps({ name: 'specs' }, 'J-2', false, true).map((x) => x.state)).toEqual(['done', 'done', 'done', 'now', 'todo'])
+    expect(phaseSteps({ name: 'prototype', files: 0 }, 'J-2', true, true).map((x) => x.label)).toEqual(['Grill', 'Prototype', 'Scaffold (J-2)', 'Review', 'Merged'])
+    expect(phaseSteps({ name: 'specs' }, 'J-2').map((x) => x.key)).not.toContain('prototype')
+  })
+  it('says what the prototype waits on', () => {
+    expect(waitingText({ name: 'prototype', files: 2 }, { ...s, pending: { name: 'submit_prototype' } }))
+      .toBe('Open the prototype (beside Abandon): approve it, or say what to change.')
+    expect(waitingText({ name: 'prototype', files: 0 }, { ...s, status: 'running' })).toBe('Claude is designing the prototype.')
+    expect(waitingText({ name: 'prototype', files: 0 }, s)).toBe('Answer Claude below: it designs the screens, then opens them in a window of their own.')
+    expect(cardState({ status: 'idle', phase: { name: 'prototype', files: 2 } })).toBe('your turn')
+    expect(cardState({ status: 'running', phase: { name: 'prototype', files: 0 } })).toBe('designing the prototype')
+  })
+})

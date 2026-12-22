@@ -366,3 +366,67 @@ describe('New idea', () => {
     await waitFor(() => expect(writes(calls).map((c) => c.body)).toEqual([{ new: true, text: 'a recipe box' }, { target: 'me/mine', text: 'a recipe box' }]))
   })
 })
+
+// Spec 30: the prototype opens in a window of its own, from Open prototype beside Abandon in the modal (as a job's Open
+// preview); Approve or Change.
+describe('a prototype', () => {
+  const shown = { ...summary, idea: 'I-9', pending: { id: 'p', name: 'submit_prototype', input: { summary: 'A loans list and a lend form.' } } }
+  const withPhase = { 'GET /api/sessions/S-1': { ...summary, idea: 'I-9', phase: { name: 'prototype', files: 3 } } }
+
+  it('opens the prototype in its own window, not in the modal, and Approve approves it', async () => {
+    const calls = session(() => shown, { ...withPhase, 'POST /api/sessions/S-1/prototype/approve': { ok: true, message: 'prototype approved' } })
+    const { $ } = renderApp()
+    await openSession()
+    const link = await find('#modal [data-open-prototype]')
+    expect(link).toHaveAttribute('href', '/api/ideas/I-9/prototype/index.html')
+    expect(link).toHaveAttribute('target', '_blank')
+    expect(link).toHaveAttribute('rel', 'noopener noreferrer')
+    expect($('iframe')).toBeNull()
+    expect($('[data-prototype-summary]')).toHaveTextContent('A loans list and a lend form.')
+    fireEvent.click($('#s-approve-prototype')!)
+    await waitFor(() => expect($('#toast')).toHaveTextContent('Prototype approved'))
+    expect(writes(calls).map((c) => c.url)).toEqual(['/api/sessions/S-1/prototype/approve'])
+  })
+
+  it('Change sends what to change, and needs words', async () => {
+    const calls = session(() => shown, withPhase)
+    const { $ } = renderApp()
+    await openSession()
+    await find('#s-change-prototype')
+    fireEvent.click($('#s-change-prototype')!)
+    expect($('#toast')).toHaveTextContent('Say what to change')
+    fireEvent.change($('#s-prototype-change')!, { target: { value: 'a bigger table' } })
+    fireEvent.click($('#s-change-prototype')!)
+    await waitFor(() => expect(writes(calls)).toEqual([{ method: 'POST', url: '/api/sessions/S-1/reply', body: { text: 'a bigger table' } }]))
+  })
+
+  // Only submit_prototype offers Approve; the human can ask for it in the message box.
+  it('offers no Approve for a written prototype the turn did not submit', async () => {
+    session(() => ({ ...summary, idea: 'I-9' }), withPhase)
+    const { $ } = renderApp()
+    await openSession()
+    await find('#modal [data-open-prototype]')
+    expect($('#s-approve-prototype')).toBeNull()
+    expect($('#s-msg')).toBeInTheDocument()
+  })
+
+  it('offers no prototype to open before it has a file', async () => {
+    session(() => ({ ...summary, idea: 'I-9' }), { 'GET /api/sessions/S-1': { ...summary, idea: 'I-9', phase: { name: 'prototype', files: 0 } } })
+    const { $ } = renderApp()
+    await openSession()
+    await waitFor(() => expect($('[data-log]')).toHaveTextContent('Hello!'))
+    expect($('[data-open-prototype]')).toBeNull()
+  })
+
+  it('puts Open prototype beside Abandon in the modal, not on the card or in the form', async () => {
+    session(() => ({ ...summary, idea: 'I-9' }), { ...withPhase, 'GET /api/sessions': [{ ...summary, idea: 'I-9', phase: { name: 'prototype', files: 3 } }] })
+    const { $ } = renderApp()
+    expect(await find('[data-column="prototype"] [data-session]')).toBeInTheDocument()
+    expect($('[data-column="prototype"] [data-open-prototype]')).toBeNull()
+    await openSession()
+    const link = await find('#modal #prototype-btn')
+    expect(link.parentElement).toContainElement($('#session-abandon-btn'))
+    expect(link).toHaveTextContent('Open prototype')
+    expect($('#modal [data-act] [data-open-prototype]')).toBeNull()
+  })
+})

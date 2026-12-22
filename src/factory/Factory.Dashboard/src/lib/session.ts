@@ -5,14 +5,17 @@ import type { Phase, SessionSummary } from './types'
 
 export type { Phase }
 
-const STEPS = ['brief', 'scaffold', 'specs', 'build'] as const
+const STEPS = ['brief', 'prototype', 'scaffold', 'specs', 'build'] as const
 /** A New repo session's steps (spec 22): it scaffolds and stops; its features are ideas of their own. */
-const REPO_STEPS = ['grill', 'scaffold', 'review', 'merged'] as const
+const REPO_STEPS = ['grill', 'prototype', 'scaffold', 'review', 'merged'] as const
 export type Step = { key: Phase['name']; label: string; state: 'done' | 'now' | 'todo' }
 
-/** The new-repo stepper: Brief → Scaffold (J-NNN) → Specs → Build, or a repo session's Grill → Scaffold → Review → Merged. */
-export function phaseSteps(phase: Phase, bootstrap?: string | null, repo = false): Step[] {
-  const steps: readonly Phase['name'][] = repo ? REPO_STEPS : STEPS
+/**
+ * The new-repo stepper: Brief → Scaffold (J-NNN) → Specs → Build, or a repo session's Grill → Scaffold → Review → Merged,
+ * with Prototype after the first when the session has one (spec 30: in its phase, or approved).
+ */
+export function phaseSteps(phase: Phase, bootstrap?: string | null, repo = false, prototype = false): Step[] {
+  const steps: readonly Phase['name'][] = (repo ? REPO_STEPS : STEPS).filter((k) => prototype || k !== 'prototype')
   const at = steps.indexOf(phase.name)
   return steps.map((key, i) => ({
     key,
@@ -40,6 +43,9 @@ export function waitingText(phase: Phase, s: Waiting): string {
       return `${phase.job} is ready for review: merge the ${repo} scaffold. Then start its features one at a time, from its card.`
     case 'merged':
       return `The ${repo} scaffold is merged. Start its features one at a time with Implement, on its card in Ideas.`
+    case 'prototype':
+      if (s.pending?.name === 'submit_prototype') return 'Open the prototype (beside Abandon): approve it, or say what to change.'
+      return s.status === 'running' ? 'Claude is designing the prototype.' : 'Answer Claude below: it designs the screens, then opens them in a window of their own.'
     case 'brief':
       if (s.pending?.name === 'submit_brief') return 'Confirm the brief below. Confirming it also approves the bootstrap job that creates the repo.'
       return s.status === 'running' ? 'Claude is working.' : 'Answer Claude below: it grills you, then proposes a brief.'
@@ -67,7 +73,7 @@ export function cardState(x: Pick<SessionSummary, 'status' | 'phase' | 'notices'
   if (p?.name === 'scaffold') return p.stage === 'ready' ? 'Ready: merge the scaffold' : `waiting for bootstrap ${p.job} (${stageText(p.stage)})`
   if (p?.name === 'review') return 'Ready: merge the scaffold'
   if (p?.name === 'merged') return 'start a feature'
-  if (x.status === 'running') return p?.name === 'specs' && x.bootstrap ? 'writing specs' : 'Claude is working'
+  if (x.status === 'running') return p?.name === 'specs' && x.bootstrap ? 'writing specs' : p?.name === 'prototype' ? 'designing the prototype' : 'Claude is working'
   if (p?.name === 'specs' && x.notices?.['specs-ready']) return 'specs ready to approve'
   return 'your turn'
 }
@@ -80,14 +86,14 @@ export function noticeText(kind: string, x: Pick<SessionSummary, 'phase' | 'boot
 }
 
 /** The tools whose answer is the human's, shown as the human's message. */
-const UI_TOOLS = ['ask_questions', 'propose_scaffold', 'submit_brief', 'submit_product']
+const UI_TOOLS = ['ask_questions', 'propose_scaffold', 'submit_brief', 'submit_product', 'submit_prototype']
 
 export const money = (v: number | undefined | null) => `$${Number(v ?? 0).toFixed(Number(v ?? 0) < 1 ? 3 : 2)}`
 
 export type ToolUse = { name?: string; input?: Record<string, unknown> }
 
 type ToolInput = {
-  questions?: { question: string }[]; specs?: unknown[]; k?: number; path?: string; pattern?: string
+  questions?: { question: string }[]; specs?: unknown[]; files?: unknown[]; k?: number; path?: string; pattern?: string
   name?: string; resource?: string; db?: string; ui?: string; events?: boolean; auth?: boolean; hosting?: string
 }
 
@@ -99,6 +105,8 @@ export function toolLine(b: ToolUse): string {
   if (b.name === 'propose_scaffold') return `▸ proposed the scaffold: ${[i.name, i.resource, i.db, i.ui, i.events ? 'events' : 'no events', i.auth ? 'sign-in' : 'no sign-in'].join(' / ')}`
   if (b.name === 'submit_specs') return `▸ wrote ${(i.specs ?? []).length} spec(s)`
   if (b.name === 'revise_spec') return `▸ revised spec ${i.k}`
+  if (b.name === 'write_prototype') return `▸ wrote the prototype (${(i.files ?? []).length} files)`
+  if (b.name === 'submit_prototype') return '▸ showed the prototype'
   return `▸ ${b.name}(${i.path ?? i.pattern ?? ''})`
 }
 
@@ -127,6 +135,8 @@ export function sessionLog(s: { text: string; status: string; idea?: string | nu
         if (b.type === 'text') out.push({ kind: 'you', text: mi === 0 ? s.text : String(b.text) })
         else if (b.type === 'tool_result' && (tool === 'submit_brief' || tool === 'submit_product') && /^The human confirmed/.test(String(b.content)))
           out.push({ kind: 'tool', text: `✓ ${tool === 'submit_brief' ? 'brief' : 'product'} confirmed${s.idea ? ` as ${s.idea}` : ''}` })
+        else if (b.type === 'tool_result' && tool === 'submit_prototype' && /^The human approved the prototype/.test(String(b.content)))
+          out.push({ kind: 'tool', text: '✓ prototype approved' })
         else if (b.type === 'tool_result' && UI_TOOLS.includes(String(tool))) out.push({ kind: 'you', text: String(b.content) })
         else if (b.type === 'tool_result' && b.is_error) out.push({ kind: 'tool', text: `  ↳ ${resultText(b.content)}` })
       } else if (b.type === 'text' && b.text) out.push({ kind: 'claude', text: b.text })

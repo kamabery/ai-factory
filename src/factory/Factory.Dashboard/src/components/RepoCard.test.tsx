@@ -34,6 +34,26 @@ describe('the repo card', () => {
     expect(r.$('[data-implement]')).toBeNull()
   })
 
+  // Spec 30 (P1 found it): a repo session making its prototype lights Prototype, in the Prototype column, and keeps the
+  // step once the idea's prototype is approved.
+  it('shows Prototype among its steps, lit, while it makes the prototype', async () => {
+    fakeServer({ 'GET /api/sessions': [repoSession({ name: 'prototype', files: 0 })] }, board('waiting'))
+    renderApp()
+    const card = await find('[data-column="prototype"] [data-session="S-1"]')
+    const steps = (c: Element) => [...c.querySelectorAll('[data-repo-step]')].map((s) => `${s.textContent}:${(s as HTMLElement).dataset.state}`)
+    expect(steps(card)).toEqual(['Grill:done', 'Prototype:now', 'Scaffold:todo', 'Review:todo', 'Merged:todo'])
+  })
+
+  it('keeps Prototype done once the idea has an approved prototype', async () => {
+    const b = board('waiting')
+    Object.assign(b.ideas[0], { prototype: 'approved' })
+    fakeServer({ 'GET /api/sessions': [repoSession({ name: 'scaffold', job: 'J-1', stage: 'build', pr: null })] }, b)
+    renderApp()
+    const card = await find('[data-session="S-1"]')
+    expect([...card.querySelectorAll('[data-repo-step]')].map((s) => `${s.textContent}:${(s as HTMLElement).dataset.state}`))
+      .toEqual(['Grill:done', 'Prototype:done', 'Scaffold:now', 'Review:todo', 'Merged:todo'])
+  })
+
   it('leaves Ideas once merged, with no Implement there', async () => {
     fakeServer({ 'GET /api/sessions': [repoSession({ name: 'merged' })], 'GET /api/ideas/I-1/product': product(1) }, board())
     const r = renderApp()
