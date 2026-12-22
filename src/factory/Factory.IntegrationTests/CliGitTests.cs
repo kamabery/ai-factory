@@ -114,4 +114,64 @@ public sealed class CliGitTests(GitHubStub gh) : IDisposable
         Assert.Equal((1, "", "factory: merge refused: gate red\n"), Run("merge", "J-001"));
         Assert.Null(Job["merged"]);
     }
+
+    /// <summary>J-001 in ready with feature.txt committed and its gate green, then a commit that lands on main without it.</summary>
+    private string ReadyThenMainMoves(string gate, Action<GitRepo> change)
+    {
+        gh.NewRemote(_repo, _dir);
+        Board("build", gate);
+        Run("checkout", "J-001");
+        File.WriteAllText(Path.Combine(Wt, "feature.txt"), "work\n");
+        Git(Wt, "add", "-A");
+        Git(Wt, "-c", "user.name=t", "-c", "user.email=t@t", "commit", "-q", "-m", "work");
+        SetStage("gate");
+        Assert.Equal((0, "", ""), Run("gate", "J-001"));
+
+        var bare = Path.Combine(gh.GitBase, _repo + ".git");
+        var other = new GitRepo(_dir["other"]);
+        other.Git("pull", "-q", bare, "main");
+        change(other);
+        other.Git("push", "-q", bare, "HEAD:main");
+        return bare;
+    }
+
+    [Fact]
+    public void Merge_brings_a_moved_main_in_and_gates_the_two_together()
+    {
+        var bare = ReadyThenMainMoves("factory check file feature.txt --contains work", o => o.Commit("other job", ("other.txt", "other\n")));
+        var gated = (string?)Job["gate"]!["sha"];
+
+        Assert.Equal((0, "", ""), Run("merge", "J-001"));
+
+        Assert.NotEqual(gated, (string?)Job["gate"]!["sha"]);
+        Assert.Equal(("work", "other"), (Git(bare, "show", "main:feature.txt"), Git(bare, "show", "main:other.txt")));
+        // What the gate passed is what landed.
+        Assert.Equal(Git(bare, "rev-parse", (string?)Job["gate"]!["sha"] + "^{tree}"), Git(bare, "rev-parse", "main^{tree}"));
+        Assert.Equal(["feature.txt"], Job["merged"]!["added"]!.AsArray().Select(p => (string?)p));
+    }
+
+    [Fact]
+    public void Two_changes_that_merge_cleanly_but_fail_together_do_not_land()
+    {
+        // Green on the job's own branch; the other job removes the file the gate needs.
+        var bare = ReadyThenMainMoves("factory check file README.md", o => { o.Git("rm", "-q", "README.md"); o.Commit("other job", ("other.txt", "other\n")); });
+        var main = Git(bare, "rev-parse", "main");
+
+        Assert.Equal((1, "", "factory: merge refused: gate red\n"), Run("merge", "J-001"));
+
+        Assert.Equal(("ready", "gate-failed"), ((string?)Job["stage"], (string?)Job["flag"]!["reason"]));
+        Assert.Equal(main, Git(bare, "rev-parse", "main"));
+    }
+
+    [Fact]
+    public void A_moved_main_that_conflicts_leaves_the_job_in_ready_and_its_work_dir_clean()
+    {
+        ReadyThenMainMoves("factory check file feature.txt", o => o.Commit("other job", ("feature.txt", "theirs\n")));
+        var head = Git(Wt, "rev-parse", "HEAD");
+
+        Assert.Equal((1, "", "factory: merge blocked: conflicts with main\n"), Run("merge", "J-001"));
+
+        Assert.Equal("conflicts with main in feature.txt; Rework it, and the builder merges main first", (string?)Job["flag"]!["detail"]);
+        Assert.Equal((head, ""), (Git(Wt, "rev-parse", "HEAD"), Git(Wt, "status", "--porcelain")));
+    }
 }

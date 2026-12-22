@@ -54,6 +54,12 @@ describe('what an Approved card waits on', () => {
     expect(waitReason(jobs[1], jobs.filter((x) => x.id !== 'J-200'), null, true)).toBe('next')
   })
 
+  it('with two slots a job waits only while both are taken, and names them', () => {
+    const jobs = [job('J-200', 'build'), job('J-201', 'approved', 1), job('J-202', 'deploy')]
+    expect(waitReason(jobs[1], jobs, null, true, 2)).toBe('waiting: J-200, J-202 are building')
+    expect(waitReason(jobs[1], jobs.slice(0, 2), null, true, 2)).toBe('next')
+  })
+
   it('a running canary holds every job; a failed one holds deployable jobs only while deploys are on', () => {
     const jobs = [job('J-201', 'approved', 1), job('J-202', 'approved', 2), job('J-203', 'approved', 3, { kind: 'bootstrap' })]
     expect(waitReason(jobs[0], jobs, canary('running'), true)).toBe('waiting: deploy canary')

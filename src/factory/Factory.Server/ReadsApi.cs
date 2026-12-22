@@ -46,6 +46,7 @@ public sealed partial class ReadsApi(IFactoryCalls factory, IFactoryPaths paths,
             ["owner"] = settings.Env("GITHUB_OWNER"),
             ["templatesRepo"] = settings.Env("FACTORY_TEMPLATES_REPO"),
             ["deploys"] = Deploys.On(settings.Env(Deploys.Setting)),
+            ["maxJobs"] = MaxJobs.Of(settings.Env(MaxJobs.Setting)),
         });
     }
 

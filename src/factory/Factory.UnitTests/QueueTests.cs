@@ -37,6 +37,29 @@ public class QueueTests
         Assert.Null(Queue.NextRunnable(b));
     }
 
+    [Theory]
+    [InlineData(1, null)]
+    [InlineData(2, "J-001")]
+    public void A_job_is_next_beside_a_building_one_while_there_is_a_free_slot(int maxJobs, string? expected)
+    {
+        var b = BoardOf(J("J-001", "approved", "2026-11-01T09:00:00.000Z"), J("J-002", "deploy"), J("J-003", "ready"));
+
+        Assert.Equal(expected, Queue.Next(b, false, NoCanaryCall, false, maxJobs));
+        Assert.Equal(expected, Queue.NextRunnable(b, maxJobs)?.Id);
+        Assert.Equal(expected is not null, Queue.IsNext(b, b.Job("J-001"), false, NoCanaryCall, maxJobs));
+    }
+
+    [Fact]
+    public void Nothing_is_next_when_every_slot_is_taken_or_a_usage_limit_holds()
+    {
+        var full = BoardOf(J("J-001", "approved", "2026-11-01T09:00:00.000Z"), J("J-002", "build"), J("J-003", "gate"));
+        var limited = BoardOf(J("J-001", "approved", "2026-11-01T09:00:00.000Z"), J("J-002", "build"),
+            J("J-003", "blocked", extra: ""","flag":{"reason":"usage-limit","detail":""}"""));
+
+        Assert.Null(Queue.Next(full, false, NoCanaryCall, false, 2));
+        Assert.Null(Queue.Next(limited, false, NoCanaryCall, false, 3));
+    }
+
     [Fact]
     public void A_blocked_job_does_not_hold_the_queue()
     {

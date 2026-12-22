@@ -43,9 +43,9 @@ export function elapsed(j: Job, now: number): string {
 const queueOrder = (a: Job, b: Job) => String(a.approvedAt ?? '').localeCompare(String(b.approvedAt ?? '')) || a.id.localeCompare(b.id)
 
 /** What an approved job waits on, by the rules `next` applies. */
-export function waitReason(j: Job, jobs: Job[], canary: Canary | null, deploys: boolean | undefined): string {
-  const building = jobs.find((x) => BUILDING.includes(x.stage))
-  if (building) return `waiting: ${building.id} is building`
+export function waitReason(j: Job, jobs: Job[], canary: Canary | null, deploys: boolean | undefined, maxJobs = 1): string {
+  const building = jobs.filter((x) => BUILDING.includes(x.stage))
+  if (building.length >= maxJobs) return `waiting: ${building.map((x) => x.id).join(', ')} ${building.length > 1 ? 'are' : 'is'} building`
   if (canary?.status === 'running') return 'waiting: deploy canary'
   const held = (x: Job) => canary?.status === 'failed' && !!deploys && x.kind !== 'bootstrap'
   if (held(j)) return 'held: deploy canary failed'

@@ -1,6 +1,6 @@
 # 38: The gaps the first prototyped repo found
 
-**Status:** started 2026-12-22 (agreed 2026-12-21); items 1-8, 10 and 12 built (PR #62), 9 built on `feature/38-ui-review-preview`, 11 and 3's template half in template-projects PR #30; live proof to do. **Branch:** `feature/38-first-run-gaps`.
+**Status:** done 2026-12-22 on the local board: items 1-8, 10 and 12 in PR #62, 9 in PR #64, 11 and 3's template half in template-projects PR #30. Live proof at the end. **Branches:** `feature/38-first-run-gaps`, `feature/38-ui-review-preview`.
 **Depends on:** 30. Runs before 31: parallel jobs would make each of these worse. Proven on the local board first, then the
 cloud board (README, "Both boards at the end").
 

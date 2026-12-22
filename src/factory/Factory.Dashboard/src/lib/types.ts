@@ -99,6 +99,8 @@ export type Config = {
   owner?: string
   templatesRepo?: string
   deploys?: boolean
+  /** How many jobs may build at once (FACTORY_MAX_JOBS). */
+  maxJobs?: number
   mode?: string | null
   provider?: string | null
 }

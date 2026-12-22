@@ -77,7 +77,8 @@ its card in Ideas while it is in flight, and the Epics page lists it too.
 
 An Approved card says what it is waiting on (`data-wait`), using the rules `next` applies (see
 [Canary](#canary)). The first rule that matches wins:
-1. `waiting: J-NNN is building` while a job is in Building, because jobs run one at a time.
+1. `waiting: J-NNN is building` while as many jobs are in Building as `FACTORY_MAX_JOBS` allows (1 unless set); with more
+   than one it names them all, `waiting: J-NNN, J-NNN are building`.
 2. `waiting: deploy canary` while `canary.json` says `running`. The runner runs the canary itself,
    so every approved job waits for it.
 3. `held: deploy canary failed` for a deployable job (deploys on and not a bootstrap) after a failed
@@ -1788,7 +1789,7 @@ it writes no specs.
 | `rework <id> <note>` · `discard <id>` (both from `ready` or `blocked`; `discard` also from `backlog` and `canary`) · `merge <id>` · `purge [<id>...]` | the server (human drags, the blocked card's buttons, and **Clear**) |
 | `gate-check <id> [<name>]` (runs the spec's gate commands, or the one named, in the job's work directory exactly as `gate` does, and records nothing on the board; prints the output and exits with the first non-zero code; see [Gate and merge](#gate-and-merge)) · `provenance <id>` (prints this round's template-sourced paths) | the builder, the reviewers, the approver, `/factory run` |
 | `sync-prs` (moves each `ready` job whose PR was merged on GitHub to `done`; prints their ids) | the server (PR sync) |
-| `next` (prints the next runnable approved id, or nothing; nothing at all while any job is flagged `usage-limit`, since the limit holds for every job until that one is resumed; a deployable job is runnable only after a canary pass for the current fingerprint, and `next -NeedsCanary` prints `canary` when that is all that holds it back) · `checkout <id>` (creates the GitHub repo if needed, then clones or reuses `<work>\jobs\<id>` on `factory/<id>`, fetches, and points `factory/base` at the base branch; prints the work directory. It builds on a `factory/<id>` already on GitHub only when the job has a PR, that is, when this board published it; otherwise the branch is another board's job of the same id, and checkout fails with `<owner/name> already has factory/<id>, which this board never published (another board's job?); delete or rename that branch, then approve the job again`, before anything is built or pushed) · `publish <id>` (`ready` or `blocked`: pushes `factory/<id>` and opens the job's PR if it has none; prints the PR url) · `set-cost <id> <usd> <ms>` | the runner |
+| `next` (prints the next runnable approved id, or nothing; nothing while `FACTORY_MAX_JOBS` jobs are in Building, nor at all while any job is flagged `usage-limit`, since the limit holds for every job until that one is resumed; a deployable job is runnable only after a canary pass for the current fingerprint, and `next -NeedsCanary` prints `canary` when that is all that holds it back) · `checkout <id>` (creates the GitHub repo if needed, then clones or reuses `<work>\jobs\<id>` on `factory/<id>`, fetches, and points `factory/base` at the base branch; prints the work directory. It builds on a `factory/<id>` already on GitHub only when the job has a PR, that is, when this board published it; otherwise the branch is another board's job of the same id, and checkout fails with `<owner/name> already has factory/<id>, which this board never published (another board's job?); delete or rename that branch, then approve the job again`, before anything is built or pushed) · `publish <id>` (`ready` or `blocked`: pushes `factory/<id>` and opens the job's PR if it has none; prints the PR url) · `set-cost <id> <usd> <ms>` | the runner |
 | `set-stage <id> <to> [-By] [-Reason] [-Detail] [-Session]` · `set-review <id> <role> <state>` · `read-reviews <id>` · `read-sre <id>` (spec 27; see [The SRE stage](#the-sre-stage)) · `read-decision <id>` · `gate <id>` | `/factory run` |
 | `deploy <id>` (deploy only) · `deploy-log <id>` (prints the last failed attempt's log) · `deploy-fix <id> -File <diagnosis>` · `block <id> -Detail <line>` (both deploy only, after a failed attempt) | `/factory run`, the devops agent (`deploy-log` also the approver) |
 | `redeploy <id>` (`blocked` from `deploy`, or `ready` from `deploy` before `blocked` existed: back to Approved with `resume: deploy` and a fresh attempt budget once the cause is fixed; the runner resumes it at deploy) | the server (**Retry deploy**), a human |
@@ -1901,12 +1902,19 @@ every `ready` job with a PR that GitHub reports merged, and prints each one's id
 0. It refuses a branch with no commits beyond `origin/main` (`merge-blocked`, "nothing to merge"),
    and a work directory with uncommitted changes (`merge-blocked`, naming the paths), since they
    would not be in the PR.
-1. If no all-zero gate is recorded for the current head sha of `factory/<id>`, it runs `gate`
-   first. A red gate leaves the job in `ready` with flag `gate-failed`. A human can overrule a
+   Then the re-check (spec 31): when `origin/main` has commits the branch does not, it merges `origin/main` into
+   `factory/<id>` in the work directory, so the gate below runs on the two together. A conflict is undone
+   (`git merge --abort`) and leaves the job in `ready` with flag `merge-blocked`, naming the files; the human reworks it, and
+   the builder's first step resolves it.
+1. If no all-zero gate is recorded for the current head sha of `factory/<id>` (a re-check always moves it), it runs `gate`
+   first. If `main` moved again while that gate ran, the merge is refused (`merge-blocked`, "main moved while the gate ran;
+   merge again"). A red gate leaves the job in `ready` with flag `gate-failed`. A human can overrule a
    reviewer flag by dragging to Done, but cannot skip the gate.
 2. It runs `publish` (push, and the PR if there is none yet).
 3. It merges the PR through the API with `merge_method: merge` and `sha` set to the gated head, so
-   GitHub refuses it if the branch moved. A refusal (a conflict, branch protection, a moved head)
+   GitHub refuses it if the branch moved. GitHub works out whether a PR can merge in the background after each push, and
+   answers 405 until it has (J-065, right after a re-check): while the PR's `mergeable` is null the merge waits, up to
+   60 s with the board lock released, then asks once more. A refusal (a conflict, branch protection, a moved head)
    leaves the job in `ready` with flag `merge-blocked` and GitHub's message as the detail.
 4. On success it deletes the branch `factory/<id>` on GitHub, fetches the merge commit to fill
    `merged`, moves the job to `done`, appends a `merge` event, and deletes the work directory. A
@@ -2450,7 +2458,7 @@ it waits for the write before it, then holds only its own job. Meanwhile any oth
 | `POST /api/lessons/<id>/mark` `{ status, session? }` | `lesson-mark` | |
 | `GET /api/evals` | (read-only) | every `evals/<id>.json`, newest job first; the markdown is at `/state/evals/<id>.md` |
 | `PUT /api/evals/<id>/feedback` (text/markdown) | `feedback` | the feedback is at `/state/evals/<id>.feedback.md` |
-| `GET /api/ideate/config` | (read-only) | `{ enabled, model, owner, templatesRepo, deploys, mode, provider }`; `enabled` means the mode can run idea turns (always locally; cloud mode needs `FACTORY_FOUNDRY_RESOURCE`) (see [Idea sessions](#idea-sessions-dashboard)); `mode` and `provider` are the [run mode](#run-mode-and-providers) and its provider, shown in the dashboard header; `owner` is `GITHUB_OWNER`; `templatesRepo` is `FACTORY_TEMPLATES_REPO`; `deploys` means deploys are on (`FACTORY_DEPLOYS`; Approved cards' wait reasons); no key is ever returned |
+| `GET /api/ideate/config` | (read-only) | `{ enabled, model, owner, templatesRepo, deploys, maxJobs, mode, provider }`; `enabled` means the mode can run idea turns (always locally; cloud mode needs `FACTORY_FOUNDRY_RESOURCE`) (see [Idea sessions](#idea-sessions-dashboard)); `mode` and `provider` are the [run mode](#run-mode-and-providers) and its provider, shown in the dashboard header; `owner` is `GITHUB_OWNER`; `templatesRepo` is `FACTORY_TEMPLATES_REPO`; `deploys` means deploys are on (`FACTORY_DEPLOYS`; Approved cards' wait reasons); no key is ever returned |
 | `GET /api/sessions` | (read-only) | every session that is not `closed`: `{ id, target, text, status, idea, bootstrap, costUsd, newTarget, notices, phase, kind, from, feature }` |
 | `GET /api/sessions/<S>` | (read-only) | that session's summary, the same shape, `closed` or not: the panel's stepper reads it |
 | `GET /api/repos` | `list-repos` | the JSON array, for the New idea picker |
@@ -2466,7 +2474,10 @@ it waits for the write before it, then holds only its own job. Meanwhile any oth
 | `POST /api/ideas/<I>/implement` | `product`, then `clone-target` as `POST /api/sessions` | **Implement** on an epic's page: opens a feature session for `next` (`from`, `feature`, `home` for a repo idea's first feature), refused when there is no `next` or an open session already has that feature; answers the session id |
 | `POST /api/ideas/<I>/dismiss` | `idea-done` | **Dismiss** on an epic's page; closes the idea's open repo session |
 
-Session reads use `/state/sessions/<S>/...`. An idea card opens its brief. A card for an open
+Session reads use `/state/sessions/<S>/...`. An idea card opens its brief; with specs waiting for
+approval it opens on the first of them, one tab each, with **Approve** and **Edit** for the one shown, and the Brief tab is
+left out when there is no brief. Such a card reads `specs to approve` where it would say `spec it: ...`, and a spec's title
+on it opens that spec. A card for an open
 session, or for an idea that a session created, reopens the session panel. An idea card from the
 CLI session shows the command that resumes it.
 
@@ -2538,7 +2549,20 @@ is in flight or `failed`; otherwise it is closed. A spec whose job `purge` remov
 
 ## Runner
 
-The runner drains the Approved queue one job at a time. It exits at once if it cannot create
+**How many at once (spec 31).** `FACTORY_MAX_JOBS` in `.env` is how many jobs may be in Building at the same time on this
+board, whatever their targets: two jobs on one repo may build side by side. It is 1 when unset or not a whole number above
+0. `next` prints nothing, and `set-stage` refuses to take a job from the queue, while that many are in Building. It is one runner
+process with that many slots, so `runner.lock` still holds one PID:
+
+- While a slot is free and a job is running, the runner asks `next` again every 10 seconds, so a new approval starts beside it.
+- A `usage-limit` starts nothing new. The jobs already running finish, or are flagged themselves, and then the drain ends. Each
+  flagged job is resumed on its own.
+- The canary runs one at a time, on its own: running jobs go on, and nothing new is taken until it ends.
+- A take refused while another job runs is logged (`take <id> refused`) and asked again; with none running it ends the drain.
+- The runner exits only when every job it started has ended.
+- `runner --one` (a deployed factory's job execution) has one slot whatever the setting.
+
+The runner drains the Approved queue, oldest approval first. It exits at once if it cannot create
 `runner.lock` (an exclusive file create holding its PID). It takes over a lock whose PID is no
 longer running. Otherwise it loops:
 

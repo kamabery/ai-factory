@@ -30,13 +30,14 @@ function SpecActions({ j, discard }: { j: Job; discard?: boolean }) {
 /** An idea's specs still in backlog, one row each, on its idea or session card (contract, "Board columns and stages"). */
 export function SpecRows({ idea }: { idea?: string | null }) {
   const { board } = useData()
+  const { openModal } = useUi()
   const specs = idea ? board.jobs.filter((j) => j.stage === 'backlog' && j.idea === idea) : []
   if (specs.length === 0) return null
   return (
     <div className="mt-1 flex flex-col gap-1.5 border-t border-border-subtle pt-1.5" onClick={(e) => e.stopPropagation()}>
       {specs.map((j) => (
         <div key={j.id} data-spec={j.id}>
-          <div className="text-[12.5px]"><span className="text-content-muted">{j.id}</span> {j.title}</div>
+          <button type="button" data-spec-open className="cursor-pointer text-left text-[12.5px] hover:underline" onClick={() => openModal('job', j.id)}><span className="text-content-muted">{j.id}</span> {j.title}</button>
           <SpecActions j={j} />
         </div>
       ))}

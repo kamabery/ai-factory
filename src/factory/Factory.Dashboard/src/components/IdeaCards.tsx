@@ -36,11 +36,12 @@ function WaitChip({ text, running }: { text: string; running?: boolean }) {
 export function IdeaCard({ i, stage }: { i: Idea; stage?: string }) {
   const { openModal } = useUi()
   const { board } = useData()
+  const hasSpecs = board.jobs.some((j) => j.stage === 'backlog' && j.idea === i.id)
   return (
     <div className={cn('card idea-card', i.status, i.status === 'failed' && 'border-intent-danger')} data-idea={i.id} onClick={() => openModal('idea', i.id)}>
       <div className="top">
         <span>{i.id}</span>
-        <span>{i.status === 'failed' ? 'failed' : i.status === 'waiting' || i.kind === 'repo' ? '' : i.closeWhenDecided ? 'specs to approve' : <>spec it: <code>/factory:idea {i.id}</code></>}</span>
+        <span>{i.status === 'failed' ? 'failed' : i.status === 'waiting' || i.kind === 'repo' ? '' : hasSpecs || i.closeWhenDecided ? 'specs to approve' : <>spec it: <code>/factory:idea {i.id}</code></>}</span>
       </div>
       <div className="title !font-medium">{featureLabel(board, i.from, i.feature, i.text)}</div>
       {i.target && <div className="repo" title={i.target}>→ {leaf(i.target)}</div>}

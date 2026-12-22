@@ -29,6 +29,11 @@ public class RunnerLoopTests : CommandTestBase
 
         public FactoryResult Run(params string[] args)
         {
+            lock (Calls) return Answer(args);
+        }
+
+        private FactoryResult Answer(string[] args)
+        {
             var call = string.Join(' ', args);
             Calls.Add(call);
             // A drain that never ends (say, a canary asked for forever) fails the test instead of eating the machine.
@@ -69,8 +74,8 @@ public class RunnerLoopTests : CommandTestBase
         _provider.ChildEnvironment().Returns(_childEnv);
         Paths.ScriptsDir.Returns(Path.Combine(Path.GetTempPath(), "fac", "factory", "scripts"));
         var log = Substitute.For<IRunnerLog>();
-        log.When(l => l.Write(Arg.Any<string>())).Do(c => _log.Add(c.Arg<string>()));
-        Sut = new RunnerLoop(_lock, _factory, _claude, _provider, log, Paths, Files, _starter, Microsoft.Extensions.Options.Options.Create(new RunnerOptions()));
+        log.When(l => l.Write(Arg.Any<string>())).Do(c => { lock (_log) _log.Add(c.Arg<string>()); });
+        Sut = new RunnerLoop(_lock, _factory, _claude, _provider, log, Paths, Files, _starter, DotEnv, Microsoft.Extensions.Options.Options.Create(new RunnerOptions()));
     }
 
     private RunnerLoop Sut { get; }
@@ -159,7 +164,7 @@ public class RunnerLoopTests : CommandTestBase
         _log.Clear();
         _factory.Calls.Clear();
         _factory.Canary = "Error: boom";
-        new RunnerLoop(_lock, _factory, _claude, _provider, LogTo(_log), Paths, Files, _starter, Microsoft.Extensions.Options.Options.Create(new RunnerOptions())).Run();
+        new RunnerLoop(_lock, _factory, _claude, _provider, LogTo(_log), Paths, Files, _starter, DotEnv, Microsoft.Extensions.Options.Options.Create(new RunnerOptions())).Run();
         Assert.Equal("canary failed: Error: boom", _log[1]);
         Assert.Single(_factory.Calls, c => c == "canary");
     }
@@ -167,7 +172,7 @@ public class RunnerLoopTests : CommandTestBase
     private static IRunnerLog LogTo(List<string> lines)
     {
         var log = Substitute.For<IRunnerLog>();
-        log.When(l => l.Write(Arg.Any<string>())).Do(c => lines.Add(c.Arg<string>()));
+        log.When(l => l.Write(Arg.Any<string>())).Do(c => { lock (lines) lines.Add(c.Arg<string>()); });
         return log;
     }
 
@@ -342,7 +347,7 @@ public class RunnerLoopTests : CommandTestBase
         var broken = Substitute.For<IFactoryCommands>();
         broken.Run(Arg.Any<string[]>()).Returns(_ => throw new InvalidOperationException("the CLI is gone"));
         var lines = new List<string>();
-        Assert.Equal("fatal: the CLI is gone", new RunnerLoop(_lock, broken, _claude, _provider, LogTo(lines), Paths, Files, _starter, Microsoft.Extensions.Options.Options.Create(new RunnerOptions())).Run());
+        Assert.Equal("fatal: the CLI is gone", new RunnerLoop(_lock, broken, _claude, _provider, LogTo(lines), Paths, Files, _starter, DotEnv, Microsoft.Extensions.Options.Options.Create(new RunnerOptions())).Run());
         Assert.Equal("exit fatal: the CLI is gone", lines[^1]);
     }
 
@@ -358,7 +363,7 @@ public class RunnerLoopTests : CommandTestBase
         Assert.Contains("stage J-001 ", _log);
     }
     private RunnerLoop One() =>
-        new(_lock, _factory, _claude, _provider, LogTo(_log), Paths, Files, _starter, Microsoft.Extensions.Options.Options.Create(new RunnerOptions { One = true }));
+        new(_lock, _factory, _claude, _provider, LogTo(_log), Paths, Files, _starter, DotEnv, Microsoft.Extensions.Options.Options.Create(new RunnerOptions { One = true }));
 
     [Fact]
     public void One_takes_a_single_job_starts_the_runner_again_while_the_queue_is_not_empty_and_exits()
@@ -399,5 +404,120 @@ public class RunnerLoopTests : CommandTestBase
         Sut.Run();
 
         Assert.Contains("cost J-001 usd=1.25 ms=90000 in=1200 out=340", _log);
+    }
+
+    /// <summary>A runner with two slots that asks for the next job every few milliseconds.</summary>
+    private RunnerLoop Two(bool one = false)
+    {
+        DotEnv.Get("FACTORY_MAX_JOBS").Returns("2");
+        return new(_lock, _factory, _claude, _provider, LogTo(_log), Paths, Files, _starter, DotEnv,
+            Microsoft.Extensions.Options.Options.Create(new RunnerOptions { One = one, Poll = TimeSpan.FromMilliseconds(5) }));
+    }
+
+    /// <summary>claude, one pass per job, each by its own script.</summary>
+    private void Passes(Func<string, ClaudeRun> pass) =>
+        _claude.Configure().Run(default!, default!, default!, default!, default!, default!).ReturnsForAnyArgs(c => pass(c.ArgAt<string>(0)));
+
+    private ClaudeRun Ends(string id, string stage, string result = """{"total_cost_usd":0,"duration_ms":1}""")
+    {
+        lock (_factory.Calls) _factory.Stage(id, stage);
+        return new ClaudeRun(0, JsonNode.Parse(result)!.AsObject());
+    }
+
+    [Fact]
+    public void Two_slots_run_two_jobs_side_by_side_and_the_third_waits_for_a_slot()
+    {
+        foreach (var id in new[] { "J-001", "J-002", "J-003" }) _factory.Add(id);
+        using var both = new CountdownEvent(2);
+        var met = 0;
+        int now = 0, most = 0;
+        Passes(id =>
+        {
+            lock (both) most = Math.Max(most, ++now);
+            if (id != "J-003") { both.Signal(); if (both.Wait(TimeSpan.FromSeconds(2))) Interlocked.Increment(ref met); }
+            lock (both) now--;
+            return Ends(id, Stages.Ready);
+        });
+
+        Assert.Equal("drained", Two().Run());
+
+        Assert.Equal((2, 2), (met, most));
+        foreach (var id in new[] { "J-001", "J-002", "J-003" }) Assert.Contains($"publish {id}", _factory.Calls);
+    }
+
+    [Fact]
+    public void A_job_approved_while_another_runs_starts_beside_it()
+    {
+        _factory.Add("J-001");
+        using var second = new ManualResetEventSlim();
+        var beside = false;
+        Passes(id =>
+        {
+            if (id == "J-002") second.Set();
+            else { lock (_factory.Calls) _factory.Add("J-002"); beside = second.Wait(TimeSpan.FromSeconds(2)); }
+            return Ends(id, Stages.Ready);
+        });
+
+        Assert.Equal("drained", Two().Run());
+
+        Assert.True(beside);
+    }
+
+    [Fact]
+    public void A_usage_limit_starts_nothing_new_and_lets_the_running_job_finish()
+    {
+        foreach (var id in new[] { "J-001", "J-002", "J-003" }) _factory.Add(id);
+        using var started = new ManualResetEventSlim();
+        Passes(id =>
+        {
+            if (id == "J-001")
+            {
+                started.Wait(TimeSpan.FromSeconds(2));
+                return Ends(id, Stages.Build, """{"api_error_status":429,"result":"limit","session_id":"s-1"}""");
+            }
+            started.Set();
+            // J-002 ends only after the limit has flagged J-001.
+            SpinWait.SpinUntil(() => { lock (_factory.Calls) return _factory.Calls.Any(c => c.Contains("-Reason usage-limit", StringComparison.Ordinal)); }, TimeSpan.FromSeconds(2));
+            return Ends(id, Stages.Ready);
+        });
+
+        Assert.Equal("usage-limit", Two().Run());
+
+        Assert.Contains("publish J-002", _factory.Calls);
+        Assert.DoesNotContain("set-stage J-003 build -By runner", _factory.Calls);
+        Assert.Equal("exit usage-limit", _log[^1]);
+    }
+
+    [Fact]
+    public void A_take_refused_while_another_job_runs_is_asked_again()
+    {
+        _factory.Add("J-001");
+        Passes(id =>
+        {
+            if (id == "J-001")
+            {
+                lock (_factory.Calls) { _factory.Answers["set-stage J-002 build"] = new FactoryResult(1, "", "refused"); _factory.Add("J-002"); }
+                SpinWait.SpinUntil(() => { lock (_factory.Calls) return _factory.Calls.Contains("set-stage J-002 build -By runner"); }, TimeSpan.FromSeconds(2));
+                lock (_factory.Calls) _factory.Answers.Clear();
+            }
+            return Ends(id, Stages.Ready);
+        });
+
+        Assert.Equal("drained", Two().Run());
+
+        Assert.Contains("take J-002 refused", _log);
+        Assert.Contains("publish J-002", _factory.Calls);
+    }
+
+    [Fact]
+    public void One_has_a_single_slot_whatever_the_setting()
+    {
+        _factory.Add("J-001");
+        _factory.Add("J-002");
+        Claude(Stages.Ready);
+
+        Assert.Equal("one", Two(one: true).Run());
+
+        Assert.DoesNotContain("checkout J-002", _factory.Calls);
     }
 }
