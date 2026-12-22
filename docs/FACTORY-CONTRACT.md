@@ -2472,7 +2472,10 @@ it waits for the write before it, then holds only its own job. Meanwhile any oth
 | `POST /api/ideas/<I>/implement` | `product`, then `clone-target` as `POST /api/sessions` | **Implement** on an epic's page: opens a feature session for `next` (`from`, `feature`, `home` for a repo idea's first feature), refused when there is no `next` or an open session already has that feature; answers the session id |
 | `POST /api/ideas/<I>/dismiss` | `idea-done` | **Dismiss** on an epic's page; closes the idea's open repo session |
 
-Session reads use `/state/sessions/<S>/...`. An idea card opens its brief. A card for an open
+Session reads use `/state/sessions/<S>/...`. An idea card opens its brief; with specs waiting for
+approval it opens on the first of them, one tab each, with **Approve** and **Edit** for the one shown, and the Brief tab is
+left out when there is no brief. Such a card reads `specs to approve` where it would say `spec it: ...`, and a spec's title
+on it opens that spec. A card for an open
 session, or for an idea that a session created, reopens the session panel. An idea card from the
 CLI session shows the command that resumes it.
 

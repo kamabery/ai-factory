@@ -287,6 +287,44 @@ describe('an idea card', () => {
     expect(writes(calls)).toEqual([{ method: 'POST', url: '/api/ideas/I-1/abandon', body: {} }])
   })
 
+  const waiting = {
+    'GET /state/jobs/J-5/spec.md': '# Spec: Overdue count\n\n## Intent\nTell me what is late',
+    'GET /state/jobs/J-6/spec.md': '# Spec: Clear completed',
+  }
+  const idea = { id: 'I-3', text: 'Overdue count', status: 'drafting', target: 'sim/sandbox', jobs: ['J-5', 'J-6'] }
+
+  it('with specs to approve opens on the first one, and Approve is for the one shown', async () => {
+    const calls = fakeServer({ ...waiting, 'POST /api/jobs/J-6/move': { ok: true } },
+      { jobs: [job('J-5', 'backlog', { idea: 'I-3' }), job('J-6', 'backlog', { idea: 'I-3' }), job('J-7', 'done', { idea: 'I-3' })], ideas: [idea] })
+    const { $, $$ } = renderApp()
+    expect(await find('[data-idea="I-3"]')).toHaveTextContent('specs to approve')
+    expect($('[data-idea="I-3"]')).not.toHaveTextContent('spec it')
+    fireEvent.click($('[data-idea="I-3"] .title')!)
+    await waitFor(() => expect($('[data-idea-spec]')).toHaveTextContent('Tell me what is late'))
+    expect($('#modal')).not.toHaveTextContent('(no brief)')
+    expect($$('[data-tab]').map((t) => t.dataset.tab)).toEqual(['J-5', 'J-6', 'output'])
+    tab('J-6')
+    await waitFor(() => expect($('[data-idea-spec]')).toHaveTextContent('Clear completed'))
+    fireEvent.click($('#idea-approve-btn')!)
+    await waitFor(() => expect(writes(calls)).toEqual([{ method: 'POST', url: '/api/jobs/J-6/move', body: { to: 'approved' } }]))
+  })
+
+  it('keeps the brief beside the specs when there is one, and Edit opens the spec', async () => {
+    fakeServer({ ...waiting, 'GET /state/ideas/I-3/brief.md': '# Brief' }, { jobs: [job('J-5', 'backlog', { idea: 'I-3' })], ideas: [idea] })
+    const { $, $$ } = renderApp()
+    fireEvent.click(await find('[data-idea="I-3"] .title'))
+    await waitFor(() => expect($$('[data-tab]').map((t) => t.dataset.tab)).toEqual(['J-5', 'brief', 'output']))
+    fireEvent.click($('#idea-edit-btn')!)
+    await waitFor(() => expect($('#spec-editor')).toHaveValue(waiting['GET /state/jobs/J-5/spec.md']))
+  })
+
+  it('a spec title on the card opens that spec', async () => {
+    fakeServer(waiting, { jobs: [job('J-5', 'backlog', { idea: 'I-3' })], ideas: [idea] })
+    const { $ } = renderApp()
+    fireEvent.click(await find('[data-spec="J-5"] [data-spec-open]'))
+    await waitFor(() => expect($('#spec-editor')).toBeInTheDocument())
+  })
+
   it('with no brief says so, and a done idea cannot be abandoned', async () => {
     fakeServer({}, { jobs: [], ideas: [{ id: 'I-2', text: 'x', status: 'drafting' }] })
     const { $ } = renderApp()
