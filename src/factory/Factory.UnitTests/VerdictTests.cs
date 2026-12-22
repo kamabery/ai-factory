@@ -248,6 +248,51 @@ public class VerdictTests
         Assert.Equal(("no verdict line in sre.md", 2, "sre"), (x.Message, x.ExitCode, j.Stage));
     }
 
+    // Spec 38: a job with a prototype has the UI reviewer's second verdict too.
+    [Fact]
+    public void Read_sre_with_a_prototype_needs_both_verdicts_to_pass()
+    {
+        var j = InSre();
+
+        Verdicts.ReadSre(j, "Verdict: PASS", Now, previewReview: "Verdict: PASS", hasPrototype: true);
+
+        Assert.Equal(("approve", "PASS", "PASS"), (j.Stage, (string?)j.Node["sre"], (string?)j.Node["reviews"]!["ui"]));
+    }
+
+    [Fact]
+    public void A_preview_that_leaves_its_prototype_starts_a_new_round_though_the_sre_passed()
+    {
+        var j = InSre();
+
+        Verdicts.ReadSre(j, "Verdict: PASS", Now, previewReview: "Verdict: CHANGES\nno nav count", hasPrototype: true);
+
+        Assert.Equal(("build", 2, "pending"), (j.Stage, j.Round, (string?)j.Node["reviews"]!["ui"]));
+    }
+
+    [Theory]
+    [InlineData("Verdict: PASS", "Verdict: CHANGES", "CHANGES from ui at round 2")]
+    [InlineData("Verdict: CHANGES", "Verdict: CHANGES", "CHANGES from sre, ui at round 2")]
+    [InlineData("Verdict: CHANGES", "Verdict: PASS", "CHANGES from sre at round 2")]
+    public void At_the_round_cap_the_flag_names_who_asked(string sre, string ui, string detail)
+    {
+        var j = InSre(round: 2);
+
+        Verdicts.ReadSre(j, sre, Now, ui, hasPrototype: true);
+
+        Assert.Equal(("blocked", "max-rounds", detail), (j.Stage, j.Flag?.Reason, j.Flag?.Detail));
+        Assert.Equal(ui["Verdict: ".Length..], (string?)j.Node["reviews"]!["ui"]);
+    }
+
+    [Fact]
+    public void A_job_with_a_prototype_and_no_second_ui_verdict_exits_2_and_moves_nothing()
+    {
+        var j = InSre();
+
+        var x = Assert.Throws<FactoryException>(() => Verdicts.ReadSre(j, "Verdict: PASS", Now, null, hasPrototype: true));
+
+        Assert.Equal(("no verdict line in review-ui-preview.md", 2, "sre", null), (x.Message, x.ExitCode, j.Stage, (string?)j.Node["sre"]));
+    }
+
     [Fact]
     public void Read_sre_needs_the_job_in_sre()
     {

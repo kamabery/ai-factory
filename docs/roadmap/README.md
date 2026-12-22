@@ -54,7 +54,7 @@ are merged.
 | 32 | [Epics: when an idea is one (the grill decides), and a page of their own off the board](32-epics-page.md) (**done 2026-12-15** on the local board; cloud with the release) | 5 | 28 | 1–2 sessions |
 | 29 | [Integration events from the spec: an `- Events:` line, `factory check events`, and CloudEvents on the trace](29-cloudevents.md) (grilled 2026-12-03; **done 2026-12-17** on the local board; cloud with the release) | 5 | 28 (+ template-projects specs/cloudevents-asyncapi.md, merged) | 2 sessions |
 | 30 | [New UI through the factory uses the Frontend Design skill, with a Prototype stage](30-frontend-design-skill.md) (**done 2026-12-22** on the local board; cloud with the release) | 5 | 27 (+ a template-projects half) | 2–3 sessions |
-| 37 | [Wider cards, and one place to scroll: several prototypes, then the board and session layout](37-board-ux.md) (drafted 2026-12-21, not grilled; place in the order proposed) | 5 | 30 | not estimated |
+| 37 | [Wider cards, one place to scroll, and a UI that follows an action from Epics to the board: several prototypes, then the layout](37-board-ux.md) (drafted 2026-12-21, not grilled; place in the order proposed) | 5 | 30 | not estimated |
 | 38 | [The gaps the first prototyped repo found: clear causes, no frozen merges, no repeated questions](38-first-run-gaps.md) (agreed 2026-12-21: after 30, before 31) | 5 | 30 | not estimated |
 | 39 | [Prototype and Canary columns only when a card will use them, and an info icon that explains every phase](39-columns-when-used.md) (drafted 2026-12-22, not grilled; place in the order proposed) | 5 | 22, 30 | not estimated |
 | 31 | [More than one job building at a time](31-parallel-jobs.md) (drafted 2026-12-08, not grilled) | 5 | 30 | 2 sessions |

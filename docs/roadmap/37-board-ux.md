@@ -1,4 +1,4 @@
-# 37: Wider cards, and one place to scroll
+# 37: Wider cards, one place to scroll, and a UI that follows the action
 
 **Status:** roadmap item, drafted 2026-12-21, not grilled, not started. **Branch:** `feature/37-board-ux`.
 **Depends on:** 30 (the frontend-design skill, and its prototype rules). Proven on the local board first, then the cloud
@@ -23,6 +23,10 @@ Measured that day on the live board (Playwright, 7 columns):
   60% of the height). At 1500 x 900 with a brief open, the chat showed 252 of 2841 px and the form 392 of 1939 px.
   Neither has enough room, **Confirm brief** and **Send correction** are out of sight below the brief, and nothing on
   the screen says there are two scroll areas.
+
+- **Following the action.** Kurt, 2026-12-22: when an action's work moves from the Epics page to the board, the UI should
+  follow it: go to the board and open the card. Today **Implement** on the Epics page opens the session over that page
+  (`RepoActions.tsx`), so closing it leaves the human on Epics while the work is on the board.
 
 ## Prototypes first: several options, then Kurt picks
 
@@ -51,6 +55,10 @@ dark palette, each opened in its own window.
 - **What a card shows.** Whether four or five `PASS` chips become one when every review passed.
 - **Long waits.** How a card shows that it is merging. The server fix, so the board no longer freezes meanwhile, is
   [38](38-first-run-gaps.md)'s.
+- **Follow the action.** An action on the Epics page whose work continues on the board switches to the board and opens
+  that card. Implement (its new session's card) for certain; the grill lists the others (starting an epic, approving a
+  spec from its row) and says what closing the card returns to. It changes no layout, so it needs no prototype and can be
+  built before the rest of this spec.
 - **Contract first:** "Board columns and stages" and "Dashboard", where the layout is described.
 
 ## Out of scope
@@ -63,5 +71,7 @@ Stages, transitions and what the server decides; the Epics, Evaluations and Less
 - No card is narrower than the agreed width at the agreed window sizes, checked in Playwright.
 - The session screen has one obvious place to scroll at a time, and its buttons are visible without scrolling, checked
   in Playwright with a long chat and a long brief.
+- Implement on the Epics page lands on the board with the new session's card open, and closing it leaves the human on the
+  board, checked in Playwright.
 - Drag and drop, the keyboard, phone width, and light and dark still work.
 - Vitest and the whole Playwright suite pass, each new check seen red first.

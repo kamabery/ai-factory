@@ -35,6 +35,19 @@ public class ReworkCommandTests : CommandTestBase
         Assert.Equal(["stage"], s.Kinds);
     }
 
+    /// <summary>J-063 (2026-12-22): round 3's card showed round 2's SRE pass.</summary>
+    [Fact]
+    public void Clears_the_last_rounds_sre_verdict()
+    {
+        var job = Ready();
+        job["sre"] = "PASS";
+        var s = FakeSession.With(job);
+
+        Sut.Run(Args("rework", "J-001", "fix the tests"), s);
+
+        Assert.Null(s.Job("J-001")["sre"]);
+    }
+
     [Fact]
     public void Scope_plus_lines_widen_the_specs_Scope_In_and_note_it()
     {

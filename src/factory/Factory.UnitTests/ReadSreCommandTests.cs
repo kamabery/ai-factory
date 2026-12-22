@@ -22,6 +22,19 @@ public class ReadSreCommandTests : CommandTestBase
     }
 
     [Fact]
+    public void A_job_with_a_prototype_needs_the_second_ui_review_too()
+    {
+        var s = FakeSession.With(Jobs.New("J-001", "sre").With("round", 1));
+        Files.Put(JobFile("J-001", "prototype/index.html"), "<html>");
+        Files.Put(JobFile("J-001", "round-1/sre.md"), "Verdict: PASS");
+
+        Assert.Equal("no verdict line in review-ui-preview.md", Assert.Throws<FactoryException>(() => Sut.Run(Args("read-sre", "J-001"), s)).Message);
+        Files.Put(JobFile("J-001", "round-1/review-ui-preview.md"), "Verdict: PASS");
+
+        Assert.Equal(["approve"], Sut.Run(Args("read-sre", "J-001"), s).Out);
+    }
+
+    [Fact]
     public void A_missing_sre_md_exits_2_and_moves_nothing()
     {
         var s = FakeSession.With(Jobs.New("J-001", "sre").With("round", 1));

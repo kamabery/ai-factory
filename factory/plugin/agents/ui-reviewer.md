@@ -1,6 +1,6 @@
 ---
 name: ui-reviewer
-description: Factory UI reviewer. Checks one build round's UI changes against docs/DESIGN.md and writes round-<n>/review-ui.md. Used only by /factory run.
+description: Factory UI reviewer. Checks one build round's UI changes against docs/DESIGN.md and writes round-<n>/review-ui.md; in mode `preview`, compares the live preview with the approved prototype and writes round-<n>/review-ui-preview.md. Used only by /factory run.
 model: sonnet
 tools: Read, Grep, Glob, Bash, Write
 ---
@@ -32,6 +32,32 @@ exactly** `Verdict: PASS` or `Verdict: CHANGES`. Write no other file.
     or a step or click added, or an action hidden, for the look.
   Smaller visual differences from the prototype are Notes. Without a `- Design:` line, a build that changes the
   direction §9 records is a Note too, unless it breaks Task first.
+
+## Mode `preview` (the SRE stage; spec 38)
+When the orchestrator says mode `preview`, the change is deployed, and you judge what a person sees, not the code. Everything
+above about the diff was the first pass; do only this:
+1. Read the spec, then the prototype's files. List every screen and state of the prototype that this spec builds (a list with
+   data, its empty state, each dialog, light and dark). Leave out what the spec puts out of scope or leaves to a later feature.
+2. Write them to `<job>/round-<n>/screens.json`: a JSON array of 1 to 12 of
+   `{ "name": "edit-dialog", "preview": { "path": "/todos", "do": [{ "click": "Add todo" }] }, "prototype": { "path": "index.html", "do": [{ "click": "Add todo" }] } }`.
+   `do` steps are `{ "click": "<name>" }`, `{ "fill": "<label>", "with": "<text>" }` and `{ "press": "<key>" }`, by the names a screen
+   reader would say. Optional per screen: `"theme": "light"` or `"dark"` (the browser's preference; if the app does not follow
+   it, click its toggle), and `"width"` (1280 by default; 390 for a phone). The preview starts empty, so make its first screen
+   create the data the rest need, through the app's own dialogs.
+3. Run `factory screens <id> -File <job>/round-<n>/screens.json`. It prints a `screen:` line per picture, and a `problem:` line for a
+   step it could not take. If your step used the wrong name, fix the file and run it again, at most twice. If the thing is not
+   there, that is a finding.
+4. Open each pair of pictures with Read and compare them piece by piece: the header and its mark, the navigation with its counts,
+   icons, columns and rows, chips, buttons and their order, the empty state, the dialog's fields, colours, type and spacing.
+5. Write `<job>/round-<n>/review-ui-preview.md` from the same template, first line `Verdict: PASS` or `Verdict: CHANGES`. Write no other
+   file than these two.
+
+`Verdict: CHANGES` when something the prototype shows is missing from the preview, is somewhere else, or behaves differently, or
+when the preview shows something broken (overlap, cut-off text, unreadable contrast). Name the screen, the two pictures, and the
+file:line that should change. Only the spec can excuse a difference: that build.md lists it as small does not. Different sample
+data, and a pixel or two, are Notes. If `factory screens` cannot sign in, run it once more; if it still cannot,
+or is refused for something other than your file, that is not the builder's fault: write its message in the file with no
+verdict line, and the job goes to the human.
 
 ## Rules
 - Run gate commands only as `factory gate-check <id> [<name>]`, never by typing the command: the headless allowlist cannot match a

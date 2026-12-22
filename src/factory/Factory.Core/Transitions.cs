@@ -110,7 +110,10 @@ public static class Transitions
             throw new FactoryException($"{what} refused: {job.Id} is in '{job.Stage}', needs {string.Join('|', stages)}");
     }
 
-    /// <summary>Every review back to <c>pending</c>, as a new round starts.</summary>
-    public static void ResetReviews(Job job) =>
+    /// <summary>Every review back to <c>pending</c> and no SRE verdict, as a new round starts.</summary>
+    public static void ResetReviews(Job job)
+    {
         job.Node["reviews"] = new JsonObject { ["security"] = "pending", ["code"] = "pending", ["ux"] = "pending", ["ui"] = "pending" };
+        if (job.Node.ContainsKey("sre")) job.Node["sre"] = null;
+    }
 }

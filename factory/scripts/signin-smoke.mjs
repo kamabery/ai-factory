@@ -18,6 +18,11 @@
 // trace id. {name} in a path is that property of the latest answer that had it. It prints `step: write <method> <path>
 // <status>` for each, and fails on the first that does not answer 2xx.
 //
+// --screens <file> --prototype <dir> (spec 38), once signed in or at once without --user: each screen of the file (already
+// checked by the CLI; contract, "The SRE stage") is taken in the preview and in the prototype, to
+// <shots>/<name>-preview.png and <name>-prototype.png. It prints `screen: <path>`, and `problem: <name> <side>: <why>`
+// for a page or a step that did not work; the picture is taken all the same, since a missing thing is what it shows.
+//
 // Opens the front end headless, clicks Sign in, completes the identity provider's form as the QA
 // user (Entra External ID: email, then password; Keycloak: both on one page), and passes when the
 // browser is back on the front end's origin, the header shows Sign out, and the app's own
@@ -28,8 +33,8 @@
 import { createRequire } from 'node:module'
 import { mkdirSync, readFileSync } from 'node:fs'
 import { randomBytes } from 'node:crypto'
-import { join, dirname } from 'node:path'
-import { fileURLToPath } from 'node:url'
+import { join, dirname, resolve } from 'node:path'
+import { fileURLToPath, pathToFileURL } from 'node:url'
 
 const here = dirname(fileURLToPath(import.meta.url))
 const { chromium } = createRequire(join(here, '../tests/dashboard/package.json'))('playwright')
@@ -45,7 +50,9 @@ const seconds = Number(arg('seconds', '120'))
 const read = arg('read')
 const writes = arg('writes')
 const trace = arg('trace')
-if (!url || (!user && !read)) { console.log('error: usage: signin-smoke.mjs --url <front end> [--user <qa user>] --shots <dir> [--read <path>] (password on stdin)'); process.exit(2) }
+const screens = arg('screens')
+const prototype = arg('prototype')
+if (!url || (!user && !read && !screens)) { console.log('error: usage: signin-smoke.mjs --url <front end> [--user <qa user>] --shots <dir> [--read <path>] [--screens <file> --prototype <dir>] (password on stdin)'); process.exit(2) }
 
 let password = ''
 if (user) {
@@ -176,9 +183,75 @@ async function sendWrites(q) {
   }
 }
 
+// The pictures (spec 38). The preview keeps this page, whose tab holds the sign-in; the prototype gets its own context,
+// with no network: it is a model's HTML and is self-contained by contract.
+async function takeScreens() {
+  const own = await browser.newContext()
+  await own.route((u) => !['file:', 'data:', 'blob:'].includes(u.protocol), (r) => r.abort())
+  const sides = [['preview', page, (p) => new URL(p, origin).toString()],
+    ['prototype', await own.newPage(), (p) => { const [file, hash] = p.split(/#(.*)/s); return pathToFileURL(resolve(prototype, file)).toString() + (hash ? `#${hash}` : '') }]]
+  mkdirSync(shots, { recursive: true })
+  for (const s of JSON.parse(readFileSync(screens, 'utf8'))) {
+    for (const [side, p, address] of sides) {
+      const problem = (why) => console.log(`problem: ${s.name} ${side}: ${why}`)
+      await p.setViewportSize({ width: s.width ?? 1280, height: 900 })
+      await p.emulateMedia({ colorScheme: s.theme ?? null })
+      // A second screen of the same file differs only by its fragment, which would not load the page afresh.
+      await p.goto('about:blank').catch(() => {})
+      const doc = await p.goto(address(s[side].path), { timeout: 30000 }).catch((e) => { problem(String(e.message).split('\n')[0]); return null })
+      if (side === 'preview' && doc && !doc.ok()) problem(`${s[side].path} answered ${doc.status()}`)
+      await p.waitForLoadState('networkidle', { timeout: 10000 }).catch(() => {})
+      let n = 0
+      for (const step of s[side].do ?? []) {
+        n++
+        const why = await take(p, step)
+        if (why) { problem(`step ${n}: ${why}`); break }
+      }
+      await sleep(500)
+      const shot = join(shots, `${s.name}-${side}.png`)
+      await p.screenshot({ path: shot, fullPage: true })
+      console.log(`screen: ${shot}`)
+    }
+  }
+}
+
+// One step of a screen; why it could not be taken, or null.
+async function take(p, step) {
+  if (step.press) { await p.keyboard.press(step.press).catch(() => {}); return null }
+  const name = step.click ?? step.fill
+  const exact = { name, exact: true }
+  const failedTo = (e) => `could not ${step.click ? 'click' : 'fill'} '${name}': ${String(e.message).split('\n')[0]}`
+  const wanted = step.click
+    ? [...['button', 'link', 'tab', 'menuitem', 'option', 'checkbox', 'switch', 'radio'].map((r) => p.getByRole(r, exact)), p.getByLabel(name, { exact: true }), p.getByText(name, { exact: true })]
+    : [p.getByLabel(name, { exact: true }), p.getByPlaceholder(name, { exact: true }), p.getByLabel(name)]
+  // A web component's label points at the component, whose real input is inside it (FluentUI; J-063). A `*` marks required.
+  const label = p.locator('label').filter({ hasText: new RegExp(`^\\s*${name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\s*\\*?\\s*$`) })
+  const editable = 'input, textarea, select, [contenteditable]'
+  for (const until = Date.now() + 5000; ;) {
+    const ids = step.click ? [] : (await label.all()).map((l) => l.getAttribute('for', { timeout: 1000 }).catch(() => null))
+    const fields = (await Promise.all(ids)).filter(Boolean).map((id) => p.locator(`[id=${JSON.stringify(id)}]`))
+    let covered = false
+    for (const w of [...wanted, ...fields]) {
+      // The last one first: a dialog comes after the page it covers, and may have a button of the same name.
+      for (const seen of (await w.filter({ visible: true }).all()).reverse()) {
+        if (step.click) {
+          if (await seen.click({ trial: true, timeout: 1000 }).then(() => true, () => false)) return await seen.click({ timeout: 5000 }).then(() => null, failedTo)
+          covered = true
+          continue
+        }
+        const box = (await seen.evaluate((e, css) => e.matches(css), editable).catch(() => false)) ? seen : seen.locator(editable).filter({ visible: true }).first()
+        if (await box.count()) return await box.fill(step.with, { timeout: 5000 }).then(() => null, failedTo)
+      }
+    }
+    if (Date.now() >= until) return covered ? `'${name}' is there but cannot be clicked: covered or disabled` : `nothing to ${step.click ? 'click' : 'fill'} named '${name}'`
+    await sleep(250)
+  }
+}
+
 if (!user) {
   try {
-    await readPage()
+    if (screens) await takeScreens()
+    else await readPage()
     await browser.close()
     process.exit(0)
   } catch (e) {
@@ -252,6 +325,11 @@ try {
     await sleep(500)
   }
   step('/api/me answered 200')
+  if (screens) {
+    await takeScreens()
+    await browser.close()
+    process.exit(0)
+  }
   if (read) await readPage()
   try {
     mkdirSync(shots, { recursive: true })

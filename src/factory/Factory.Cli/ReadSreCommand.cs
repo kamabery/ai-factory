@@ -6,8 +6,8 @@ using Factory.Store.Abstractions;
 namespace Factory.Cli;
 
 /// <summary>
-/// <c>read-sre &lt;id&gt;</c> (spec 27; contract, "The SRE stage"): the SRE agent's round-&lt;n&gt;/sre.md moves the job to
-/// approve, back to build, or to blocked; prints its stage.
+/// <c>read-sre &lt;id&gt;</c> (spec 27; contract, "The SRE stage"): the SRE agent's round-&lt;n&gt;/sre.md, and for a job
+/// with a prototype the UI reviewer's review-ui-preview.md (spec 38), move the job to approve, back to build, or to blocked; prints its stage.
 /// </summary>
 public sealed class ReadSreCommand(IFactoryPaths paths, IFileStore files, TimeProvider clock) : ICommand
 {
@@ -17,7 +17,10 @@ public sealed class ReadSreCommand(IFactoryPaths paths, IFileStore files, TimePr
     {
         var j = session.Board.Job(args.Arg(1));
         Transitions.RequireStage(j, [Stages.Sre], "read-sre");
-        var events = Verdicts.ReadSre(j, files.ReadText(Path.Combine(paths.JobDir(j.Id), $"round-{j.Round}", "sre.md")), clock.GetUtcNow());
+        var dir = paths.JobDir(j.Id);
+        string? Round(string file) => files.ReadText(Path.Combine(dir, $"round-{j.Round}", file));
+        var events = Verdicts.ReadSre(j, Round("sre.md"), clock.GetUtcNow(), Round("review-ui-preview.md"),
+            hasPrototype: files.ReadText(Path.Combine(dir, "prototype", "index.html")) is not null);
         session.Save();
         foreach (var e in events) session.AddEvent(e);
         return CommandResult.Ok(j.Stage);

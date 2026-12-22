@@ -89,22 +89,29 @@ public static partial class Verdicts
     /// <summary>
     /// <c>read-sre</c> (spec 27; contract, "The SRE stage"): the SRE agent's sre.md. PASS moves the job to approve;
     /// CHANGES to a new build round while round &lt; 2, else to blocked with <c>max-rounds</c>. The verdict is kept in
-    /// the job's <c>sre</c> field for the card, cleared when a new round starts. No verdict line exits 2.
+    /// the job's <c>sre</c> field for the card, cleared when a new round starts. A job with a prototype (spec 38) needs the UI
+    /// reviewer's verdict on the live preview too, kept as its <c>ui</c> review. A missing verdict line exits 2.
     /// </summary>
-    public static IReadOnlyList<JsonObject> ReadSre(Job job, string? sreText, DateTimeOffset now)
+    public static IReadOnlyList<JsonObject> ReadSre(Job job, string? sreText, DateTimeOffset now, string? previewReview = null, bool hasPrototype = false)
     {
         Transitions.RequireStage(job, [Stages.Sre], "read-sre");
         var verdict = Review(SpecText.FirstLine(sreText)) ?? throw new FactoryException("no verdict line in sre.md", 2);
+        var preview = !hasPrototype ? null : Review(SpecText.FirstLine(previewReview)) ?? throw new FactoryException("no verdict line in review-ui-preview.md", 2);
         job.Node["sre"] = verdict;
-        if (verdict == "PASS") return [Transitions.Move(job, Stages.Approve, "orchestrator", null, null, null, now)];
+        if (preview is not null)
+        {
+            if (job.Node["reviews"] is not JsonObject reviews) job.Node["reviews"] = reviews = [];
+            reviews["ui"] = preview;
+        }
+        string[] asked = [.. new[] { (Who: "sre", Verdict: verdict), (Who: "ui", Verdict: preview) }.Where(x => x.Verdict == "CHANGES").Select(x => x.Who)];
+        if (asked.Length == 0) return [Transitions.Move(job, Stages.Approve, "orchestrator", null, null, null, now)];
         if (job.Round < 2)
         {
             job.Node["round"] = job.Round + 1;
-            job.Node["sre"] = null;
             Transitions.ResetReviews(job);
             return [Transitions.Move(job, Stages.Build, "orchestrator", null, null, null, now)];
         }
-        return [Transitions.Move(job, Stages.Blocked, "orchestrator", "max-rounds", $"CHANGES from sre at round {job.Round}", null, now)];
+        return [Transitions.Move(job, Stages.Blocked, "orchestrator", "max-rounds", $"CHANGES from {string.Join(", ", asked)} at round {job.Round}", null, now)];
     }
 
     static JsonObject Note(Job job, string detail, DateTimeOffset now) =>
