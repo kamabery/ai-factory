@@ -1,6 +1,6 @@
 # 39: Prototype and Canary only when a card will use them, and every phase explains itself
 
-**Status:** roadmap item, drafted 2026-12-22, not grilled, not started. **Branch:** `feature/39-columns-when-used`.
+**Status:** roadmap item, grilled 2026-12-23: built with 37 and 40 (decision U5 in [40](40-one-idea-one-window.md)), prototypes next. **Branch:** `feature/37-40-board-and-idea-window`.
 **Depends on:** 22 (the Canary column), 30 (the Prototype column). Overlaps [37](37-board-ux.md), which changes the same
 grid (see "With 37"). Proven on the local board first, then the cloud board (README, "Both boards at the end").
 

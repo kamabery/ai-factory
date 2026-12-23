@@ -1,6 +1,6 @@
 # 37: Wider cards, one place to scroll, and a UI that follows the action
 
-**Status:** roadmap item, drafted 2026-12-21, not grilled, not started. **Branch:** `feature/37-board-ux`.
+**Status:** roadmap item, grilled 2026-12-23 with 39 and 40 (decisions U1-U7 in [40](40-one-idea-one-window.md)), prototypes next. **Branch:** `feature/37-40-board-and-idea-window`.
 **Depends on:** 30 (the frontend-design skill, and its prototype rules). Proven on the local board first, then the cloud
 board (README, "Both boards at the end"). Designed together with [40](40-one-idea-one-window.md), which makes the session,
 brief and specs one flow in the same window: the session prototypes here show that flow.
