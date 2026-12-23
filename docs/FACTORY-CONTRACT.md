@@ -759,8 +759,8 @@ has merged), and closing the session deletes the clone.
 
 1. The model grills (`ask_questions`) and, for a new target, calls `propose_scaffold`. The human
    confirms or edits the form.
-2. The model calls `submit_brief`. The panel shows it with **Confirm** and **Correct**. Correct
-   sends the human's words back as the tool result.
+2. The model calls `submit_brief`. The panel shows it with **Confirm**. A message
+   instead is a correction, sent back as the tool result.
 3. Confirm runs `new-idea` (with `-Scaffold` for a new target, `-Base` for a session with a base)
    and writes `ideas/<I>/brief.md`.
    - **Existing target:** the turn continues to the specs.
@@ -2525,6 +2525,13 @@ it waits for the write before it, then holds only its own job. Meanwhile any oth
 | `GET /api/ideas/<I>/product` | `product` | a list epic's features, `next` and Home, cached 60 s per idea (a GitHub read), and dropped by the two writes below; a refusal is `{ ok: false, message }`, which the epic's page shows |
 | `POST /api/ideas/<I>/implement` | `product`, then `clone-target` as `POST /api/sessions` | **Implement** on an epic's page: opens a feature session (the dashboard goes to the board and opens it there, spec 37) for `next` (`from`, `feature`, `home` for a repo idea's first feature), refused when there is no `next` or an open session already has that feature; answers the session id |
 | `POST /api/ideas/<I>/dismiss` | `idea-done` | **Dismiss** on an epic's page; closes the idea's open repo session |
+
+**The session window (specs 37 and 40).** On the left is what the phase asks for: the questions, the scaffold form, the
+brief or product, the prototype's summary, or the specs. Its buttons are in a bar under it (`data-bar`), always in sight.
+On the right is the conversation (`data-log`) with one message box under it (`#s-msg`), which answers in the human's own
+words whatever is pending: a correction to the brief, a change to the prototype or a spec. Each side scrolls on its own, up
+and down only; on a phone they are one page with one scroll. In the prototype phase **Open prototype** is the bar's main
+button. The conversation leaves out what the tools tell the model (`Shown to the human...`, `your turn ended with...`).
 
 Session reads use `/state/sessions/<S>/...`. An idea card opens its brief; with specs waiting for
 approval it opens on the first of them, one tab each, with **Approve** and **Edit** for the one shown, and the Brief tab is

@@ -1,4 +1,4 @@
-import { Fragment, useState } from 'react'
+import { useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { useData } from '@/app/data'
 import { useUi } from '@/app/ui'
@@ -14,17 +14,30 @@ type Session = { status: string; target?: string; bootstrap?: string | null; ide
 
 const link = 'inline-flex items-center rounded-control border border-border-subtle bg-surface-raised px-3.5 py-2 text-sm font-medium text-content hover:border-brand'
 
-/**
- * A new-repo session's phases, Brief → Scaffold (J-NNN) → Specs → Build, with the current one lit and what it waits
- * on in plain text (contract, "Idea sessions (dashboard)", "The phase"). The scaffold is merged here or on the board;
- * the specs then start with no click.
- */
-export function SessionStepper({ s, phase }: { s: Session; phase: Phase }) {
-  const { move } = useUi()
+/** A new-repo session's phases, Brief → Scaffold (J-NNN) → Specs → Build, with the current one lit: the window's heading. */
+export function SessionSteps({ s, phase }: { s: Session; phase: Phase }) {
   const { board } = useData()
-  const [merging, setMerging] = useState(false)
   const prototype = phase.name === 'prototype' || board.ideas.some((i) => i.id === s.idea && i.prototype === 'approved')
-  const steps = phaseSteps(phase, s.bootstrap, s.kind === 'repo', prototype)
+  return (
+    <ol data-stepper data-phase={phase.name} className="m-0 flex list-none flex-wrap items-center gap-1 p-0 text-sm">
+      {phaseSteps(phase, s.bootstrap, s.kind === 'repo', prototype).map((st) => (
+        <li key={st.key} data-step={st.key} data-state={st.state} aria-current={st.state === 'now' ? 'step' : undefined}
+          className={cn('rounded-control px-2.5 py-0.5',
+            st.state === 'now' ? 'bg-brand-subtle font-semibold text-content' : st.state === 'done' ? 'text-content' : 'text-content-muted')}>
+          {st.label}
+        </li>
+      ))}
+    </ol>
+  )
+}
+
+/**
+ * What the current phase waits on, in plain text (contract, "Idea sessions (dashboard)", "The phase"). The scaffold is
+ * merged here or on the board; the specs then start with no click.
+ */
+export function PhaseInfo({ s, phase }: { s: Session; phase: Phase }) {
+  const { move } = useUi()
+  const [merging, setMerging] = useState(false)
   const toMerge = (phase.name === 'scaffold' && phase.stage === 'ready') || phase.name === 'review'
   const merge = async () => {
     setMerging(true)
@@ -32,20 +45,8 @@ export function SessionStepper({ s, phase }: { s: Session; phase: Phase }) {
     setMerging(false)
   }
   return (
-    <div data-stepper data-phase={phase.name} className="mb-2.5 rounded-surface border border-border-subtle px-3 py-2.5">
-      <ol className="m-0 flex list-none flex-wrap items-center gap-1.5 p-0 text-sm">
-        {steps.map((st, i) => (
-          <Fragment key={st.key}>
-            {i > 0 && <span aria-hidden className="text-content-muted">→</span>}
-            <li data-step={st.key} data-state={st.state} aria-current={st.state === 'now' ? 'step' : undefined}
-              className={cn('rounded-control px-2 py-0.5',
-                st.state === 'now' ? 'bg-brand font-semibold text-brand-contrast' : st.state === 'done' ? 'text-content' : 'text-content-muted')}>
-              {st.label}
-            </li>
-          </Fragment>
-        ))}
-      </ol>
-      <p data-waiting className="mt-2 mb-0">{waitingText(phase, s)}</p>
+    <div data-phase-info className="mb-3 rounded-surface border border-border-subtle bg-surface-sunken px-3 py-2.5">
+      <p data-waiting className="m-0">{waitingText(phase, s)}</p>
       {toMerge && (
         <>
           <Actions>

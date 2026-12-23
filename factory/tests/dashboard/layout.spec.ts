@@ -115,3 +115,55 @@ test.describe('the board layout', () => {
     expect(moves).toHaveLength(1);
   });
 });
+
+test.describe('the session window', () => {
+  const text = 'A todo app that is organized into projects';
+  const long = 'Which of these should the Gantt chart show when a task was blocked and then went back to In progress? ';
+  async function open(page: Page) {
+    const summary = { id: 'S-9', text, status: 'idle', kind: 'repo', newTarget: true, target: 'sim/taskgantt', phase: { name: 'grill' } };
+    const chat = Array.from({ length: 30 }, (_, i) => [
+      { role: 'assistant', content: [{ type: 'text', text: `Round ${i}` }, { type: 'tool_use', id: `q${i}`, name: 'ask_questions', input: { questions: [1, 2, 3].map(() => ({ question: long })) } }] },
+      { role: 'user', content: [{ type: 'tool_result', tool_use_id: `q${i}`, content: `${long}\n→ Yes` }] },
+    ]).flat();
+    const markdown = `# Product: taskgantt\n\n${Array.from({ length: 60 }, (_, i) => `## Feature ${i}\n\nA task can belong to several projects at once.`).join('\n\n')}`;
+    await serve(page, { jobs: [], sessions: [summary] });
+    await page.route('**/api/sessions/S-9', (r) => r.fulfill({ json: summary }));
+    await page.route('**/state/sessions/S-9/session.json', (r) => r.fulfill({ json: { ...summary, model: 'opus', pending: { id: 'p', name: 'submit_product', input: { markdown } } } }));
+    await page.route('**/state/sessions/S-9/chat.json', (r) => r.fulfill({ json: { messages: [{ role: 'user', content: 'prompt' }, ...chat] } }));
+    await page.route('**/state/sessions/S-9/stream.jsonl', (r) => r.fulfill({ body: '' }));
+    await page.goto('/');
+    await page.locator('[data-session="S-9"]').click();
+    await expect(page.locator('[data-brief]')).toBeVisible();
+    await expect(page.locator('[data-log]')).toContainText('Round 29');
+  }
+  /** What scrolls in the window, and whether any of it scrolls sideways. */
+  const scrollers = (page: Page) => page.locator('#modal').evaluate((m) => [m, ...m.querySelectorAll('*')].filter((e) => {
+    const s = getComputedStyle(e);
+    return /auto|scroll/.test(s.overflowY + s.overflowX) && (e.scrollHeight > e.clientHeight + 1 || e.scrollWidth > e.clientWidth + 1) && e.tagName !== 'TEXTAREA';
+  }).map((e) => ({ x: e.getBoundingClientRect().x, sideways: e.scrollWidth > e.clientWidth + 1 })));
+
+  for (const [width, height] of [[1280, 720], [1500, 900], [1920, 1080]]) {
+    test(`shows the document beside the conversation, with every button in sight, at ${width} px`, { tag: '@smoke' }, async ({ page }) => {
+      await page.setViewportSize({ width, height });
+      await open(page);
+      for (const id of ['#s-confirm-brief', '#s-send', '#s-msg']) await expect(page.locator(id)).toBeInViewport({ ratio: 1 });
+      const doc = (await page.locator('[data-doc]').boundingBox())!, log = (await page.locator('[data-log]').boundingBox())!;
+      expect(log.x).toBeGreaterThanOrEqual(doc.x + doc.width - 1);   // side by side, not one above the other
+      expect(doc.height).toBeGreaterThan(height * 0.45);
+      const s = await scrollers(page);
+      expect(s).toHaveLength(2);
+      expect(s.some((e) => e.sideways)).toBe(false);
+    });
+  }
+
+  test('is one page with one scroll on a phone, its button still in sight', async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await open(page);
+    await expect(page.locator('#s-confirm-brief')).toBeInViewport({ ratio: 1 });
+    const s = await scrollers(page);
+    expect(s).toHaveLength(1);
+    expect(s[0].sideways).toBe(false);
+    await page.locator('#s-msg').scrollIntoViewIfNeeded();
+    await expect(page.locator('#s-msg')).toBeInViewport({ ratio: 1 });
+  });
+});

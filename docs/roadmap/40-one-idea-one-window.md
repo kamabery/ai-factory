@@ -1,6 +1,6 @@
 # 40: One idea, one card, one window
 
-**Status:** option A chosen; U8 to U10 on the board built 2026-12-23 (PR 1), the windows (PR 2) next. **Branch:** `feature/37-40-board-and-idea-window`.
+**Status:** option A chosen; U8 to U10 on the board built 2026-12-23 (PR 1), the session window (37's layout: document beside conversation) built 2026-12-23 on `feature/40-idea-and-job-windows`; U1 to U4 and the job window next. **Branch:** `feature/37-40-board-and-idea-window`.
 **Depends on:** 21 (the session stepper), 30 (the Prototype phase). Designed together with [37](37-board-ux.md), which
 redesigns the same window (see "With 37"). Proven on the local board first, then the cloud board (README, "Both boards
 at the end").
