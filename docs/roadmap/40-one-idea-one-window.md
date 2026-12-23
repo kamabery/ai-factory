@@ -38,7 +38,7 @@ What the dashboard does today:
 | U7 | **Two PRs:** the board (37's layout and 39), then the windows (40 and 37's scrolling). | One PR |
 | U8 | **No Approved column.** The `approved` stage stays as the queue; the board shows its jobs at the top of Building, with an **Approved** chip and what they wait for. A Ready card dragged onto Building is sent back with a note, as onto Approved today. Measured: 96 of 122 stays in the column lasted under 30 s. | The column; showing it only while a job waits |
 | U9 | **Open prototype is the main button of the Prototype step,** in the action bar and on the card. Approve prototype is the secondary button beside it. | A small button inside the page |
-| U10 | **Open preview is the main button of a Ready for review job,** in the same two places: on the card and at the bottom left of its window. Approving is dragging the card to Done, so the window has no Merge button. Sending back with a note stays. A job without a preview has Open PR there. | Merge as the main button |
+| U10 | **A Ready for review card has two buttons: Open preview, the main one, and Merge.** Dragging it to Done still merges. The job window keeps its Merge, Open preview and Open PR. A card without a preview has Open PR in its place. | Approving only by drag; Merge only in the window |
 
 An open, idle session does not stop the host or a republish: `HostBusy` looks only for a running turn. So U1 needs no change there.
 
