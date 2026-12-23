@@ -1125,7 +1125,8 @@ say - no flag and no gaps - it writes nothing and prints `no lessons`. It reads 
 `## Template gaps` section of every `round-*/build.md` the same way, so a builder's fix to
 template-sourced code (see [Build checks](#build-checks)) becomes a lesson; a `job-specific` line is
 not a gap. With `-File` (an evaluation's template lessons, from the runner or a human session) it appends that file's text under `## From the evaluation`. Either way it appends a
-`lesson` event whose `detail` is the number of template gaps.
+`lesson` event whose `detail` is the number of template gaps (`templateGaps`): the top-level bullets of those sections
+and of the evaluation's lessons, "None." aside. A gap that a report and the evaluation both name counts twice.
 
 The runner calls `factory lesson <id>` after every pass that leaves the job in `ready` or
 `blocked`, beside `publish`; a failure is logged and changes nothing.

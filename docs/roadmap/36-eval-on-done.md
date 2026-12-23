@@ -58,5 +58,5 @@ The contract has it in full ("The factory's evaluation"). `CompleteMerge`, which
   evaluation at 16:49:05Z and recorded it at 16:50:27Z ($0.73, `good`, `by: factory`), with no session involved. It saved a
   template lesson (the browser telemetry relay lacks `[AllowAnonymous]`), confirmed in `template-projects`. Kurt's Clear then
   removed J-066 and the eight older jobs, and kept every evaluation.
-- **Known gap, not fixed:** the Lessons tab says `no template gaps` for a lesson that came only from an evaluation, because
-  `lesson` counts only the build and deploy reports' gaps in `templateGaps`.
+- **Fixed after the proof (2026-12-23):** the Lessons tab said `no template gaps` for a lesson that came only from an
+  evaluation; `lesson` now counts those too. J-066's own lesson keeps the old count, since the job was already cleared.

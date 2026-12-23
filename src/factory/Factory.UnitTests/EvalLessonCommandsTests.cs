@@ -238,6 +238,21 @@ public class EvalLessonCommandsTests : CommandTestBase
         Assert.Empty(s.Events);
     }
 
+    [Theory]
+    [InlineData("- the relay lacks [AllowAnonymous]\n  and a test for it\n- the pack lacks a step\n", 3)]
+    [InlineData("- None.\n", 1)]
+    public void The_evaluations_template_lessons_count_as_gaps(string lessons, int expected)
+    {
+        Files.Put(JobFile("J-001", "round-1/deploy.md"), "## Template gaps\n- first\n");
+        Files.Put(Path.Combine(Cwd, "lessons.md"), lessons);
+        var s = FakeSession.With(Jobs.New("J-001", "done"));
+
+        Lesson.Run(Args("lesson", "J-001", "-File", "lessons.md"), s);
+
+        Assert.Equal(expected, (int)Json(Lessons("J-001.json"))["templateGaps"]!);
+        Assert.Equal(expected.ToString(System.Globalization.CultureInfo.InvariantCulture), (string?)s.Events.Single()["detail"]);
+    }
+
     [Fact]
     public void Lesson_compiles_the_flag_each_rounds_gaps_in_round_order_and_the_evaluation()
     {

@@ -42,7 +42,9 @@ public sealed partial class LessonCommand(IFactoryPaths paths, IFileStore files,
             build = string.Join("\n", build.Split('\n').Where(l => !JobSpecific().IsMatch(l))).Trim();
             if (build.Length > 0 && !None().IsMatch(build)) gaps.Add(($"{round}, build", build));
         }
-        var count = gaps.Sum(g => g.Text.Split('\n').Count(l => l.StartsWith("- ", StringComparison.Ordinal)));
+        // The evaluation's lessons are gaps too, so the Lessons tab does not call a lesson with only those empty (spec 36).
+        var count = gaps.Select(g => g.Text).Append(evaluation ?? "")
+            .Sum(t => t.Split('\n').Count(l => l.StartsWith("- ", StringComparison.Ordinal) && !None().IsMatch(l.Trim())));
         var flag = j.Node["flag"] as JsonObject;
         if (flag is null && gaps.Count == 0 && evaluation is null) return CommandResult.Ok("no lessons");
 
