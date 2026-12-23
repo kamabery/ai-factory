@@ -1,6 +1,6 @@
 # 36: The factory writes a job's eval when it moves to Done
 
-**Status:** roadmap item, drafted 2026-12-15, grilled 2026-12-23, building. **Branch:** `feature/36-eval-on-done`.
+**Status:** roadmap item, drafted 2026-12-15, grilled and built 2026-12-23, proven on the local board, not merged. **Branch:** `feature/36-eval-on-done`.
 **Depends on:** nothing (run order only). Proven on the local board first, then the cloud board (README, "Both boards
 at the end").
 
@@ -54,4 +54,9 @@ The contract has it in full ("The factory's evaluation"). `CompleteMerge`, which
 - **Done when 1, met (2026-12-23).** The real runner and evaluator on a scratch board without the old evaluations: J-064 $0.53 in
   64 s, J-065 $0.81 in 85 s, both `good`, as the session rated them. J-065's names both gaps, and more that hold up: the SRE report
   cites a test that does not exist, and J-064's says the page made no API call when its telemetry log shows one.
-- **Done when 2** waits for a republish and one real merge on the local board.
+- **Done when 2, met (2026-12-23).** J-066 on the live local board: Kurt dragged it to Done at 16:48:46Z, the runner started its
+  evaluation at 16:49:05Z and recorded it at 16:50:27Z ($0.73, `good`, `by: factory`), with no session involved. It saved a
+  template lesson (the browser telemetry relay lacks `[AllowAnonymous]`), confirmed in `template-projects`. Kurt's Clear then
+  removed J-066 and the eight older jobs, and kept every evaluation.
+- **Known gap, not fixed:** the Lessons tab says `no template gaps` for a lesson that came only from an evaluation, because
+  `lesson` counts only the build and deploy reports' gaps in `templateGaps`.

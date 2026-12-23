@@ -59,7 +59,7 @@ are merged.
 | 39 | [Prototype and Canary columns only when a card will use them, and an info icon that explains every phase](39-columns-when-used.md) (drafted 2026-12-22, not grilled; place in the order proposed) | 5 | 22, 30 | not estimated |
 | 40 | [One idea, one card, one window: session, brief, prototype and specs as a single flow](40-one-idea-one-window.md) (drafted 2026-12-23, not grilled; proposed with 37, before 35) | 5 | 21, 30 | not estimated |
 | 31 | [More than one job building at a time](31-parallel-jobs.md) (done 2026-12-22, PR #65; cloud part later) | 5 | 30 | 2 sessions |
-| 36 | [The factory writes a job's eval when it moves to Done](36-eval-on-done.md) (grilled and built 2026-12-23; one live merge to go) | 5 | - | not estimated |
+| 36 | [The factory writes a job's eval when it moves to Done](36-eval-on-done.md) (grilled and built 2026-12-23, proven on the local board; cloud with the release) | 5 | - | not estimated |
 | 34 | [Leave HCP Terraform: state in Azure Blob Storage, runs in GitHub Actions](34-leave-hcp-terraform.md) (grilled 2026-12-10; **done**, merged in PR #46, 2026-12-14; was ahead of 28: Kurt, 2026-12-10) | 5 | - | not estimated |
 | 35 | [Spec 34's follow-up: the cloud root at the cloud release](35-spec34-followups.md) (written 2026-12-14; waits for the cloud release; the HCP token work pulled: Kurt, 2026-12-15) | 5 | 34, the last spec | 1 session |
 
