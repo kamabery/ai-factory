@@ -538,9 +538,9 @@ test.describe.serial('factory dashboard', () => {
     await expect(column(page, 'done').locator('[data-card="J-001"]')).toHaveCount(0);
     await expect(column(page, 'ideas').locator('[data-idea="I-003"]')).toHaveCount(0);
     expect(existsSync(path.join(simDir, 'jobs/J-001'))).toBe(false);
-    // J-003 (merged) and J-004 (discarded) have no evaluation, so they and their folders stay.
+    // J-003 (merged) has no evaluation, so it and its folder stay; J-004 (discarded) needs none (spec 36).
     await expect(column(page, 'done').locator('[data-card="J-003"]')).toBeVisible();
-    expect(job('J-004').stage).toBe('discarded');
+    expect(job('J-004')).toBeUndefined();
     expect(existsSync(path.join(simDir, 'jobs/J-003'))).toBe(true);
     expect(job('J-005')).toBeTruthy();
   });
@@ -579,17 +579,15 @@ test.describe.serial('factory dashboard', () => {
     await expect(page.locator('#evals')).toBeHidden();
   });
 
-  test('the Evaluations tab also lists every finished job not yet evaluated, and how to evaluate it', async ({ page }) => {
+  test('the Evaluations tab also lists every done job not yet evaluated, and how to evaluate it', async ({ page }) => {
     await page.goto('/');
     await page.locator('[data-view="evals"]').click();
     const ids = await page.locator('[data-eval]').evaluateAll((els) => els.map((e) => (e as HTMLElement).dataset.eval));
     expect(ids).toEqual([...ids].sort((a, b) => Number(b!.slice(2)) - Number(a!.slice(2))));
-    for (const id of ['J-003', 'J-004']) {
-      await expect(page.locator(`[data-eval="${id}"][data-pending] [data-rating]`)).toHaveText('not evaluated');
-    }
+    await expect(page.locator('[data-eval="J-003"][data-pending] [data-rating]')).toHaveText('not evaluated');
     await expect(page.locator('[data-eval="J-005"]')).toHaveCount(0);   // still in the backlog
-    await page.locator('[data-eval="J-004"]').click();
-    await expect(page.locator('[data-eval-body]')).toContainText('factory eval J-004 -File');
+    await page.locator('[data-eval="J-003"]').click();
+    await expect(page.locator('[data-eval-body]')).toContainText('factory eval J-003 -File');
     await expect(page.locator('[data-feedback]')).toHaveCount(0);
   });
 

@@ -3,7 +3,7 @@ using System.Text.Json.Nodes;
 namespace Factory.Core;
 
 /// <summary>
-/// What <c>purge</c> removes: done and discarded jobs that have been evaluated (an unevaluated job's run logs are
+/// What <c>purge</c> removes: the done and discarded jobs the caller says can go (an unevaluated job's run logs are
 /// what its evaluation is written from), and finished ideas none of whose jobs are left. A list epic has no jobs of its
 /// own for its features, so it stays while any of its feature ideas does (spec 32).
 /// </summary>
@@ -12,9 +12,9 @@ public sealed record PurgePlan(IReadOnlyList<Job> Jobs, IReadOnlyList<Idea> Idea
     /// <summary>The ids it removes: ideas first, then jobs, as purge prints them.</summary>
     public IReadOnlyList<string> Gone => [.. Ideas.Select(i => i.Id), .. Jobs.Select(j => j.Id)];
 
-    public static PurgePlan For(JsonObject board, Func<string, bool> evaluated)
+    public static PurgePlan For(JsonObject board, Func<string, bool> clearable)
     {
-        var jobs = board.Jobs().Where(j => PsJsonReader.In(j.Stage, Stages.Done, Stages.Discarded) && evaluated(j.Id)).ToList();
+        var jobs = board.Jobs().Where(j => PsJsonReader.In(j.Stage, Stages.Done, Stages.Discarded) && clearable(j.Id)).ToList();
         var kept = board.Jobs().Select(j => j.Id).Where(id => !jobs.Any(g => PsJsonReader.Is(g.Id, id))).ToList();
         var ideas = board.Ideas()
             .Where(i => PsJsonReader.In(i.Status, "done", "failed", "abandoned"))

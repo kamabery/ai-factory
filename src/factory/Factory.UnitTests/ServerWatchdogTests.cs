@@ -49,6 +49,44 @@ public class ServerWatchdogTests : ServerTestBase
         Launcher.Received(1).StartDetached(Arg.Is<IReadOnlyList<string>>(a => a.SequenceEqual(new[] { "sweep" })));
     }
 
+    // Spec 36: an evaluation that is due needs a runner too; one waiting for a usage limit does not.
+    [Theory]
+    [InlineData("J-001", 1)]
+    [InlineData("", 0)]
+    public void Starts_the_runner_for_an_evaluation_that_next_says_is_due(string due, int times)
+    {
+        Files.Put(Path.Combine(Home, "board.json"), """{"jobs":[{"id":"J-001","stage":"done","eval":{"status":"pending"}}],"ideas":[]}""");
+        Factory.Run("next", "-Eval").Returns(CallResult.Done(due));
+
+        Dog.Tick();
+
+        Launcher.Received(times).StartDetached(Arg.Is<IReadOnlyList<string>>(a => a.SequenceEqual(new[] { "runner" })));
+    }
+
+    [Fact]
+    public void An_evaluation_that_failed_starts_nothing()
+    {
+        Files.Put(Path.Combine(Home, "board.json"), """{"jobs":[{"id":"J-001","stage":"done","eval":{"status":"failed"}}],"ideas":[]}""");
+        Factory.Run("next", "-Eval").Returns(CallResult.Done("J-001"));
+
+        Dog.Tick();
+
+        Launcher.DidNotReceiveWithAnyArgs().StartDetached(default!);
+    }
+
+    [Fact]
+    public void In_the_cloud_an_evaluation_that_is_due_starts_an_execution()
+    {
+        Cloud();
+        Factory.Run("next", "-NeedsCanary").Returns(CallResult.Done(""));
+        Factory.Run("next", "-Eval").Returns(CallResult.Done("J-001"));
+        Files.Put(Path.Combine(Home, "board.json"), """{"jobs":[{"id":"J-001","stage":"done","eval":{"status":"pending"}}],"ideas":[]}""");
+
+        Dog.Tick();
+
+        Runner.Received(1).Start();
+    }
+
     [Fact]
     public void Does_nothing_while_approved_is_empty()
     {

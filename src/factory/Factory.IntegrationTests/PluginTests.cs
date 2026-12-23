@@ -60,6 +60,20 @@ public sealed class PluginTests
         Assert.StartsWith("Verdict: PASS", File.ReadAllText(GitHubStub.RepoFile("factory", "templates", "sre.md")));
     }
 
+    // Spec 36: the factory's own evaluation, judged by an agent that took no part in the job.
+    [Fact]
+    public void The_evaluator_runs_on_opus_cannot_run_a_command_and_looks_first_for_checks_nobody_made()
+    {
+        var agent = File.ReadAllText(Plugin("agents", "evaluator.md"));
+
+        Assert.Contains("name: evaluator", agent);
+        Assert.Contains("model: opus", agent);
+        Assert.Contains("tools: Read, Grep, Glob, Write", agent);
+        foreach (var text in new[] { "eval-facts.json", "merged.diff", "Checks nobody made", "Human feedback" }) Assert.Contains(text, agent);
+        Assert.Contains("## Checks nobody made", File.ReadAllText(GitHubStub.RepoFile("factory", "templates", "eval.md")));
+        Assert.DoesNotContain("factory:evaluator", File.ReadAllText(Plugin("skills", "factory", "SKILL.md")));
+    }
+
     [Fact]
     public void The_orchestrator_runs_the_sre_agent_after_the_deploy_and_reads_its_verdict()
     {

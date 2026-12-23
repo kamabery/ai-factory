@@ -151,6 +151,7 @@ public static class Composition
         services.AddSingleton<ICommand, SetCostCommand>();
         services.AddSingleton<ICommand, NextCommand>();
         services.AddSingleton<ICommand, EvalCommand>();
+        services.AddSingleton<ICommand, EvalMarkCommand>();
         services.AddSingleton<ICommand, FeedbackCommand>();
         services.AddSingleton<ICommand, LessonCommand>();
         services.AddSingleton<ICommand, LessonMarkCommand>();

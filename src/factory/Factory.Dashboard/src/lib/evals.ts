@@ -3,6 +3,8 @@ import type { Job } from './types'
 
 export type EvalEntry = {
   job: string; title?: string; idea?: string; target?: string; rating: string; pending?: boolean
+  /** Who wrote it, and what the factory's cost; `why` an owed one failed (spec 36). */
+  by?: string; evalCostUsd?: number | null; why?: string
   human?: { rating: string } | null; evaluatedAt?: string
   stage?: string; round?: number; flag?: string; gate?: string; decision?: string; merged?: string
   costUsd?: number | null; durationMs?: number; gateMs?: number
@@ -12,11 +14,15 @@ export type EvalEntry = {
 
 const num = (id: string) => Number(id.replace(/\D/g, ''))
 
-/** Finished jobs on the board with no evaluation yet: purge keeps them until they have one. */
+/** How far the evaluation the factory owes a done job is (contract, "The factory's evaluation"), or '' for none owed. */
+export const evalState = (j: Job) => ({ pending: 'eval pending', running: 'evaluating', failed: 'eval failed' })[j.eval?.status ?? ''] ?? ''
+
+/** Done jobs on the board with no evaluation yet. */
 export function pendingEvals(list: EvalEntry[], jobs: Job[]): EvalEntry[] {
   const done = new Set(list.map((e) => e.job))
-  return jobs.filter((j) => (j.stage === 'done' || j.stage === 'discarded') && !done.has(j.id))
-    .map((j) => ({ job: j.id, idea: j.idea, title: j.title, target: j.target, rating: 'not evaluated', pending: true,
+  return jobs.filter((j) => j.stage === 'done' && !done.has(j.id))
+    .map((j) => ({ job: j.id, idea: j.idea, title: j.title, target: j.target, rating: evalState(j) || 'not evaluated', pending: true,
+      why: j.eval?.detail,
       stage: j.stage, round: j.round, flag: j.flag?.reason, merged: j.merged?.sha, costUsd: j.costUsd, durationMs: j.durationMs }))
 }
 

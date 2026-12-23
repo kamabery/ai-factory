@@ -21,15 +21,19 @@ One paragraph: did the factory turn the human's intent into mergeable work, and 
 - What each reviewer caught that mattered, and what they missed or raised as noise.
 - The approver's decision, and whether it was the right one.
 
+## Checks nobody made
+- Each check that a report asked for or said was not made, and that no later step made: which report, and how to make it.
+  Say so when nothing used the feature in a running app with real data.
+
 ## Factory lessons
 - What to change in the factory (prompts, agents, contract, scripts) so the next run goes better.
   A human Claude Code session makes these; factory jobs never edit `factory/`.
 
 ## Template lessons
 - What to change in `template-projects` (add-ons, IaC, the `aspire-addon` CLI, the `aspire-starter`
-  skills) so the next scaffold needs no hand fix. Record them with
-  `factory lesson <id> -File <this section>`; the dashboard's Lessons tab proposes them as a
-  template fix.
+  skills) so the next scaffold needs no hand fix; "None." when there is nothing. The factory records this
+  section as a lesson; a session does it with `factory lesson <id> -File <this section>`. The dashboard's
+  Lessons tab proposes them as a template fix.
 
 The human's own verdict is not written here. It is recorded as Human feedback in the dashboard's
 Evaluations tab (`factory feedback`), and a re-eval keeps it.

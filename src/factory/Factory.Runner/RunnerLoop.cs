@@ -50,6 +50,8 @@ public sealed partial class RunnerLoop(
     private string Drain(int slots, List<Task<string?>> running)
     {
         var canaryRan = false;
+        var evaluate = true;
+        Task<string?>? evaluation = null;
         string? stop = null;
         while (true)
         {
@@ -59,7 +61,7 @@ public sealed partial class RunnerLoop(
                 stop ??= ended.GetAwaiter().GetResult();
                 // A job execution takes one job; the next waits for an execution of its own (contract, "Runner").
                 if (!options.Value.One || stop is not null) continue;
-                if (factory.Run("next").Out.Length > 0) log.Write(starter.Start());
+                if (factory.Run("next").Out.Length > 0 || factory.Run("next", "-Eval").Out.Length > 0) log.Write(starter.Start());
                 stop = "one";
             }
 
@@ -86,6 +88,15 @@ public sealed partial class RunnerLoop(
                     // Beside a running job the board may have changed since next (a usage limit, say): ask again.
                     if (running.Count == 0) stop = $"fatal: {refused}";
                     else log.Write($"take {id} refused");
+                }
+                else if (evaluate && evaluation is null or { IsCompleted: true } && factory.Run("next", "-Eval").Out is { Length: > 0 } due)
+                {
+                    // No approved job can be taken: an evaluation that is due has the slot, one at a time (spec 36).
+                    var marked = factory.Run("eval-mark", due, "running");
+                    evaluate = marked.Code == 0;
+                    if (evaluate) running.Add(evaluation = Task.Factory.StartNew(() => Evaluate(due), CancellationToken.None, TaskCreationOptions.LongRunning, TaskScheduler.Default));
+                    else log.Write($"eval {due} not started: {marked.Err}");
+                    continue;
                 }
                 else if (running.Count == 0)
                 {
@@ -178,8 +189,7 @@ public sealed partial class RunnerLoop(
 
         // A usage limit (the subscription's, or a Foundry 429) is no one's decision: flag it with the session to
         // continue, and stop, since the next job would hit the same limit. next holds the queue.
-        var limited = result is not null && (PsJsonReader.Is(PsJsonReader.Str(result["api_error"]), "usage_limit_reached") || PsJsonReader.Text(result["api_error_status"]) == "429");
-        if (limited && PsJsonReader.In(Stage(id), Resumable) && result!.ContainsKey("session_id"))
+        if (UsageLimited(result) && PsJsonReader.In(Stage(id), Resumable) && result!.ContainsKey("session_id"))
         {
             var text = result.ContainsKey("result") ? PsJsonReader.Text(result["result"]) : "usage limit";
             string[] resets = run.ResetsAt is { } at ? ["-ResetsAt", Iso.Format(at)] : [];
@@ -210,6 +220,78 @@ public sealed partial class RunnerLoop(
         return null;
     }
 
+    /// <summary>
+    /// A done job's evaluation, in the evaluator's own claude pass, recorded as the factory's with the template lessons it found
+    /// (contract, "The factory's evaluation"). Returns how the drain ends when it must stop (a usage limit), else null.
+    /// </summary>
+    private string? Evaluate(string id)
+    {
+        try
+        {
+            log.Write($"eval {id}");
+            var jobDir = paths.JobDir(id);
+            var file = Path.Combine(jobDir, "eval.md");
+            files.DeleteFile(file);
+            var n = files.Files(jobDir).Count(f => Path.GetDirectoryName(f.Path) == Path.GetFullPath(jobDir) && EvalLog().IsMatch(Path.GetFileName(f.Path))) + 1;
+            var ideaDir = PsJsonReader.Str(StatusJob(id)?["idea"]) is { Length: > 0 } idea ? Path.Combine(paths.Home, "ideas", idea) : null;
+            var prompt = $"Evaluate {id}. Its folder is {Slashes(jobDir)}{(ideaDir is null ? "" : $", and its idea's folder is {Slashes(ideaDir)}")}. "
+                + $"Follow the template {Slashes(Path.GetFullPath(Path.Combine(paths.ScriptsDir, "..", "templates", "eval.md")))} and write {Slashes(file)}.";
+            var run = claude.Evaluate(id, prompt, jobDir, ideaDir, Path.Combine(jobDir, $"eval-{n}.jsonl"), provider.ChildEnvironment());
+            var result = run.Result;
+            var usd = result is not null && result.ContainsKey("total_cost_usd") ? PsJsonReader.Text(result["total_cost_usd"]) : "0";
+
+            string why;
+            if (files.ReadText(file) is { } md)
+            {
+                var recorded = factory.Run("eval", id, "-File", file, "-By", "factory", "-Cost", usd);
+                if (recorded.Code == 0)
+                {
+                    log.Write($"eval {id} recorded usd={usd}");
+                    RecordLessons(id, jobDir, md);
+                    return null;
+                }
+                why = recorded.Err;
+            }
+            else if (UsageLimited(result))
+            {
+                string[] resets = run.ResetsAt is { } at ? ["-ResetsAt", Iso.Format(at)] : [];
+                factory.Run(["eval-mark", id, "limited", "-Detail", PsJsonReader.Text(result!["result"]), "-Cost", usd, .. resets]);
+                log.Write($"eval {id} stopped by a usage limit");
+                return "usage-limit";
+            }
+            else
+            {
+                why = run.Code != 0 ? $"claude exited with exit {run.Code}" : "claude finished without writing eval.md";
+                if (result is not null && PsJsonReader.Truthy(result["is_error"]) && result.ContainsKey("result")) why += $": {PsJsonReader.Text(result["result"])}";
+                why += $"; see eval-{n}.jsonl";
+            }
+            log.Write($"eval {id} failed: {why}");
+            factory.Run("eval-mark", id, "failed", "-Detail", why, "-Cost", usd);
+        }
+        catch (Exception e)
+        {
+            log.Write($"error eval {id}: {e.Message}\n{e.StackTrace}");
+            factory.Run("eval-mark", id, "failed", "-Detail", $"runner error: {e.Message}");
+        }
+        return null;
+    }
+
+    private void RecordLessons(string id, string jobDir, string md)
+    {
+        var section = SpecText.Section(md, "Template lessons")?.Trim();
+        if (string.IsNullOrEmpty(section) || NoLessons().IsMatch(section)) return;
+        var file = Path.Combine(jobDir, "eval-lessons.md");
+        files.WriteAtomic(file, System.Text.Encoding.UTF8.GetBytes(section + "\n"));
+        var r = factory.Run("lesson", id, "-File", file);
+        if (r.Code != 0) log.Write($"lesson {id}: {r.Err}");
+    }
+
+    /// <summary>The subscription's limit, or a Foundry 429.</summary>
+    private static bool UsageLimited(JsonObject? result) =>
+        result is not null && (PsJsonReader.Is(PsJsonReader.Str(result["api_error"]), "usage_limit_reached") || PsJsonReader.Text(result["api_error_status"]) == "429");
+
+    private static string Slashes(string path) => path.Replace('\\', '/');
+
     private static string Tokens(JsonObject? usage, string key) => usage?[key] is { } n ? PsJsonReader.Text(n) : "0";
 
     private void Escalate(string id, string detail) => factory.Run("set-stage", id, "ready", "-By", "runner", "-Reason", "escalated", "-Detail", detail);
@@ -227,6 +309,8 @@ public sealed partial class RunnerLoop(
     private string Stage(string id) => PsJsonReader.Text(StatusJob(id)?["stage"]);
 
     [GeneratedRegex(@"^run-.*\.jsonl$", RegexOptions.IgnoreCase)] private static partial Regex RunLog();
+    [GeneratedRegex(@"^eval-\d+\.jsonl$", RegexOptions.IgnoreCase)] private static partial Regex EvalLog();
+    [GeneratedRegex(@"^(-\s*)?none\.?$", RegexOptions.IgnoreCase)] private static partial Regex NoLessons();
     [GeneratedRegex("^factory: canary failed: ")] private static partial Regex CanaryPrefix();
     [GeneratedRegex(@"\r?\n")] private static partial Regex NewLines();
 }

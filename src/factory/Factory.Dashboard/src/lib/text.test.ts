@@ -131,11 +131,17 @@ describe('idea sessions', () => {
 describe('evaluations and lessons', () => {
   const j = (id: string, stage: string): Job => ({ id, stage, round: 1, title: id })
 
-  it('every finished job with no evaluation is pending, and the rows are newest job first', () => {
+  it('every done job with no evaluation is pending, and the rows are newest job first', () => {
     const list = [{ job: 'J-002', rating: 'mixed', title: 'J-002' }]
-    const jobs = [j('J-001', 'done'), j('J-002', 'done'), j('J-010', 'discarded'), j('J-005', 'backlog')]
+    const jobs = [j('J-001', 'done'), j('J-002', 'done'), j('J-010', 'done'), j('J-011', 'discarded'), j('J-005', 'backlog')]
     expect(pendingEvals(list, jobs).map((x) => x.job)).toEqual(['J-001', 'J-010'])
     expect(evalRows(list, jobs).map((x) => [x.job, x.rating])).toEqual([['J-010', 'not evaluated'], ['J-002', 'mixed'], ['J-001', 'not evaluated']])
+  })
+
+  it('a job whose evaluation the factory owes says how far it is, and why it failed', () => {
+    const owed = (id: string, status: string, detail?: string): Job => ({ ...j(id, 'done'), eval: { status, detail } })
+    const rows = pendingEvals([], [owed('J-1', 'pending'), owed('J-2', 'running'), owed('J-3', 'failed', 'no eval.md')])
+    expect(rows.map((x) => [x.rating, x.why])).toEqual([['eval pending', undefined], ['evaluating', undefined], ['eval failed', 'no eval.md']])
   })
 
   it('feedback round-trips as a rating, a blank line and the note', () => {

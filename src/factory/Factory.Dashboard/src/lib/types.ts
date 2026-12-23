@@ -42,6 +42,8 @@ export type Job = {
   merged?: Merged | null
   gate?: Record<string, string> | null
   deploy?: Deploy | null
+  /** The evaluation the factory still owes a done job (spec 36). */
+  eval?: { status: string; attempts?: number; detail?: string; resetsAt?: string } | null
 }
 
 export type Idea = {

@@ -13,7 +13,7 @@ namespace Factory.Cli;
 /// <inheritdoc cref="IJobWork"/>
 public sealed partial class JobWork(
     IFactoryPaths paths, IFileStore files, IGitClient git, IGitHub github, IGateShell shell, IFactoryLauncher launcher,
-    IContainerRuntime docker, IOptions<FactoryOptions> options, TimeProvider clock) : IJobWork
+    IContainerRuntime docker, IOptions<FactoryOptions> options, TimeProvider clock, IDotEnv dotEnv) : IJobWork
 {
     private string Now => Iso.Format(clock.GetUtcNow());
 
@@ -272,6 +272,12 @@ public sealed partial class JobWork(
         {
             ["sha"] = sha, ["repo"] = job.Target, ["pr"] = PsJsonReader.Str(job.Node["pr"]?["url"]), ["added"] = added, ["modified"] = modified,
         };
+        // The clone goes below, so the evaluation's diff is kept now; Move saves the board with what is owed.
+        files.EnsureDirectory(paths.JobDir(job.Id));
+        files.WriteAtomic(Path.Combine(paths.JobDir(job.Id), "merged.diff"),
+            new UTF8Encoding(false).GetBytes(git.Run(wt, "-c", "core.quotepath=false", "diff", "--no-renames", $"{sha}^1", sha, "--", ".", ":(exclude,glob)**/package-lock.json").Out + "\n"));
+        if (Evals.On(dotEnv) && files.Stat(Path.Combine(paths.Home, "evals", $"{job.Id}.json")) is null)
+            job.Node["eval"] = new JsonObject { ["status"] = JobEval.Pending, ["attempts"] = 0, ["at"] = Now };
         BoardMoves.Move(session, job, Stages.Done, "human", clock);
         session.AddEvent(Events.Create(clock.GetUtcNow(), ("job", job.Id), ("kind", "merge"), ("detail", sha)));
 

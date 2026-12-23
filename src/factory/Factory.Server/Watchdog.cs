@@ -8,7 +8,7 @@ using Microsoft.Extensions.Options;
 namespace Factory.Server;
 
 /// <summary>
-/// serve.ps1's Invoke-Watchdog and Invoke-PrSync. The watchdog starts the runner when Approved is not empty and no live
+/// serve.ps1's Invoke-Watchdog and Invoke-PrSync. The watchdog starts the runner when Approved is not empty, or an evaluation is due, and no live
 /// runner holds runner.lock (one that died, or an approval made outside the dashboard); a lock younger than 5 s may not
 /// hold its PID yet. PR sync starts factory.ps1 sync-prs, detached, while a ready job has a PR the human may have merged.
 /// </summary>
@@ -79,16 +79,19 @@ public sealed class Watchdog(
         }
     }
 
+    private bool Next(string what) => factory.Run("next", what).Message.Trim().Length > 0;
+
     private void Watch(DateTimeOffset now)
     {
-        if (!board.Jobs().Any(j => BoardFile.Str(j, "stage") is "approved" or "canary")) return;
+        var queued = board.Jobs().Any(j => BoardFile.Str(j, "stage") is "approved" or "canary");
+        // An evaluation the factory owes needs a runner too (spec 36); next says whether it is due.
+        var owed = board.Jobs().Any(j => j["eval"] is JsonObject e && BoardFile.Str(e, "status") is JobEval.Pending or JobEval.Running);
+        if (!queued && !owed) return;
         if (runner.StartsExecutions)
         {
             // The runner is in another container: alive while it holds the lease, or while one it started is starting.
             if (_executionStarted is { } at && now - at < ExecutionStart) return;
             if (leases.Held("runner")) return;
-            // An execution that can take nothing (a job held by a failed canary) only drains and exits, billed each time.
-            if (factory.Run("next", "-NeedsCanary").Message.Trim().Length == 0) return;
         }
         else
         {
@@ -99,6 +102,9 @@ public sealed class Watchdog(
                 if (ServerFiles.LockHolder(files, lockPath) is { } pid && procs.IsAlive(pid)) return;
             }
         }
+        // An execution that can take nothing (a job held by a failed canary) only drains and exits, billed each time.
+        var job = queued && (!runner.StartsExecutions || Next("-NeedsCanary"));
+        if (!job && !(owed && Next("-Eval"))) return;
         var started = runner.Start();
         _executionStarted = now;
         files.AppendText(Path.Combine(paths.Home, "runner.log"), $"{now.UtcDateTime:o} watchdog: {started}{Environment.NewLine}");

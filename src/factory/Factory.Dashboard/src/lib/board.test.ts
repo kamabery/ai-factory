@@ -60,6 +60,13 @@ describe('what an Approved card waits on', () => {
     expect(waitReason(jobs[1], jobs.slice(0, 2), null, true, 2)).toBe('next')
   })
 
+  it('an evaluation that fills the last slot is what an approved job waits for', () => {
+    const jobs = [job('J-100', 'done', 0, { eval: { status: 'running' } }), job('J-201', 'approved', 1), job('J-202', 'build')]
+    expect(waitReason(jobs[1], jobs.slice(0, 2), null, true)).toBe('waiting: evaluating J-100')
+    expect(waitReason(jobs[1], jobs, null, true, 3)).toBe('next')
+    expect(waitReason(jobs[1], jobs, null, true, 2)).toBe('waiting: evaluating J-100')
+  })
+
   it('a running canary holds every job; a failed one holds deployable jobs only while deploys are on', () => {
     const jobs = [job('J-201', 'approved', 1), job('J-202', 'approved', 2), job('J-203', 'approved', 3, { kind: 'bootstrap' })]
     expect(waitReason(jobs[0], jobs, canary('running'), true)).toBe('waiting: deploy canary')

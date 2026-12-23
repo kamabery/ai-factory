@@ -1,6 +1,6 @@
 # 36: The factory writes a job's eval when it moves to Done
 
-**Status:** roadmap item, drafted 2026-12-15, not grilled, not started. **Branch:** `feature/36-eval-on-done`.
+**Status:** roadmap item, drafted 2026-12-15, grilled 2026-12-23, building. **Branch:** `feature/36-eval-on-done`.
 **Depends on:** nothing (run order only). Proven on the local board first, then the cloud board (README, "Both boards
 at the end").
 
@@ -14,28 +14,44 @@ for that reason. Kurt asked for the factory to do the eval itself when a ticket 
 This reverses a rule in the contract ("Evaluations"): an eval is written by a human session, "never by a `/factory`
 agent".
 
-## Scope (to settle in the grill)
+## Decisions (Kurt, 2026-12-23)
 
-- **The trigger.** A job reaches `done` through `merge` (a drag) and through `sync-prs` (a merge on GitHub); both should
-  start the eval. Discarded jobs: the request names Done only, but Clear skips an unevaluated discarded job too.
-- **Who judges.** A new read-only evaluator agent, and on which model. It must not be one of the job's own agents, and
-  it writes only its markdown; the `factory eval` command records it, as now.
-- **What it reads.** The spec, build report, reviews, decision, gate log, events, cost and the merged diff. `merge`
-  deletes the clone, so the diff comes from GitHub, or the eval starts before the clone goes. Whether it may also run
-  the built product, as a session can.
-- **When it runs.** It must not delay the merge, or hold the next Approved job for long. Where it runs (the runner's
-  queue or beside it), what the Done card shows meanwhile, and what **Clear** does with a job whose eval is running.
-- **When it fails.** Whether it retries, and whether a failed eval still blocks Clear. `factory purge <id>...` already
-  removes a named job without one.
-- **Cost.** Every done job gets one more run: a limit per eval, whether it counts in the job's cost, and a switch to
-  turn it off.
-- **Trust.** The factory would be grading itself. The eval should say who wrote it, and Kurt's **Human feedback** stays
-  separate and is never written by an agent.
-- **Lessons.** Whether the eval's "Template lessons" section is recorded with `factory lesson`, which a session does by
-  hand today.
-- **Both boards (Kurt, 2026-12-16).** Designed for both from the start; the cloud half is proven by 35's cloud proof job. A cloud
-  eval has to run in Azure, since a person's machine cannot write that board's state. The cloud dashboard scales to zero and
-  takes a detached command with it, so there the eval runs in a runner job execution, not beside the dashboard. A PR
-  merged on GitHub lands in Done only when the dashboard is next opened, so that is when its eval starts.
-- **Existing evals. Whether a session can still replace the factory's eval (`factory eval` again does that now).
-- **Contract first:** "Evaluations", "Purge", "Agents", "Runner", and the Evaluations tab's empty text.
+| | Question | Decision |
+| --- | --- | --- |
+| D1 | Which jobs | Done only, whether merged by a drag or on GitHub. No back-dating. Clear no longer needs an evaluation for a discarded job. |
+| D2 | Who judges | A new `evaluator` agent on Opus with Read, Grep, Glob and Write only. It does not run the product: the preview goes at the merge. |
+| D3 | What it reads | The job folder, the idea's folder, the job's facts and events, and the merged diff, saved before the clone goes. |
+| D4 | Where it runs | The runner's queue, after approved jobs, in a slot. An approval may wait for one evaluation. |
+| D5 | When it fails | One retry, then `eval failed`. Pending and running block Clear; failed does not. A usage limit leaves it pending. |
+| D6 | Cost | At most $5 per run (`--max-budget-usd`), shown apart from the job's cost. `FACTORY_EVALS=off` turns it off. |
+| D7 | Trust | Each evaluation says `by: factory` or `by: session`. No agent writes the Human feedback. |
+| D8 | Template lessons | Recorded automatically unless the section says "None". They stay proposals. |
+| D9 | Existing evaluations | A session can replace the factory's. The factory never replaces one. |
+| D10 | Both boards | Designed and unit tested here; 35's cloud proof job proves it live. |
+
+D2 rests on J-065: both gaps its session evaluation found (the header at 390px, "Clear completed" never used on real todos)
+were already written in the UI review and the approver's decision. So the evaluator's first task is the checks that somebody
+raised and nobody made. It will miss what only using the product shows.
+
+## Done when
+
+1. On a scratch board without the existing evaluations, the evaluator judges J-064 and J-065, and its J-065 evaluation
+   reports both gaps above.
+2. One real job merged on the local board gets its evaluation with no session involved, and Clear then removes it.
+3. Tests, each seen red first, cover the GitHub merge, the retry, the usage limit, the off switch and "never replaces";
+   every suite is green.
+
+## How it is built
+
+The contract has it in full ("The factory's evaluation"). `CompleteMerge`, which both merges go through, saves
+`merged.diff` and marks the job; `next -Eval` and `eval-mark` hold the state; `RunnerLoop` runs the pass.
+
+## Progress
+
+- **2026-12-23:** built on `feature/36-eval-on-done`. .NET: 1970 unit, 277 integration + 1 skipped, coverage gates ok. Vitest
+  green. Playwright 60 of 61: the platform chip test timed out while the suites and an evaluation ran together, and passed
+  3 of 3 alone.
+- **Done when 1, met (2026-12-23).** The real runner and evaluator on a scratch board without the old evaluations: J-064 $0.53 in
+  64 s, J-065 $0.81 in 85 s, both `good`, as the session rated them. J-065's names both gaps, and more that hold up: the SRE report
+  cites a test that does not exist, and J-064's says the page made no API call when its telemetry log shows one.
+- **Done when 2** waits for a republish and one real merge on the local board.

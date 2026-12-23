@@ -64,6 +64,17 @@ public static class HeadlessSettings
         };
     }
 
+    /// <summary>The evaluator's (contract, "The factory's evaluation"): it may write its eval.md and nothing else.</summary>
+    public static JsonObject Evaluator(string factoryRoot, string jobDir) => new()
+    {
+        ["permissions"] = new JsonObject
+        {
+            ["allow"] = new JsonArray($"Edit({RulePath(jobDir)}/eval.md)"),
+            ["additionalDirectories"] = new JsonArray(Slashes(Path.Combine(factoryRoot, "factory", "templates"))),
+            ["deny"] = new JsonArray($"Read({RulePath(Path.Combine(factoryRoot, ".env"))})"),
+        },
+    };
+
     /// <summary>A Claude Code permission path: forward slashes, and '//d/...' for an absolute Windows path.</summary>
     public static string RulePath(string path)
     {

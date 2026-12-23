@@ -32,7 +32,7 @@ public class JobWorkTests : CommandTestBase
         _gh.Send(Arg.Any<HttpMethod>(), Arg.Any<string>(), Arg.Any<JsonNode?>()).Returns(new GitHubResponse(200, null, null));
     }
 
-    private JobWork Sut => new(Paths, Files, _git, _gh, _shell, _launcher, _docker, Options.Create(_options), Clock);
+    private JobWork Sut => new(Paths, Files, _git, _gh, _shell, _launcher, _docker, Options.Create(_options), Clock, DotEnv);
 
     private void Clone(string id = "J-001") => Files.Directories.Add(Path.Combine(Work, "jobs", id, ".git"));
 
@@ -463,7 +463,7 @@ public class JobWorkTests : CommandTestBase
         Assert.Equal("done", (string?)s.Job("J-001")["stage"]);
         _gh.Received(1).Send(HttpMethod.Delete, "/repos/o/r/git/refs/heads/factory/J-001", null);
         Assert.Equal("-c auth fetch -q origin main", _git.Ran("fetch").Single().Args);
-        Assert.Equal("-c core.quotepath=false diff --name-status --no-renames m123^1 m123", _git.Ran("diff").Single().Args);
+        Assert.Equal("-c core.quotepath=false diff --name-status --no-renames m123^1 m123", _git.Ran("--name-status").Single().Args);
         Assert.Equal(["stage", "merge", "note"], s.Kinds);
         Assert.Equal("base moved: J-001 merged", (string?)s.Events[2]["detail"]);
         Assert.Equal("""{"by":"J-001","sha":"m123","at":"2026-11-10T12:00:00.000Z"}""", s.Job("J-002")["baseMoved"]!.ToJsonString());
@@ -471,6 +471,38 @@ public class JobWorkTests : CommandTestBase
         Assert.Null(s.Job("J-004")["baseMoved"]);
         Assert.False(Files.DirectoryExists(Wt));
         _launcher.DidNotReceiveWithAnyArgs().StartDetached(default!);
+    }
+
+    // Spec 36: both merges (a drag and GitHub's) complete here, before the clone goes.
+    [Fact]
+    public void A_merge_keeps_the_diff_and_asks_for_an_evaluation()
+    {
+        Clone();
+        _git.On("diff --no-renames m1^1 m1", 0, "+café");
+        var s = FakeSession.With(Jobs.New("J-001", "ready"));
+
+        Sut.CompleteMerge(s, new Job(s.Job("J-001")), "m1");
+
+        Assert.Equal("+café\n", Files.Text(JobFile("J-001", "merged.diff")));
+        Assert.Equal($$"""{"status":"pending","attempts":0,"at":"{{Now}}"}""", s.Job("J-001")["eval"]!.ToJsonString());
+        Assert.Contains("pending", s.Saved);
+    }
+
+    [Theory]
+    [InlineData("off", false)]
+    [InlineData("OFF", false)]
+    [InlineData(null, true)]
+    public void A_merge_asks_for_no_evaluation_when_they_are_off_or_there_is_one(string? setting, bool evaluated)
+    {
+        Clone();
+        DotEnv.Get("FACTORY_EVALS").Returns(setting);
+        if (evaluated) Files.Put(Path.Combine(Home, "evals", "J-001.json"), "{}");
+        var s = FakeSession.With(Jobs.New("J-001", "ready"));
+
+        Sut.CompleteMerge(s, new Job(s.Job("J-001")), "m1");
+
+        Assert.Equal("done", (string?)s.Job("J-001")["stage"]);
+        Assert.Null(s.Job("J-001")["eval"]);
     }
 
     [Fact]
