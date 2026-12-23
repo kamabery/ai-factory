@@ -6,7 +6,7 @@ using Factory.Store.Abstractions;
 namespace Factory.Cli;
 
 /// <summary>
-/// <c>purge [&lt;id&gt;...]</c>: takes evaluated (or named) done and discarded jobs, and the finished ideas they
+/// <c>purge [&lt;id&gt;...]</c>: takes discarded jobs, done ones that were evaluated (or whose evaluation failed), named ones, and the finished ideas they
 /// leave behind, off the board with their folders and work dirs. Prints what it removed.
 /// </summary>
 public sealed class PurgeCommand(IFactoryPaths paths, IFileStore files, TimeProvider clock) : ICommand
@@ -23,6 +23,7 @@ public sealed class PurgeCommand(IFactoryPaths paths, IFileStore files, TimeProv
                 throw new FactoryException($"{id} is in {stage}: purge removes only done and discarded jobs");
         }
         var plan = PurgePlan.For(session.Board, id => named.Any(n => PsJsonReader.Is(n, id))
+            || PsJsonReader.Is(session.Board.Job(id).Stage, Stages.Discarded) || JobEval.IsFailed(session.Board.Job(id))
             || files.Stat(Path.Combine(paths.Home, "evals", $"{id}.json")) is not null);
         foreach (var j in plan.Jobs) WorkDirs.Remove(paths, files, session, j, clock);
         var gone = plan.Gone;

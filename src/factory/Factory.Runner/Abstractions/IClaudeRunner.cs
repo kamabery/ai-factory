@@ -9,4 +9,10 @@ public interface IClaudeRunner
     /// <paramref name="resumeSession"/>, when not empty, continues that claude session.
     /// </summary>
     ClaudeRun Run(string jobId, string prompt, string workDir, string log, IReadOnlyDictionary<string, string?> childEnv, string resumeSession);
+
+    /// <summary>
+    /// The evaluator agent's pass on a done job (contract, "The factory's evaluation"): in the job's folder, able to write only its
+    /// <c>eval.md</c>, and reading <paramref name="ideaDir"/> too.
+    /// </summary>
+    ClaudeRun Evaluate(string jobId, string prompt, string jobDir, string? ideaDir, string log, IReadOnlyDictionary<string, string?> childEnv);
 }

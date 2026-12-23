@@ -366,7 +366,7 @@ public class GitCommandsTests : CommandTestBase
     {
         var canary = Substitute.For<ICanary>();
         canary.State().Returns(CanaryState.None);
-        var sut = new NextCommand(DotEnv, canary);
+        var sut = new NextCommand(DotEnv, canary, Clock);
         var s = FakeSession.With(Jobs.New("J-001", "approved"));
 
         Assert.Equal(["J-001"], sut.Run(Args("next"), s).Out);

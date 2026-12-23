@@ -53,10 +53,20 @@ public class PurgeCommandTests : CommandTestBase
             Assert.NotNull(Files.Text(Path.Combine([Home, .. f.Split('/')])));
     }
 
+    // Spec 36: only a done job waits for its evaluation, and only while there can still be one.
+    [Fact]
+    public void A_discarded_job_and_one_whose_evaluation_failed_go_and_a_pending_or_running_one_stays()
+    {
+        static JsonObject Done(string id, string eval) => Jobs.New(id, "done").With("eval", new JsonObject { ["status"] = eval });
+        var s = FakeSession.With(Jobs.New("J-001", "discarded"), Done("J-002", "failed"), Done("J-003", "pending"), Done("J-004", "running"));
+
+        Assert.Equal(["J-001", "J-002"], Sut.Run(Args("purge"), s).Out);
+    }
+
     [Fact]
     public void An_unevaluated_job_stays_and_with_nothing_to_purge_nothing_is_saved()
     {
-        var s = Board();
+        var s = FakeSession.With(Jobs.New("J-003", "done"), Jobs.New("J-004", "build"));
 
         Assert.Empty(Sut.Run(Args("purge"), s).Out);
 
@@ -69,9 +79,9 @@ public class PurgeCommandTests : CommandTestBase
     {
         var s = Board();
 
-        Assert.Equal(["I-002", "J-003"], Sut.Run(Args("purge", "J-003"), s).Out);
+        Assert.Equal(["I-002", "J-002", "J-003"], Sut.Run(Args("purge", "J-003"), s).Out);
 
-        Assert.Equal(["J-001", "J-002", "J-004"], s.Board["jobs"]!.AsArray().Select(j => (string?)j!["id"]));
+        Assert.Equal(["J-001", "J-004"], s.Board["jobs"]!.AsArray().Select(j => (string?)j!["id"]));
     }
 
     [Theory]
@@ -95,7 +105,7 @@ public class PurgeCommandTests : CommandTestBase
         Files.Put(Path.Combine(Work, "jobs", "J-003", "x"), "x");
         Files.Locked.Add(Path.Combine(Work, "jobs", "J-003"));
 
-        Assert.Equal(["I-002", "J-003"], Sut.Run(Args("purge"), s).Out);
+        Assert.Equal(["I-002", "J-002", "J-003"], Sut.Run(Args("purge"), s).Out);
 
         Assert.StartsWith("work dir not removed: ", (string?)s.Events[0]["detail"]);
         Assert.Equal("J-003", (string?)s.Events[0]["job"]);

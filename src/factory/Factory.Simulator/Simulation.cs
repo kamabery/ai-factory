@@ -64,7 +64,7 @@ public sealed class Simulation(string repoRoot, string stateDir, double speed, T
             stub = StubHost.Build(port, new GitHubStubApp(gitBase, "sim", port).Handle);
             await stub.StartAsync();
             envFile = Path.Combine(stateDir, "github.env");
-            File.WriteAllLines(envFile, ["GITHUB_OWNER=sim", $"GITHUB_API_URL=http://localhost:{port}", $"FACTORY_GIT_BASE=file:///{gitBase.Replace('\\', '/')}"]);
+            File.WriteAllLines(envFile, ["GITHUB_OWNER=sim", $"GITHUB_API_URL=http://localhost:{port}", $"FACTORY_GIT_BASE=file:///{gitBase.Replace('\\', '/')}", "FACTORY_EVALS=off"]);
         }
         _f.Env["FACTORY_ENV_FILE"] = envFile;
         // Signed in as the stub's GitHub App, the only GitHub credential, in whichever stub the .env points at (its own,

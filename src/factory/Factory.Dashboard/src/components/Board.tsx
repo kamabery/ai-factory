@@ -99,7 +99,7 @@ export function Board() {
                 {items.length}
                 {c.key === 'done' && (
                   <Button id="purge-btn" variant="secondary" size="sm" className="normal-case" onClick={purge}
-                    title="Remove evaluated done and discarded cards, their folders and branches; unevaluated ones stay">Clear</Button>
+                    title="Remove discarded and evaluated done cards, their folders and branches; done ones waiting for their evaluation stay">Clear</Button>
                 )}
                 {c.key === 'ideas' && config.enabled && (
                   <Button id="new-idea-btn" size="sm" className="normal-case" onClick={() => openModal('new-session', null)}

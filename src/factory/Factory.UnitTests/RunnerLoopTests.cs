@@ -19,6 +19,9 @@ public class RunnerLoopTests : CommandTestBase
         public readonly Dictionary<string, FactoryResult> Answers = [];
         public string? Canary;
 
+        /// <summary>The done jobs whose evaluation is due, oldest first.</summary>
+        public readonly List<string> Evals = [];
+
         public JsonObject Add(string id, string stage = "approved")
         {
             Queue.Add(id);
@@ -42,6 +45,11 @@ public class RunnerLoopTests : CommandTestBase
                 if (call.StartsWith(prefix, StringComparison.Ordinal)) return answer;
             switch (args[0])
             {
+                case "next" when args.Contains("-Eval"):
+                    return new FactoryResult(0, Evals.FirstOrDefault() ?? "", "");
+                case "eval":
+                    Evals.Remove(args[1]);
+                    return new FactoryResult(0, "", "");
                 case "next":
                     if (Canary is not null && args.Contains("-NeedsCanary")) return new FactoryResult(0, "canary", "");
                     return new FactoryResult(0, Queue.FirstOrDefault(id => (string?)Jobs[id]["stage"] == "approved") ?? "", "");
@@ -404,6 +412,156 @@ public class RunnerLoopTests : CommandTestBase
         Sut.Run();
 
         Assert.Contains("cost J-001 usd=1.25 ms=90000 in=1200 out=340", _log);
+    }
+
+    // --- the factory's evaluation (spec 36) --------------------------------------------------------
+
+    private const string EvalResult = """{"type":"result","total_cost_usd":0.6,"duration_ms":2000}""";
+
+    /// <summary>The evaluator's pass: writes <paramref name="md"/> as eval.md, if any.</summary>
+    private void Evaluator(string? md, string? result = EvalResult, int code = 0, DateTimeOffset? resetsAt = null) =>
+        _claude.Configure().Evaluate(default!, default!, default!, default!, default!, default!).ReturnsForAnyArgs(c =>
+        {
+            if (md is not null) Files.Put(JobFile(c.ArgAt<string>(0), "eval.md"), md);
+            return new ClaudeRun(code, result is null ? null : JsonNode.Parse(result)!.AsObject(), resetsAt);
+        });
+
+    private void Owed(string id)
+    {
+        _factory.Evals.Add(id);
+        _factory.Jobs[id] = new JsonObject { ["id"] = id, ["stage"] = "done", ["idea"] = "I-009" };
+    }
+
+    [Fact]
+    public void An_evaluation_runs_after_the_approved_jobs_and_is_recorded_as_the_factorys_with_its_cost()
+    {
+        Owed("J-001");
+        _factory.Add("J-002");
+        Claude(Stages.Ready);
+        Evaluator("Rating: good\n\n## Template lessons\nNone.\n");
+        Files.Put(JobFile("J-001", "eval-1.jsonl"), "{}");
+
+        Assert.Equal("drained", Sut.Run());
+
+        Assert.True(Index("publish J-002") < Index("eval-mark J-001 running"));
+        Assert.Contains($"eval J-001 -File {JobFile("J-001", "eval.md")} -By factory -Cost 0.6", _factory.Calls);
+        Assert.DoesNotContain(_factory.Calls, c => c.StartsWith("lesson J-001", StringComparison.Ordinal) || c.StartsWith("set-cost J-001", StringComparison.Ordinal));
+        var jobDir = Paths.JobDir("J-001");
+        _claude.Received(1).Evaluate("J-001", Arg.Any<string>(), jobDir, Path.Combine(Home, "ideas", "I-009"), JobFile("J-001", "eval-2.jsonl"),
+            Arg.Any<IReadOnlyDictionary<string, string?>>());
+        Assert.Contains("eval J-001 recorded usd=0.6", _log);
+    }
+
+    [Fact]
+    public void Its_template_lessons_are_recorded_as_a_lesson()
+    {
+        Owed("J-001");
+        Evaluator("Rating: mixed\n\n## Template lessons\n- Seed the QA account\n");
+
+        Sut.Run();
+
+        Assert.Contains($"lesson J-001 -File {JobFile("J-001", "eval-lessons.md")}", _factory.Calls);
+        Assert.Contains("- Seed the QA account", Files.Text(JobFile("J-001", "eval-lessons.md")));
+    }
+
+    [Fact]
+    public void An_evaluation_that_wrote_nothing_or_was_refused_is_marked_failed_with_why()
+    {
+        Owed("J-001");
+        Files.Put(JobFile("J-001", "eval.md"), "from an earlier attempt");
+        Evaluator(null, """{"type":"result","is_error":true,"result":"Reached maximum budget","total_cost_usd":5}""", 1);
+        _claude.WhenForAnyArgs(c => c.Evaluate(default!, default!, default!, default!, default!, default!)).Do(_ => _factory.Evals.Clear());
+
+        Assert.Equal("drained", Sut.Run());
+        Assert.Contains("eval-mark J-001 failed -Detail claude exited with exit 1: Reached maximum budget; see eval-1.jsonl -Cost 5", _factory.Calls);
+
+        Owed("J-002");
+        _factory.Answers["eval J-002"] = new FactoryResult(2, "", "factory: no 'Rating: good|mixed|poor' first line");
+        Evaluator("# Eval");
+        Sut.Run();
+        Assert.Contains("eval-mark J-002 failed -Detail factory: no 'Rating: good|mixed|poor' first line -Cost 0.6", _factory.Calls);
+    }
+
+    [Fact]
+    public void A_usage_limit_leaves_the_evaluation_owed_and_ends_the_drain()
+    {
+        Owed("J-001");
+        Evaluator(null, """{"api_error":"usage_limit_reached","result":"limit","total_cost_usd":0.1}""", 1, DateTimeOffset.FromUnixTimeSeconds(1797873600));
+
+        Assert.Equal("usage-limit", Sut.Run());
+
+        Assert.Contains("eval-mark J-001 limited -Detail limit -Cost 0.1 -ResetsAt 2026-12-21T17:20:00.000Z", _factory.Calls);
+        Assert.DoesNotContain(_factory.Calls, c => c.StartsWith("eval-mark J-001 failed", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void An_evaluation_refused_its_start_is_left_and_the_drain_ends()
+    {
+        Owed("J-001");
+        _factory.Answers["eval-mark J-001 running"] = new FactoryResult(1, "", "no");
+
+        Assert.Equal("drained", Sut.Run());
+
+        _claude.DidNotReceiveWithAnyArgs().Evaluate(default!, default!, default!, default!, default!, default!);
+    }
+
+    [Fact]
+    public void An_evaluators_error_is_logged_and_marked_failed()
+    {
+        Owed("J-001");
+        _claude.Configure().Evaluate(default!, default!, default!, default!, default!, default!).ReturnsForAnyArgs(ClaudeRun (_) =>
+        {
+            _factory.Evals.Clear();
+            throw new InvalidOperationException("no claude");
+        });
+
+        Assert.Equal("drained", Sut.Run());
+
+        Assert.Contains("eval-mark J-001 failed -Detail runner error: no claude", _factory.Calls);
+        Assert.Contains(_log, l => l.StartsWith("error eval J-001: no claude", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void Two_slots_run_one_evaluation_at_a_time_and_a_job_approved_meanwhile_starts_beside_it()
+    {
+        Owed("J-001");
+        Owed("J-002");
+        using var building = new ManualResetEventSlim();
+        int now = 0, most = 0;
+        var beside = false;
+        Passes(id => { building.Set(); return Ends(id, Stages.Ready); });
+        _claude.Configure().Evaluate(default!, default!, default!, default!, default!, default!).ReturnsForAnyArgs(c =>
+        {
+            most = Math.Max(most, Interlocked.Increment(ref now));
+            if (c.ArgAt<string>(0) == "J-001")
+            {
+                lock (_factory.Calls) _factory.Add("J-003");
+                beside = building.Wait(TimeSpan.FromSeconds(2));
+            }
+            Files.Put(JobFile(c.ArgAt<string>(0), "eval.md"), "Rating: good");
+            Interlocked.Decrement(ref now);
+            return new ClaudeRun(0, JsonNode.Parse(EvalResult)!.AsObject());
+        });
+
+        Assert.Equal("drained", Two().Run());
+
+        Assert.True(beside);
+        Assert.Equal(1, most);
+        Assert.Empty(_factory.Evals);
+    }
+
+    [Fact]
+    public void One_takes_a_single_evaluation_and_starts_the_runner_again_for_the_next()
+    {
+        Owed("J-001");
+        Owed("J-002");
+        Evaluator("Rating: good");
+        _starter.Start().Returns("started runner execution r-2");
+
+        Assert.Equal("one", One().Run());
+
+        Assert.Equal(["J-002"], _factory.Evals);
+        _starter.Received(1).Start();
     }
 
     /// <summary>A runner with two slots that asks for the next job every few milliseconds.</summary>

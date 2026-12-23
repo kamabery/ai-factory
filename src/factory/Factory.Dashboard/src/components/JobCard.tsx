@@ -6,6 +6,7 @@ import { useUi } from '@/app/ui'
 import { Spinner } from '@/components/ui/spinner'
 import { api, enc } from '@/lib/api'
 import { blockedFromDeploy, BUILDING, elapsed, leaf, preview, ROLES, usageLimited, waitReason } from '@/lib/board'
+import { evalState } from '@/lib/evals'
 import { resetTime } from '@/lib/flags'
 import { cn } from '@/lib/cn'
 import type { Job } from '@/lib/types'
@@ -135,6 +136,7 @@ export function JobCard({ j, now, onDragStart, onDragEnd }: {
         {j.flag?.resetsAt && <span className="sub" data-resets>resets {resetTime(j.flag.resetsAt)}</span>}
         {reviews && ROLES.map((r) => <span key={r} className={cn('chip', j.reviews![r])} data-review={r} title={r}>{r}:{j.reviews![r]}</span>)}
         {j.sre && <span className={cn('chip', j.sre)} data-sre title="sre">sre:{j.sre}</span>}
+        {j.stage === 'done' && evalState(j) && <span className={j.eval?.status === 'failed' ? 'flag' : 'sub'} data-eval-state title={j.eval?.detail}>{evalState(j)}</span>}
         {j.costUsd != null && <span data-cost>${Number(j.costUsd).toFixed(2)}</span>}
       </div>
       <PreviewBar j={j} now={now} />

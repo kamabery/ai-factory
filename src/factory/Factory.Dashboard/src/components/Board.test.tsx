@@ -222,6 +222,16 @@ describe('card actions', () => {
     expect($('[data-teardown]')).toBeInTheDocument()
   })
 
+  it('a done card says how far its evaluation is, and why it failed', async () => {
+    fakeServer({}, { jobs: [job('J-1', 'done', { eval: { status: 'pending' } }), job('J-2', 'done', { eval: { status: 'failed', detail: 'no eval.md' } }), job('J-3', 'done')], ideas: [] })
+    const { $ } = renderApp()
+    await find('[data-card="J-1"]')
+    expect($('[data-card="J-1"] [data-eval-state]')).toHaveTextContent('eval pending')
+    expect($('[data-card="J-2"] [data-eval-state]')).toHaveTextContent('eval failed')
+    expect($('[data-card="J-2"] [data-eval-state]')?.title).toBe('no eval.md')
+    expect($('[data-card="J-3"] [data-eval-state]')).toBeNull()
+  })
+
   it('Clear purges and says what it kept until evaluated', async () => {
     let jobs = [job('J-1', 'done'), job('J-2', 'done')]
     fakeServer({

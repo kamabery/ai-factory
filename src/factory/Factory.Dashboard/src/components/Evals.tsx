@@ -37,6 +37,7 @@ function EvalRow({ x, open, onOpen }: { x: EvalEntry; open: boolean; onOpen: () 
       {x.target && <div className="repo" title={x.target}>→ {leaf(x.target)}</div>}
       <div className="meta">
         <span className={cn('chip', `rating-${x.rating}`)} data-rating>{x.rating}</span>
+        {x.by === 'factory' && <span className="chip kind" data-by="factory" title="written by the factory's evaluator, not by a person or a session">by the factory</span>}
         {x.human && <span className={cn('chip', `rating-${x.human.rating}`)} data-human-rating>you: {x.human.rating}</span>}
         {facts.map((f, i) => <span key={i} className="whitespace-nowrap">{i > 0 && ' · '}{f}</span>)}
       </div>
@@ -76,6 +77,7 @@ function EvalFacts({ x }: { x: EvalEntry }) {
         <Fact k="rounds" label="Rounds" value={String(x.round ?? '—')} sub={x.flag ? `flag ${x.flag}` : 'no flag'} />
         <Fact k="agent-time" label="Agent time" value={duration(totalAgentMs) || '—'} sub={`summed over ${agents.length} agent runs; reviewers overlap`} />
         <Fact k="gate-time" label="Gate time" value={duration(x.gateMs) || '—'} />
+        {x.evalCostUsd != null && <Fact k="eval-cost" label="Evaluation" value={usd(x.evalCostUsd)} sub="the factory's own, not in Cost" />}
         <Fact k="outcome" label="Outcome" value={x.stage ?? '—'} sub={x.merged ? `merged ${String(x.merged).slice(0, 7)}` : ''} />
       </div>
       {(models.length > 0 || agents.length > 0) && (
@@ -134,6 +136,13 @@ function FeedbackForm({ id }: { id: string }) {
   )
 }
 
+/** What happens next to a job with no evaluation yet, by its `evalState`. */
+const PENDING: Record<string, string> = {
+  'eval pending': 'The factory evaluates it once no approved job is waiting; Clear keeps the job on the board until then.',
+  evaluating: 'The factory is evaluating it now.',
+  'eval failed': 'The factory tried twice and could not evaluate it. Clear will remove it, and its logs, as it is.',
+}
+
 export function Evals() {
   const { board } = useData()
   const [open, setOpen] = useState<string | null>(null)
@@ -146,13 +155,13 @@ export function Evals() {
     <main id="evals" className="grid grid-cols-1 items-start gap-3 p-4 md:grid-cols-[minmax(320px,2fr)_3fr]">
       <ListPane>
         {rows.length ? rows.map((r) => <EvalRow key={r.job} x={r} open={open === r.job} onOpen={() => setOpen(r.job)} />)
-          : <Empty>No evaluations yet. A finished job is evaluated with <code>factory eval &lt;id&gt; -File &lt;md&gt;</code>.</Empty>}
+          : <Empty>No evaluations yet. The factory writes one when a job reaches Done; by hand it is <code>factory eval &lt;id&gt; -File &lt;md&gt;</code>.</Empty>}
       </ListPane>
       <BodyPane data-eval-body>
         {pending ? (
           <p className="eval-empty py-3 text-content-muted">
-            {pending.job} is {pending.stage} and not evaluated yet; Clear keeps it on the board until it is. Evaluate it in a Claude Code session
-            with <code>factory eval {pending.job} -File &lt;md&gt;</code>.
+            {PENDING[pending.rating] ?? 'No evaluation is on its way; Clear keeps the job on the board until it has one.'}
+            {pending.why && <> Last attempt: {pending.why}.</>} To evaluate {pending.job} by hand, use <code>factory eval {pending.job} -File &lt;md&gt;</code>.
           </p>
         ) : x ? (
           <><EvalFacts x={x} /><div dangerouslySetInnerHTML={{ __html: md(body ?? '') }} /><FeedbackForm key={x.job} id={x.job} /></>

@@ -21,6 +21,9 @@ public sealed class ClaudeRunner(IFactoryPaths paths, IFileStore files, IOptions
 {
     private static readonly UTF8Encoding Utf8 = new(false);
 
+    /// <summary>What one evaluation may cost (Kurt, 2026-12-23).</summary>
+    private const string EvaluationBudgetUsd = "5";
+
     /// <summary>Guards what the jobs of one runner share: the settings file and the console's code page.</summary>
     private static readonly Lock Shared = new();
     private static int _consoleUsers;
@@ -36,7 +39,24 @@ public sealed class ClaudeRunner(IFactoryPaths paths, IFileStore files, IOptions
         lock (Shared) if (files.ReadText(settings) != text) files.WriteAtomic(settings, Utf8.GetBytes(text));
         files.EnsureDirectory(Path.GetDirectoryName(log)!);
 
-        var psi = Start(prompt, settings, resumeSession);
+        var psi = Start(Arguments(prompt, resumeSession, FactoryRoot, paths.TemplatesRoot, settings, paths.Home));
+        // A fake claude sees the session it would continue.
+        if (options.Value.ClaudeCmd is { Length: > 0 }) psi.Environment["FACTORY_CLAUDE_RESUME"] = resumeSession;
+        return Stream(psi, jobId, workDir, log, childEnv);
+    }
+
+    public ClaudeRun Evaluate(string jobId, string prompt, string jobDir, string? ideaDir, string log, IReadOnlyDictionary<string, string?> childEnv)
+    {
+        // One evaluation runs at a time, so this file is its own.
+        var settings = Path.Combine(paths.Home, "eval-settings.json");
+        files.WriteAtomic(settings, Utf8.GetBytes(PsJson.Write(HeadlessSettings.Evaluator(FactoryRoot, jobDir), Environment.NewLine)));
+        files.EnsureDirectory(Path.GetDirectoryName(log)!);
+        return Stream(Start(EvaluatorArguments(prompt, FactoryRoot, settings, ideaDir)), jobId, jobDir, log, childEnv);
+    }
+
+    /// <summary>Runs claude in <paramref name="workDir"/>, each output line going to <paramref name="log"/> as it arrives.</summary>
+    private ClaudeRun Stream(ProcessStartInfo psi, string jobId, string workDir, string log, IReadOnlyDictionary<string, string?> childEnv)
+    {
         psi.WorkingDirectory = workDir;
         psi.RedirectStandardOutput = psi.RedirectStandardError = psi.RedirectStandardInput = true;
         psi.UseShellExecute = false;
@@ -88,21 +108,13 @@ public sealed class ClaudeRunner(IFactoryPaths paths, IFileStore files, IOptions
         finally { restore?.Invoke(); }
     }
 
-    private ProcessStartInfo Start(string prompt, string settings, string resumeSession)
+    /// <summary>claude, or FACTORY_CLAUDE_CMD (a program and its leading arguments; contract, "Implementations"), with these arguments.</summary>
+    private ProcessStartInfo Start(IReadOnlyList<string> arguments)
     {
-        if (options.Value.ClaudeCmd is { Length: > 0 } fake)
-        {
-            // A program and its leading arguments, then claude's own (contract, "Implementations").
-            var cmd = Factory.Core.CommandOverride.Parse("FACTORY_CLAUDE_CMD", fake);
-            var psi = new ProcessStartInfo(cmd[0]);
-            foreach (var a in cmd.Skip(1).Concat(Arguments(prompt, resumeSession, FactoryRoot, paths.TemplatesRoot, settings, paths.Home))) psi.ArgumentList.Add(a);
-            // A fake claude sees the session it would continue.
-            psi.Environment["FACTORY_CLAUDE_RESUME"] = resumeSession;
-            return psi;
-        }
-        var claude = new ProcessStartInfo(Factory.Store.ClaudeCli.Executable());
-        foreach (var a in Arguments(prompt, resumeSession, FactoryRoot, paths.TemplatesRoot, settings, paths.Home)) claude.ArgumentList.Add(a);
-        return claude;
+        var cmd = options.Value.ClaudeCmd is { Length: > 0 } fake ? Factory.Core.CommandOverride.Parse("FACTORY_CLAUDE_CMD", fake) : [Factory.Store.ClaudeCli.Executable()];
+        var psi = new ProcessStartInfo(cmd[0]);
+        foreach (var a in cmd.Skip(1).Concat(arguments)) psi.ArgumentList.Add(a);
+        return psi;
     }
 
     /// <summary>claude's arguments for one pass (contract, "Runner", step 3).</summary>
@@ -113,6 +125,20 @@ public sealed class ClaudeRunner(IFactoryPaths paths, IFileStore files, IOptions
         // The factory's own plugin, and the template workspace as the aspire-starter plugin (boot-strap-app, enhance-app).
         args.AddRange(["--plugin-dir", Path.Combine(factoryRoot, "factory", "plugin"), "--plugin-dir", templatesRoot]);
         args.AddRange(["--settings", settings, "--add-dir", home, "--output-format", "stream-json", "--verbose", "--permission-mode", "acceptEdits"]);
+        return args;
+    }
+
+    /// <summary>claude's arguments for the evaluator's pass.</summary>
+    public static IReadOnlyList<string> EvaluatorArguments(string prompt, string factoryRoot, string settings, string? ideaDir)
+    {
+        // Its tools and its one writable file are the fence, so the person's own MCP servers and permission mode stay out.
+        var args = new List<string>
+        {
+            "-p", prompt, "--agent", "factory:evaluator", "--plugin-dir", Path.Combine(factoryRoot, "factory", "plugin"),
+            "--tools", "Read,Grep,Glob,Write", "--strict-mcp-config", "--max-budget-usd", EvaluationBudgetUsd, "--settings", settings,
+            "--output-format", "stream-json", "--verbose", "--permission-mode", "default",
+        };
+        if (ideaDir is not null) args.AddRange(["--add-dir", ideaDir]);
         return args;
     }
 

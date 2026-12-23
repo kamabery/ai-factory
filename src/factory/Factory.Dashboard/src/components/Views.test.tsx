@@ -28,12 +28,12 @@ describe('the toast', () => {
 })
 
 describe('the Evaluations tab', () => {
-  it('lists every evaluation and every finished job not yet evaluated, newest first, and opens one', async () => {
+  it('lists every evaluation and every done job not yet evaluated, newest first, and opens one', async () => {
     fakeServer({
       'GET /api/evals': evals,
       'GET /state/evals/J-1.md': '# Eval: J-1',
       'GET /state/evals/J-1.feedback.md': '',
-    }, { jobs: [job('J-3', 'discarded'), job('J-4', 'backlog')], ideas: [] })
+    }, { jobs: [job('J-3', 'done'), job('J-4', 'backlog'), job('J-5', 'discarded')], ideas: [] })
     const { $, $$ } = renderApp()
     fireEvent.click(await find('[data-view="evals"]'))
     expect($('#board')).toBeNull()
@@ -54,6 +54,19 @@ describe('the Evaluations tab', () => {
     expect($('[data-feedback]')).toBeNull()
     fireEvent.click($('[data-view="board"]')!)
     await find('#board')
+  })
+
+  it('says which the factory wrote and what they cost, and what became of one it still owes', async () => {
+    fakeServer({ 'GET /api/evals': [{ ...evals[0], by: 'factory', evalCostUsd: 0.6 }, { ...evals[1], by: 'session' }], 'GET /state/evals/J-1.md': '# Eval: J-1' },
+      { jobs: [job('J-3', 'done', { eval: { status: 'failed', detail: 'no eval.md' } })], ideas: [] })
+    const { $ } = renderApp()
+    fireEvent.click(await find('[data-view="evals"]'))
+    fireEvent.click(await find('[data-eval="J-1"]'))
+    expect($('[data-eval="J-1"] [data-by]')).toHaveTextContent('by the factory')
+    expect($('[data-eval="J-2"] [data-by]')).toBeNull()
+    await waitFor(() => expect($('[data-fact="eval-cost"]')).toHaveTextContent('$0.60'))
+    fireEvent.click($('[data-eval="J-3"]')!)
+    expect($('[data-eval-body]')).toHaveTextContent('Last attempt: no eval.md. To evaluate J-3 by hand')
   })
 
   it('with none says how a job is evaluated, and facts without logs say so', async () => {

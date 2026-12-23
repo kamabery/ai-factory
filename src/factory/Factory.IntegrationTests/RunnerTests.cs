@@ -95,4 +95,29 @@ public sealed class RunnerTests : IDisposable
         }
         finally { Environment.SetEnvironmentVariable("ANTHROPIC_API_KEY", null); }
     }
+
+    // Spec 36: no command to run, one file to write, and a limit on what it may cost.
+    [Fact]
+    public void The_evaluator_runs_in_the_job_folder_as_its_own_agent_with_four_tools_a_budget_and_one_file_it_may_write()
+    {
+        var jobDir = Path.Combine(_dir["state"], "jobs", "J-001");
+        var ideaDir = Directory.CreateDirectory(Path.Combine(_dir["state"], "ideas", "I-001")).FullName;
+        var options = Options.Create(new RunnerOptions { ClaudeCmd = Fakes.Command("claude", "--stream", "--") });
+
+        var paths = new FactoryPaths(Options.Create(new FactoryOptions { Home = _dir["state"], Scripts = _dir["scripts"], Templates = _dir["tp"], Cli = _dir["cli/factory.dll"] }),
+            new GitClient(new ProcessRunner()));
+        var run = new ClaudeRunner(paths, new FileStore(), options)
+            .Evaluate("J-001", "Evaluate J-001", jobDir, ideaDir, Path.Combine(jobDir, "eval-1.jsonl"), new Dictionary<string, string?>());
+
+        Assert.Equal((0, 0.25), (run.Code, (double)run.Result!["total_cost_usd"]!));
+        Assert.Contains(File.ReadAllLines(Path.Combine(jobDir, "eval-1.jsonl")), l => l.EndsWith($"cwd={jobDir}", StringComparison.Ordinal));
+        var settings = Path.Combine(_dir["state"], "eval-settings.json");
+        var root = Path.GetFullPath(Path.Combine(_dir["scripts"], "..", ".."));
+        Assert.Equal(["-p", "Evaluate J-001", "--agent", "factory:evaluator", "--plugin-dir", Path.Combine(root, "factory", "plugin"),
+            "--tools", "Read,Grep,Glob,Write", "--strict-mcp-config", "--max-budget-usd", "5", "--settings", settings, "--output-format", "stream-json", "--verbose",
+            "--permission-mode", "default", "--add-dir", ideaDir], ClaudeRunner.EvaluatorArguments("Evaluate J-001", root, settings, ideaDir));
+        var permissions = JsonNode.Parse(File.ReadAllText(settings))!["permissions"]!;
+        Assert.Equal([$"Edit({HeadlessSettings.RulePath(jobDir)}/eval.md)"], permissions["allow"]!.AsArray().Select(a => (string?)a));
+        Assert.Contains($"Read({HeadlessSettings.RulePath(Path.Combine(root, ".env"))})", permissions["deny"]!.AsArray().Select(a => (string?)a));
+    }
 }

@@ -77,6 +77,8 @@ its card in Ideas while it is in flight, and the Epics page lists it too.
 
 An Approved card says what it is waiting on (`data-wait`), using the rules `next` applies (see
 [Canary](#canary)). The first rule that matches wins:
+0. `waiting: evaluating J-NNN` while an [evaluation](#the-factorys-evaluation-spec-36) runs and it, with the jobs in
+   Building, fills every slot.
 1. `waiting: J-NNN is building` while as many jobs are in Building as `FACTORY_MAX_JOBS` allows (1 unless set); with more
    than one it names them all, `waiting: J-NNN, J-NNN are building`.
 2. `waiting: deploy canary` while `canary.json` says `running`. The runner runs the canary itself,
@@ -1027,11 +1029,11 @@ with no `roundStart` (built before it existed) is not checked, and a `note` even
 
 An evaluation judges how well the factory handled one job: the spec's fit to the brief, the build
 against the acceptance criteria, whether the reviewers caught what mattered, and the cost and time.
-It is written by a human session (Claude Code reviewing the run with the human), never by a
-`/factory` agent, and it changes no stage. Its markdown follows `factory/templates/eval.md`, and
+The factory writes it when the job reaches Done ([below](#the-factorys-evaluation-spec-36)); a human session (Claude Code
+reviewing the run with the human) may write or replace it. No agent of the job's own run writes it, and it changes no stage. Its markdown follows `factory/templates/eval.md`, and
 its first line must be exactly `Rating: good`, `Rating: mixed` or `Rating: poor`.
 
-`factory eval <id> -File <path>` takes a job in `ready`, `done` or `discarded`. It copies the
+`factory eval <id> -File <path> [-By factory -Cost <usd>]` takes a job in `ready`, `done` or `discarded`. It copies the
 file to `evals/<id>.md` and writes `evals/<id>.json`, a snapshot of the board facts at that moment:
 
 ```json
@@ -1042,8 +1044,11 @@ file to `evals/<id>.md` and writes `evals/<id>.json`, a snapshot of the board fa
   "costUsd": 4.48, "durationMs": 914000, "evaluatedAt": "...",
   "models": { "claude-opus-5-5": { "costUsd": 4.1, "outputTokens": 90000 } },
   "agents": [ { "agent": "builder", "round": 1, "ms": 600000 } ],
-  "gateMs": 43000 }
+  "gateMs": 43000, "by": "factory" | "session", "evalCostUsd": 0.62 }
 ```
+
+`by` says who wrote it (absent before spec 36: a session). `evalCostUsd` is what the factory's evaluation cost, every
+attempt included, and is null for a session's; it is never part of `costUsd`, the job's own cost.
 
 `models` sums `modelUsage` over the `"type":"result"` lines of every `run-<n>.jsonl`. `agents` pairs
 each `agent-start` with the next `agent-stop` of the same agent and round in `events.jsonl`, in
@@ -1052,7 +1057,32 @@ event. The dashboard shows these facts as a **Gate, cost and time** grid above t
 
 Running `eval` again for the same job replaces both files, e.g. after the merge. It appends an
 `eval` event whose `detail` is the rating. `purge` never touches `evals/`, so an evaluation outlives
-its job's card, and `purge` keeps a finished job until it has one or is named ([Purge](#purge)).
+its job's card, and `purge` keeps a done job until it has one, its evaluation failed, or it is named ([Purge](#purge)).
+
+#### The factory's evaluation (spec 36)
+
+A merge (`merge`, or `sync-prs` recording a GitHub merge) saves the merged diff as `jobs/<id>/merged.diff` before the clone
+goes, and sets the job's `eval` to `pending`, unless the job already has an evaluation or `FACTORY_EVALS=off` is in `.env`.
+Jobs done before this, and discarded jobs, get none.
+
+- **Where it runs.** In the runner, in one of its slots, one at a time, and only when no approved job can be taken, so an
+  approval waits for one evaluation at most. `next -Eval` prints the job whose evaluation is due, oldest first. The
+  watchdog starts the runner for one that is due, and a `runner --one` execution takes one evaluation or one job.
+- **Who judges.** The `evaluator` agent ([Agents](#agents)): Opus, a claude pass of its own in `jobs/<id>/`, with Read, Grep,
+  Glob and Write only. It cannot run a command, and may write only `jobs/<id>/eval.md`. It reads the job folder, the idea's
+  folder and `eval-facts.json`, which holds the snapshot above plus the job's `history` and events. It costs at most $5
+  (`--max-budget-usd`). Its log is `jobs/<id>/eval-<n>.jsonl`.
+- **What it does not do.** It never uses the built product: the preview is torn down at the merge. It reports every check
+  that a report asked for or said was not made, and that nobody made.
+- **Recording.** The runner records `eval.md` with `factory eval -By factory`, which refuses when an evaluation exists: the
+  factory never replaces one. When its `## Template lessons` says anything but "None", the runner records that section with
+  `factory lesson <id> -File`.
+- **When it fails.** `factory eval-mark <id> running|failed|limited [-Detail <text>] [-Cost <usd>] [-ResetsAt <time>]` keeps
+  `eval` on the job: `{ "status": "pending" | "running" | "failed", "attempts": 1, "at": "...", "detail": "...",
+  "resetsAt": "...", "costUsd": 0.4 }`. A failed attempt goes back to `pending` once; the second is `failed`. A usage limit is no
+  attempt: it stays `pending`, due again two minutes after `resetsAt` (an hour later when the run gave no time), and ends
+  the drain. A `running` left by a runner that died is due again. An evaluation, whoever writes it, removes `eval`.
+- **On the board.** The Done card shows `eval pending`, `evaluating` or `eval failed` (`data-eval-state`).
 
 **Human feedback** is the human's own verdict after a hands-on check of the built product, kept
 apart from the session's evaluation. `factory feedback <id> -File <path>` takes any job that has
@@ -1071,12 +1101,12 @@ facts. The board records each one on its own. Only a human drag to Done merges.
 
 ### Purge
 
-`factory purge` clears finished work off the board. It removes every job in `done` or
-`discarded` that has an evaluation (`evals/<id>.json`), and every idea in `done`, `failed` or `abandoned` none of whose jobs is left; a list epic (spec 32) also stays while any of its feature ideas does, so it is on the board until its last feature is built. For each it deletes
+`factory purge` clears finished work off the board. It removes every `discarded` job, every `done` job
+that has an evaluation (`evals/<id>.json`) or whose evaluation `failed`, and every idea in `done`, `failed` or `abandoned` none of whose jobs is left; a list epic (spec 32) also stays while any of its feature ideas does, so it is on the board until its last feature is built. For each it deletes
 `jobs/<id>/` or `ideas/<id>/`, and for a job also a work directory still left at `<work>\jobs\<id>`
 (one that a locked file kept `merge` or `discard` from deleting). It appends one `note` event (`purged J-001, ...`) and
 prints the removed ids, one per line. Ideas in `waiting` or `drafting` and jobs in any other stage
-are untouched. A finished job with no evaluation stays on the board, with its `jobs/<id>/`, until it
+are untouched. A `done` job with no evaluation otherwise stays on the board, with its `jobs/<id>/`, until it
 is evaluated: purging it would delete the run logs an evaluation is written from. A human who wants no
 evaluation names it: `factory purge <id>...` also removes the named jobs, evaluated or not. It refuses, and
 removes nothing, when a named job is not on the board or is not `done` or `discarded`. `events.jsonl`
@@ -1094,9 +1124,9 @@ scaffold does not need the same hand fix.
 say - no flag and no gaps - it writes nothing and prints `no lessons`. It reads the
 `## Template gaps` section of every `round-*/build.md` the same way, so a builder's fix to
 template-sourced code (see [Build checks](#build-checks)) becomes a lesson; a `job-specific` line is
-not a gap. With `-File` (a human
-evaluation session) it appends that file's text under `## From the evaluation`. Either way it appends a
-`lesson` event whose `detail` is the number of template gaps.
+not a gap. With `-File` (an evaluation's template lessons, from the runner or a human session) it appends that file's text under `## From the evaluation`. Either way it appends a
+`lesson` event whose `detail` is the number of template gaps (`templateGaps`): the top-level bullets of those sections
+and of the evaluation's lessons, "None." aside. A gap that a report and the evaluation both name counts twice.
 
 The runner calls `factory lesson <id>` after every pass that leaves the job in `ready` or
 `blocked`, beside `publish`; a failure is logged and changes nothing.
@@ -1801,7 +1831,8 @@ it writes no specs.
 | `platform status\|start\|sleep` (see [The platform](#the-platform)) | the server (the platform chip), `deploy` and `canary` (start), a human |
 | `sweep` · `canary-destroy` (see [Deploy](#deploy) and [Canary](#canary)) | the server at startup and the runner when it drains; `canary` and `sweep` start `canary-destroy` |
 | `event <json \| -Job -Idea -Kind -Agent>`, or `event` alone: a `SubagentStart` / `SubagentStop` hook payload on stdin, which appends `agent-start` or `agent-stop` for `FACTORY_JOB` (else `FACTORY_IDEA`; neither set, nothing), the plugin's `factory:` prefix stripped and an empty `agent_type` (Claude Code's internal agents) skipped; `agent-start` adds `agentId` and `transcript` (`<transcript_path without .jsonl>/subagents/agent-<agent_id>.jsonl`). The hook form prints nothing and always exits 0, so a hook never breaks a session | the plugin's hooks |
-| `eval <id> -File <path>` | a human session evaluating a finished job (see [Evaluations](#evaluations)) |
+| `eval <id> -File <path> [-By factory -Cost <usd>]` | the runner (`-By factory`), or a human session evaluating a finished job (see [Evaluations](#evaluations)) |
+| `next -Eval` (prints the job whose evaluation is due, or nothing) · `eval-mark <id> running\|failed\|limited` | the runner, the server's watchdog (see [Evaluations](#the-factorys-evaluation-spec-36)) |
 | `feedback <id> -File <path>` | the server (the human's feedback on an evaluation) |
 | `lesson <id> [-File <path>]` · `lesson-mark <id> <open\|proposed\|applied> [-Detail <session>]` | the runner, a human evaluation session, the server (see [Lessons](#lessons)) |
 | `status [-Json]` | anyone |
@@ -1835,6 +1866,7 @@ Overrides, for tests: `$env:FACTORY_GATE_CMDS` (JSON `[{ "name", "cmd" }]`; wins
 | devops | sonnet | spec.md, the diff, build.md, `deploy-<a>.log`; loads the template workspace's `aspire-starter:deploy-app` skill | `IaC/` and `.github/workflows/` on the job branch, round-n/deploy.md, round-n/deploy-fix.md (the diagnosis it hands `deploy-fix`) |
 | sre | sonnet | spec.md, the round's build.md, the diff, `deploy-<a>.log`, `telemetry-<a>.log` and `flags-<a>.log`; reads the job's own pages live with `check telemetry -Read`, queries with `query telemetry` (and, behind a `- Flag:`, finds the flag's evaluation; spec 28), runs `probe dependency`; Bash limited to those and read-only `az containerapp show` / `logs show` | round-n/sre.md |
 | approver | opus | spec.md, every build.md, review, deploy.md and sre.md in the job; smoke-tests the preview | decision.md |
+| evaluator | opus | after the merge, on its own: the job folder, the idea's folder, `eval-facts.json`, `merged.diff`; Read, Grep, Glob and Write only (spec 36) | eval.md |
 
 Every agent works in the job's work directory and follows the target's `CLAUDE.md`, if it has one.
 Its author pass runs `terraform init -backend=false -lockfile=readonly` (spec 38), so checking the infrastructure never edits
@@ -2505,9 +2537,9 @@ notifies while no page is open.
 
 The header's **Board**, **Epics** and **Evaluations** tabs switch the page. Evaluations lists every
 evaluation with its rating, the human's rating if given, and snapshot facts, and opens one to its
-markdown. It also lists every `done` or `discarded` job on the board that has no evaluation yet,
-rated `not evaluated`, newest job first with the rest; opening one shows the `factory eval`
-command that evaluates it. Below the markdown, **Human feedback** is a rating and a note that **Save feedback** sends
+markdown, saying whether the factory or a session wrote it (`data-by`) and what the factory's cost. It also lists every `done`
+job on the board that has no evaluation yet, rated `eval pending`, `evaluating`, `eval failed` or `not evaluated`, newest job
+first with the rest; opening one says what happens next, with the `factory eval` command that evaluates it by hand. Below the markdown, **Human feedback** is a rating and a note that **Save feedback** sends
 as `Rating: <r>`, a blank line, then the note.
 
 The job modal's **Output** tab tails `run-<n>.jsonl` (the orchestrator) and each agent's
@@ -2562,7 +2594,8 @@ process with that many slots, so `runner.lock` still holds one PID:
 - The runner exits only when every job it started has ended.
 - `runner --one` (a deployed factory's job execution) has one slot whatever the setting.
 
-The runner drains the Approved queue, oldest approval first. It exits at once if it cannot create
+The runner drains the Approved queue, oldest approval first, then the evaluations that are due
+([Evaluations](#the-factorys-evaluation-spec-36)). It exits at once if it cannot create
 `runner.lock` (an exclusive file create holding its PID). It takes over a lock whose PID is no
 longer running. Otherwise it loops:
 
@@ -2634,7 +2667,7 @@ longer running. Otherwise it loops:
    `exit one` (`runner --one`), or `exit stopped` (interrupted, e.g. its console closed, before the loop finished).
 
 **Watchdog.** The server checks the board every 10 seconds (`--watchdog-seconds`). If a job is in
-`approved` and `runner.lock` is missing or names a PID that is no longer running, it starts
+`approved`, or `next -Eval` names one, and `runner.lock` is missing or names a PID that is no longer running, it starts
 `factory runner` detached and logs `watchdog: started runner`. A runner that died, or one that was
 never started (an approval made outside the dashboard), costs one interval, not a stalled queue.
 It first runs `resume <id> -By watchdog` for each `usage-limit` job whose `resetsAt` passed two minutes ago (spec 38), unless

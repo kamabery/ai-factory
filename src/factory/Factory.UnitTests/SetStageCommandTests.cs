@@ -374,7 +374,7 @@ public class SetStageCommandTests : CommandTestBase
         DotEnv.Get("FACTORY_MAX_JOBS").Returns(maxJobs);
         var s = FakeSession.With(Jobs.New("J-001", "review"), Jobs.New("J-002", "approved").With("approvedAt", "2026-12-22T10:00:00.000Z"));
 
-        Assert.Equal(taken ? ["J-002"] : [], new NextCommand(DotEnv, _canary).Run(Args("next"), s).Out);
+        Assert.Equal(taken ? ["J-002"] : [], new NextCommand(DotEnv, _canary, Clock).Run(Args("next"), s).Out);
         if (taken) Sut.Run(Args("set-stage", "J-002", "build"), s);
         else Assert.Throws<FactoryException>(() => Sut.Run(Args("set-stage", "J-002", "build"), s));
 

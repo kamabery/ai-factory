@@ -55,7 +55,7 @@ public class EvalLessonCommandsTests : CommandTestBase
 
         var snap = Json(Evals("J-001.json"));
         Assert.Equal(
-            """{"job":"J-001","idea":"I-001","title":"Thing","kind":"feature","target":"o/r","rating":"mixed","stage":"done","round":1,"flag":"escalated","reviews":{"security":"pending","code":"pending","ux":"pending","ui":"pending"},"decision":null,"gate":"green","merged":"m1","costUsd":1.5,"durationMs":null,"evaluatedAt":"2026-11-10T12:00:00.000Z","models":{"opus":{"costUsd":1.5,"outputTokens":55},"haiku":{"costUsd":0.25,"outputTokens":0},"sonnet":{"costUsd":0.1235,"outputTokens":0}},"agents":[{"agent":"builder","round":1,"ms":3500}],"gateMs":30000}""",
+            """{"job":"J-001","idea":"I-001","title":"Thing","kind":"feature","target":"o/r","rating":"mixed","stage":"done","round":1,"flag":"escalated","reviews":{"security":"pending","code":"pending","ux":"pending","ui":"pending"},"decision":null,"gate":"green","merged":"m1","costUsd":1.5,"durationMs":null,"evaluatedAt":"2026-11-10T12:00:00.000Z","models":{"opus":{"costUsd":1.5,"outputTokens":55},"haiku":{"costUsd":0.25,"outputTokens":0},"sonnet":{"costUsd":0.1235,"outputTokens":0}},"agents":[{"agent":"builder","round":1,"ms":3500}],"gateMs":30000,"by":"session","evalCostUsd":null}""",
             snap.ToJsonString());
         Assert.Equal("Rating: mixed\n\n# Eval", Files.Text(Evals("J-001.md")));
         Assert.Equal(("eval", "mixed"), ((string?)s.Events.Single()["kind"], (string?)s.Events.Single()["detail"]));
@@ -87,6 +87,109 @@ public class EvalLessonCommandsTests : CommandTestBase
         var e = Assert.Throws<FactoryException>(() => Eval.Run(Args("eval", "J-001", "-File", EvalFile("rating: Good")), FakeSession.With(Jobs.New("J-001", "done"))));
         Assert.Equal(("no 'Rating: good|mixed|poor' first line in eval.md", 2), (e.Message, e.ExitCode));
         Assert.Null(Files.Text(Evals("J-001.json")));
+    }
+
+    // --- the factory's own (spec 36) ---------------------------------------------------------------
+
+    private EvalMarkCommand Mark => new(Paths, Files, Clock);
+
+    private static JsonObject Owed(string status = "pending", int attempts = 0) =>
+        Jobs.New("J-001", "done").With("eval", new JsonObject { ["status"] = status, ["attempts"] = attempts, ["at"] = "x" });
+
+    [Fact]
+    public void The_factorys_eval_says_so_with_what_every_attempt_cost_and_settles_what_was_owed()
+    {
+        var s = FakeSession.With(Owed("running", 2));
+        s.Job("J-001")["eval"]!["costUsd"] = 0.4;
+
+        Eval.Run(Args("eval", "J-001", "-File", EvalFile(), "-By", "factory", "-Cost", "0.25"), s);
+
+        var snap = Json(Evals("J-001.json"));
+        Assert.Equal(("factory", 0.65), ((string?)snap["by"], (double)snap["evalCostUsd"]!));
+        Assert.False(s.Job("J-001").ContainsKey("eval"));
+        Assert.Equal(1, s.Saves);
+    }
+
+    [Fact]
+    public void The_factory_never_replaces_an_evaluation_and_a_session_may_replace_the_factorys()
+    {
+        Files.Put(Evals("J-001.json"), """{"by":"factory"}""");
+        var s = FakeSession.With(Owed());
+
+        Assert.Equal("eval refused: J-001 already has an evaluation",
+            Assert.Throws<FactoryException>(() => Eval.Run(Args("eval", "J-001", "-File", EvalFile(), "-By", "factory"), s)).Message);
+
+        Eval.Run(Args("eval", "J-001", "-File", EvalFile()), s);
+        Assert.Equal("session", (string?)Json(Evals("J-001.json"))["by"]);
+        Assert.False(s.Job("J-001").ContainsKey("eval"));
+    }
+
+    [Fact]
+    public void Running_counts_an_attempt_and_leaves_the_facts_for_the_evaluator()
+    {
+        Event("""{"ts":"2026-11-10T10:00:00.000Z","job":"J-001","kind":"note","detail":"mine"}""");
+        Event("""{"ts":"2026-11-10T10:00:00.000Z","job":"J-002","kind":"note","detail":"other"}""");
+        var s = FakeSession.With(Owed());
+
+        Assert.Equal(0, Mark.Run(Args("eval-mark", "J-001", "running"), s).ExitCode);
+
+        Assert.Equal($$"""{"status":"running","attempts":1,"at":"{{Now}}"}""", s.Job("J-001")["eval"]!.ToJsonString());
+        Assert.Equal(1, s.Saves);
+        var facts = Json(JobFile("J-001", "eval-facts.json"));
+        Assert.Equal("J-001", (string?)facts["job"]);
+        Assert.False(facts.ContainsKey("rating"));
+        Assert.NotNull(facts["history"]);
+        Assert.Equal("mine", (string?)Assert.Single(facts["events"]!.AsArray())!["detail"]);
+    }
+
+    [Theory]
+    [InlineData(1, "pending")]
+    [InlineData(2, "failed")]
+    public void A_failed_attempt_is_tried_once_more_and_the_second_is_the_last(int attempts, string expected)
+    {
+        var s = FakeSession.With(Owed("running", attempts));
+        s.Job("J-001")["eval"]!["costUsd"] = 0.5;
+
+        Mark.Run(Args("eval-mark", "J-001", "failed", "-Detail", "no eval.md", "-Cost", "0.25"), s);
+
+        var e = s.Job("J-001")["eval"]!;
+        Assert.Equal((expected, attempts, "no eval.md", 0.75), ((string?)e["status"], (int)e["attempts"]!, (string?)e["detail"], (double)e["costUsd"]!));
+        Assert.Equal(expected == "failed" ? ["J-001: evaluation failed: no eval.md"] : Array.Empty<string>(), s.Events.Select(x => $"{x["job"]}: {x["detail"]}"));
+    }
+
+    [Fact]
+    public void A_runner_that_died_twice_does_not_get_a_third_attempt()
+    {
+        var s = FakeSession.With(Owed("running", 2));
+
+        Assert.Equal(1, Mark.Run(Args("eval-mark", "J-001", "running"), s).ExitCode);
+
+        Assert.Equal("failed", (string?)s.Job("J-001")["eval"]!["status"]);
+        Assert.Equal(1, s.Saves);
+    }
+
+    [Theory]
+    [InlineData("2026-11-10T15:00:00.000Z", "2026-11-10T15:00:00.000Z")]
+    [InlineData(null, "2026-11-10T13:00:00.000Z")]
+    public void A_usage_limit_is_no_attempt_and_waits_for_the_reset(string? given, string resetsAt)
+    {
+        var s = FakeSession.With(Owed("running", 1));
+
+        Mark.Run(given is null ? Args("eval-mark", "J-001", "limited") : Args("eval-mark", "J-001", "limited", "-ResetsAt", given), s);
+
+        var e = s.Job("J-001")["eval"]!;
+        Assert.Equal(("pending", 0, resetsAt), ((string?)e["status"], (int)e["attempts"]!, (string?)e["resetsAt"]));
+    }
+
+    [Fact]
+    public void Marking_a_job_that_is_owed_nothing_changes_nothing_and_an_unknown_status_is_refused()
+    {
+        var s = FakeSession.With(Jobs.New("J-001", "done"));
+
+        Assert.Equal(1, Mark.Run(Args("eval-mark", "J-001", "running"), s).ExitCode);
+        Assert.Equal(0, Mark.Run(Args("eval-mark", "J-001", "failed"), s).ExitCode);
+        Assert.Equal(0, s.Saves);
+        Assert.Throws<FactoryException>(() => Mark.Run(Args("eval-mark", "J-001", "done"), s));
     }
 
     // --- feedback --------------------------------------------------------------------------------
@@ -133,6 +236,21 @@ public class EvalLessonCommandsTests : CommandTestBase
 
         Assert.Null(Files.Text(Lessons("J-001.md")));
         Assert.Empty(s.Events);
+    }
+
+    [Theory]
+    [InlineData("- the relay lacks [AllowAnonymous]\n  and a test for it\n- the pack lacks a step\n", 3)]
+    [InlineData("- None.\n", 1)]
+    public void The_evaluations_template_lessons_count_as_gaps(string lessons, int expected)
+    {
+        Files.Put(JobFile("J-001", "round-1/deploy.md"), "## Template gaps\n- first\n");
+        Files.Put(Path.Combine(Cwd, "lessons.md"), lessons);
+        var s = FakeSession.With(Jobs.New("J-001", "done"));
+
+        Lesson.Run(Args("lesson", "J-001", "-File", "lessons.md"), s);
+
+        Assert.Equal(expected, (int)Json(Lessons("J-001.json"))["templateGaps"]!);
+        Assert.Equal(expected.ToString(System.Globalization.CultureInfo.InvariantCulture), (string?)s.Events.Single()["detail"]);
     }
 
     [Fact]
