@@ -428,6 +428,32 @@ describe('a prototype', () => {
     expect($('[data-open-prototype]')).toBeNull()
   })
 
+  it('approves a submitted prototype from its card, without opening the window', async () => {
+    let pending: string | null = 'submit_prototype'
+    const now = () => ({ ...summary, idea: 'I-9', pending, phase: { name: 'prototype', files: 3 } })
+    const calls = session(() => shown, { 'GET /api/sessions': () => [now()], 'POST /api/sessions/S-1/prototype/approve': () => { pending = null; return { ok: true, message: 'prototype approved' } } })
+    const { $ } = renderApp()
+    const button = await find('[data-session="S-1"] [data-approve-prototype]')
+    expect(button).toHaveTextContent('Approve prototype')
+    expect(button).not.toHaveClass('bg-brand')
+    fireEvent.click(button)
+    await waitFor(() => expect($('#toast')).toHaveTextContent('Prototype approved'))
+    expect(writes(calls).map((c) => c.url)).toEqual(['/api/sessions/S-1/prototype/approve'])
+    expect($('#modal')).toBeNull()
+    // Approved, or never submitted: it can be opened, not approved.
+    await waitFor(() => expect($('[data-approve-prototype]')).toBeNull())
+    expect($('[data-session="S-1"] [data-open-prototype]')).toBeInTheDocument()
+  })
+
+  it('a refused approval on the card says why', async () => {
+    session(() => shown, { 'GET /api/sessions': [{ ...summary, idea: 'I-9', pending: 'submit_prototype', phase: { name: 'prototype', files: 3 } }],
+      'POST /api/sessions/S-1/prototype/approve': { ok: false, message: 'a turn is running' } })
+    const { $ } = renderApp()
+    fireEvent.click(await find('[data-approve-prototype]'))
+    await waitFor(() => expect($('#toast')).toHaveTextContent('a turn is running'))
+    expect($('[data-approve-prototype]')).toBeEnabled()
+  })
+
   it('hides Open prototype, on the card and in the window, while Claude changes it', async () => {
     let status = 'running'
     const now = () => ({ ...summary, idea: 'I-9', status, phase: { name: 'prototype', files: 3 } })

@@ -1,4 +1,6 @@
+import { useState } from 'react'
 import { useUi } from '@/app/ui'
+import { api } from '@/lib/api'
 import { leaf } from '@/lib/board'
 import { cardState, stageText } from '@/lib/session'
 import { cn } from '@/lib/cn'
@@ -7,7 +9,7 @@ import { useData } from '@/app/data'
 import { featureLabel } from '@/lib/epics'
 import { RepoSteps } from './RepoActions'
 import { SpecRows } from './SpecRows'
-import { LinkButton } from './ui/button'
+import { Button, LinkButton } from './ui/button'
 
 /** An Ideas card's Abandon: the first click asks, a second within 4 s abandons (contract, "Ideas"). */
 function AbandonButton({ id }: { id: string }) {
@@ -58,6 +60,27 @@ export function IdeaCard({ i, stage }: { i: Idea; stage?: string }) {
   )
 }
 
+/** The step's buttons (spec 40, U9): Open prototype, the main one, and Approve once Claude has submitted it. */
+function PrototypeBar({ x }: { x: SessionSummary }) {
+  const { toast, refresh } = useUi()
+  const [busy, setBusy] = useState(false)
+  const approve = async () => {
+    setBusy(true)
+    const r = await api('POST', `/api/sessions/${x.id}/prototype/approve`)
+    toast(r.ok ? 'Prototype approved' : r.message || 'refused', !r.ok)
+    await refresh()
+    setBusy(false)
+  }
+  return (
+    <div className="mt-2 flex flex-wrap gap-2">
+      <LinkButton size="sm" data-open-prototype={x.idea} href={`/api/ideas/${x.idea}/prototype/index.html`}>Open prototype</LinkButton>
+      {x.pending === 'submit_prototype' && (
+        <Button size="sm" variant="secondary" type="button" data-approve-prototype disabled={busy} onClick={(e) => { e.stopPropagation(); approve() }}>Approve prototype</Button>
+      )}
+    </div>
+  )
+}
+
 export function SessionCard({ x }: { x: SessionSummary }) {
   const { openModal } = useUi()
   const { board } = useData()
@@ -75,10 +98,8 @@ export function SessionCard({ x }: { x: SessionSummary }) {
           : <WaitChip text={cardState(x)} running={x.status === 'running'} />}
         {x.status !== 'running' && <AbandonButton id={x.id} />}
       </div>
-      {/* The step's main button (spec 40, U9), once there is something to open, and not while a turn is changing it. */}
-      {x.idea && x.status !== 'running' && x.phase?.name === 'prototype' && (x.phase.files ?? 0) > 0 && (
-        <LinkButton size="sm" className="mt-2 self-start" data-open-prototype={x.idea} href={`/api/ideas/${x.idea}/prototype/index.html`}>Open prototype</LinkButton>
-      )}
+      {/* Not while a turn is changing it: it would open the old one. */}
+      {x.idea && x.status !== 'running' && x.phase?.name === 'prototype' && (x.phase.files ?? 0) > 0 && <PrototypeBar x={x} />}
       <SpecRows idea={x.idea} />
     </div>
   )

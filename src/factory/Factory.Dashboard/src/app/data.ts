@@ -48,7 +48,7 @@ export function useConfig() {
 }
 
 export function useData() {
-  const { config } = useConfig()
+  const { config, loaded } = useConfig()
   const enabled = !!config.enabled
   const board = useQuery({
     queryKey: keys.board,
@@ -68,6 +68,8 @@ export function useData() {
     board: board.data ?? EMPTY,
     /** When the board was last read: the cards' clocks run to it. */
     boardReadAt: board.dataUpdatedAt,
+    /** Whether the board and the sessions have both been read: before that, a card can look gone. */
+    ready: loaded && board.isSuccess && (!enabled || sessions.isSuccess),
     events: events.data ?? [],
     sessions: enabled ? (sessions.data ?? []) : [],
     canary: canary.data ?? null,
