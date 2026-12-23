@@ -36,6 +36,7 @@ What the dashboard does today:
 | U5 | **39 is built with 37 and 40,** and shown in the same prototypes. | 39 on its own later |
 | U6 | **Judged at 1920 px wide, and at 1280 to 1500 px.** Phone width must still work, but does not decide. | 2560 px |
 | U7 | **Two PRs:** the board (37's layout and 39), then the windows (40 and 37's scrolling). | One PR |
+| U8 | **No Approved column.** The `approved` stage stays as the queue; the board shows its jobs at the top of Building, with an **Approved** chip and what they wait for. A Ready card dragged onto Building is sent back with a note, as onto Approved today. Measured: 96 of 122 stays in the column lasted under 30 s. | The column; showing it only while a job waits |
 
 An open, idle session does not stop the host or a republish: `HostBusy` looks only for a running turn. So U1 needs no change there.
 

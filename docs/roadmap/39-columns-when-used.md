@@ -15,7 +15,8 @@ every phase a tooltip icon that says clearly and simply what is going on in it.
 
 ## 1. Two columns come and go
 
-Ideas, Approved, Building, Ready for review and Done always show. Prototype and Canary show only while one of these is
+Ideas, Building, Ready for review and Done always show. There is no Approved column (decision U8 in
+[40](40-one-idea-one-window.md)): its jobs are shown in Building, marked Approved. Prototype and Canary show only while one of these is
 true, worked out in the dashboard from what it already polls:
 
 | Column | Shown while |
@@ -42,9 +43,8 @@ Draft wording, to settle in the grill:
 | --- | --- |
 | Ideas | Ideas being talked through with Claude and turned into specs. Your move: answer its questions, then approve each spec. |
 | Prototype | Claude is making a clickable mock-up of the screens, before any real code. Your move: open it, then approve it or ask for changes. |
-| Approved | Specs you approved, waiting their turn to be built. Nothing for you to do. Each card says what it is waiting for. |
 | Canary | A test deployment of a sample app, to prove deploying works before your job relies on it. Nothing for you to do unless it fails. |
-| Building | Agents write the code, review it, deploy a preview when the job has one, and run the final checks. Your move only if a card is blocked. |
+| Building | A card marked Approved is waiting its turn and says what for. Then agents write the code, review it, deploy a preview when the job has one, and run the final checks. Your move only if a card is blocked. |
 | Ready for review | Built and checked. Your move: try it, then drag it to Done to merge, or send it back with a note. |
 | Done | Merged. Clear removes the finished cards that have been evaluated. |
 
