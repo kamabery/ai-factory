@@ -428,6 +428,20 @@ describe('a prototype', () => {
     expect($('[data-open-prototype]')).toBeNull()
   })
 
+  it('hides Open prototype, on the card and in the window, while Claude changes it', async () => {
+    let status = 'running'
+    const now = () => ({ ...summary, idea: 'I-9', status, phase: { name: 'prototype', files: 3 } })
+    session(() => now(), { 'GET /api/sessions': () => [now()], 'GET /api/sessions/S-1': () => now() })
+    const { $, $$ } = renderApp()
+    await openSession()
+    await find('[data-working]')
+    await waitFor(() => expect($('#session-abandon-btn')).toBeNull())
+    expect($$('[data-open-prototype]')).toHaveLength(0)
+    status = 'idle'
+    await waitFor(() => expect($$('[data-open-prototype]')).toHaveLength(2), { timeout: 4000 })
+    expect($('#modal [data-bar]')).toContainElement($('#prototype-btn'))
+  })
+
   it('puts Open prototype on the card, as its main button, and first in the bar of the modal', async () => {
     session(() => ({ ...summary, idea: 'I-9' }), { ...withPhase, 'GET /api/sessions': [{ ...summary, idea: 'I-9', phase: { name: 'prototype', files: 3 } }] })
     const { $ } = renderApp()

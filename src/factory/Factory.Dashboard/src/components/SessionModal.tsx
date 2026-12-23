@@ -80,8 +80,9 @@ export function SessionModal({ id }: { id: string }) {
   const [busy, setBusy] = useState(false)
   const canClose = s && s.status !== 'running' && s.status !== 'closed'
   const { board } = useData()
-  // The prototype opens from the bar once it has a file, and stays there once approved (spec 30).
-  const prototype = s?.idea && ((phase?.name === 'prototype' && (phase.files ?? 0) > 0) || board.ideas.some((i) => i.id === s.idea && i.prototype === 'approved')) ? s.idea : null
+  // The prototype opens from the bar once it has a file, and stays there once approved (spec 30), but not while a turn
+  // is changing it: that would open the old one.
+  const prototype = s?.idea && ((phase?.name === 'prototype' && (phase.files ?? 0) > 0 && s.status !== 'running') || board.ideas.some((i) => i.id === s.idea && i.prototype === 'approved')) ? s.idea : null
   const closeSession = async () => {
     const { r } = await sessApi('close', { failed: true, reason: 'closed in session before every spec was decided' })
     if (r.ok) { toast(`${id} closed`); closeModal(true); await refresh() }

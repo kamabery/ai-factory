@@ -77,7 +77,7 @@ focus and on a click or tap, and Escape closes it. The texts are in `lib/board.t
 
 **A card's main button (spec 40, U9 and U10).** A Ready for review card has **Open preview** (`data-launch`), the main one,
 and **Merge** (`data-merge`, the same `merge` as the drag). Without a preview to open, **Open PR** (`data-open-pr`) is there
-instead. Above them the card says whose move it is (`data-your-move`). A blocked card shows its flag's detail. A session in Prototype has **Open prototype** once there is one. When every review passed, the review chips are one,
+instead. Above them the card says whose move it is (`data-your-move`). A blocked card shows its flag's detail. A session in Prototype has **Open prototype** once there is one and no turn is changing it. When every review passed, the review chips are one,
 `all N reviews passed` (`data-reviews`); otherwise each role has its own.
 
 **No Backlog column (spec 22).** The `backlog` stage stays, as where an unapproved spec lives, but the board
@@ -2534,7 +2534,7 @@ brief or product, the prototype's summary, or the specs. Its buttons are in a ba
 On the right is the conversation (`data-log`) with one message box under it (`#s-msg`), which answers in the human's own
 words whatever is pending: a correction to the brief, a change to the prototype or a spec. Each side scrolls on its own, up
 and down only; on a phone they are one page with one scroll. In the prototype phase **Open prototype** is the bar's main
-button. The conversation leaves out what the tools tell the model (`Shown to the human...`, `your turn ended with...`).
+button; it is hidden there and on the card while a turn runs, since it would open the version being changed. The conversation leaves out what the tools tell the model (`Shown to the human...`, `your turn ended with...`).
 
 Session reads use `/state/sessions/<S>/...`. An idea card opens its brief; with specs waiting for
 approval it opens on the first of them, one tab each, with **Approve** and **Edit** for the one shown, and the Brief tab is
