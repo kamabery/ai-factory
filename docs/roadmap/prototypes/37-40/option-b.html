@@ -1,0 +1,192 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Factory board, option B</title>
+<style>
+:root{color-scheme:dark;
+--surface:light-dark(oklch(99% .004 250),oklch(20% .015 260));--raised:light-dark(#fff,oklch(25% .018 260));--sunken:light-dark(oklch(96% .006 250),oklch(17% .014 260));
+--line:light-dark(oklch(91% .008 250),oklch(33% .02 260));--line2:light-dark(oklch(78% .012 250),oklch(46% .022 260));
+--text:light-dark(oklch(24% .02 260),oklch(95% .01 250));--muted:light-dark(oklch(50% .02 260),oklch(74% .02 255));
+--brand:light-dark(oklch(51% .17 255),oklch(72% .14 255));--onbrand:light-dark(oklch(99% .005 250),oklch(20% .02 260));--brandsoft:light-dark(oklch(96% .03 255),oklch(29% .05 260));
+--ok:light-dark(oklch(48% .13 155),oklch(72% .14 155));--oksoft:light-dark(oklch(96% .03 155),oklch(29% .05 158));
+--bad:light-dark(oklch(53% .2 25),oklch(72% .17 25));--badsoft:light-dark(oklch(96% .03 25),oklch(30% .06 25));
+--run:light-dark(oklch(53% .17 45),oklch(78% .14 60));--runsoft:light-dark(oklch(96% .035 60),oklch(30% .05 55));
+--shadow:0 10px 30px light-dark(rgb(0 0 0/.12),rgb(0 0 0/.55))}
+:root.light{color-scheme:light}
+*{box-sizing:border-box}
+body{margin:0;height:100dvh;display:flex;flex-direction:column;background:var(--surface);color:var(--text);font:14px/1.5 'Segoe UI',system-ui,sans-serif}
+h1,h2,h3,p,ul{margin:0}button,textarea,input{font:inherit;color:inherit}
+button{cursor:pointer}:focus-visible{outline:2px solid var(--brand);outline-offset:2px}
+.btn{border:1px solid var(--line);background:var(--raised);border-radius:8px;padding:6px 14px;font-weight:500;white-space:nowrap}
+.btn:hover{border-color:var(--brand)}.btn.main{background:var(--brand);border-color:var(--brand);color:var(--onbrand)}.btn.danger{color:var(--bad)}
+.btn.s{padding:2px 10px;font-size:12.5px}.btn:disabled{opacity:.5;cursor:default}
+.link{border:0;background:none;padding:0;color:var(--brand);text-align:left}.link:hover{text-decoration:underline}
+.muted{color:var(--muted)}.small{font-size:12.5px}.row{display:flex;gap:8px;align-items:center;flex-wrap:wrap}.push{margin-left:auto}
+header.app{display:flex;gap:18px;align-items:center;padding:10px 16px;background:var(--raised);border-bottom:1px solid var(--line)}
+header.app h1{font-size:16px}header.app nav{display:flex;gap:16px;color:var(--muted)}header.app nav b{color:var(--text);border-bottom:2px solid var(--brand)}
+.proto{display:flex;gap:10px;align-items:center;flex-wrap:wrap;padding:6px 16px;border-top:1px dashed var(--line2);background:var(--sunken);font-size:12.5px;color:var(--muted)}
+.proto a{color:var(--brand)}.proto a[aria-current]{color:var(--text);font-weight:600;text-decoration:none}
+main{flex:1;min-height:0;overflow:auto;padding:14px 16px}
+.col{background:var(--sunken);border:1px solid var(--line);border-radius:12px;min-width:0}
+.col>h2,.zone>h2{display:flex;align-items:center;gap:6px;font-size:14px;font-weight:600;padding:9px 12px}.count{color:var(--muted);font-weight:400}
+.cards{display:flex;flex-direction:column;gap:8px;padding:0 8px 10px}
+.drop{outline:2px dashed var(--brand);outline-offset:-2px}
+.info{width:18px;height:18px;border-radius:50%;border:1px solid var(--line2);background:none;font-size:11px;line-height:1;color:var(--muted);padding:0}
+[popover]{border:1px solid var(--line2);border-radius:10px;background:var(--raised);color:var(--text);box-shadow:var(--shadow);max-width:320px;padding:12px 14px;margin:auto}
+.card{background:var(--raised);border:1px solid var(--line);border-radius:10px;padding:10px 12px;cursor:pointer;display:flex;flex-direction:column;gap:5px}
+.card:hover{border-color:var(--brand)}.card.bad{border-color:var(--bad)}.card h3{font-size:14px;line-height:1.35;font-weight:600}
+.card h3 button{all:unset;cursor:pointer}.card h3 button:focus-visible{outline:2px solid var(--brand);outline-offset:3px}
+.meta{display:flex;gap:4px 10px;flex-wrap:wrap;font-size:12.5px;color:var(--muted)}
+.state{font-size:12.5px;font-weight:600}.you{color:var(--brand)}.fac{color:var(--run)}.good{color:var(--ok)}.err{color:var(--bad)}
+.specrow{border-top:1px solid var(--line);padding-top:6px;display:flex;flex-direction:column;gap:5px}
+.steps{display:flex;gap:4px;flex-wrap:wrap;list-style:none;padding:0;margin:0}.steps button{border:0;background:none;border-radius:7px;padding:3px 9px;color:var(--muted)}
+.steps .past button{color:var(--text)}.steps .now button{background:var(--brandsoft);color:var(--text);font-weight:600}.steps button:disabled{opacity:.55;cursor:default}
+.steps .sel button{box-shadow:inset 0 0 0 1.5px var(--brand)}
+.doc h2{font-size:18px;margin-bottom:8px}.doc h3{font-size:14.5px;margin:16px 0 4px}.doc p{margin:6px 0;max-width:76ch}.doc ul{padding-left:20px;max-width:76ch}.doc li{margin:3px 0}
+.panel{border:1px solid var(--line);border-radius:10px;padding:12px 14px;margin:10px 0;background:var(--raised)}
+.q{margin:14px 0}.opts{display:flex;gap:8px;flex-wrap:wrap;margin-top:6px}.opt{border:1px solid var(--line);background:var(--raised);border-radius:8px;padding:7px 12px;text-align:left;max-width:280px}.opt[aria-pressed=true]{border-color:var(--brand);background:var(--brandsoft)}
+.msg{max-width:78ch;padding:8px 12px;border-radius:10px;margin:8px 0;white-space:pre-wrap}.msg.me{background:var(--brandsoft);margin-left:auto;width:fit-content}.msg.ai{background:var(--sunken);width:fit-content}
+textarea{width:100%;border:1px solid var(--line);border-radius:8px;background:var(--surface);padding:7px 10px;resize:vertical}
+.ask{display:flex;gap:8px;align-items:end}.ask textarea{min-height:38px;height:38px}
+.bar{border-top:1px solid var(--line);background:var(--raised);padding:10px 18px;display:flex;flex-direction:column;gap:8px}
+dialog{border:1px solid var(--line2);border-radius:14px;padding:0;background:var(--surface);color:var(--text);box-shadow:var(--shadow)}dialog::backdrop{background:rgb(0 0 0/.45)}
+.win{display:flex;flex-direction:column;height:100%;min-height:0}.head{padding:12px 18px;border-bottom:1px solid var(--line);background:var(--raised);display:flex;flex-direction:column;gap:6px}.head h2{font-size:18px;line-height:1.3}
+.scroll{overflow:auto;min-height:0;flex:1;padding:16px 20px}
+.toast{position:fixed;bottom:52px;left:50%;translate:-50% 0;background:var(--text);color:var(--surface);padding:9px 16px;border-radius:9px;z-index:9}
+pre{font:12.5px/1.5 Consolas,monospace;white-space:pre-wrap;margin:0}
+.mock{border:1px solid var(--line);border-radius:10px;background:var(--sunken);padding:16px;max-width:520px}
+/* A */
+.A #board{display:grid;gap:10px;align-items:stretch;min-height:100%}.A .strip{padding:0;display:flex;flex-direction:column;align-items:center;width:100%;height:100%;border:1px solid var(--line);background:var(--sunken);border-radius:12px;padding-top:12px;gap:8px;color:var(--muted)}
+.A .strip b{writing-mode:vertical-rl;font-weight:600}.A dialog{width:min(1480px,95vw);height:92dvh}
+.split{display:grid;grid-template-columns:minmax(0,1fr) minmax(320px,400px);flex:1;min-height:0}.split>*{display:flex;flex-direction:column;min-height:0}.split>aside{border-left:1px solid var(--line);background:var(--sunken)}
+.split aside>h3{font-size:13.5px;padding:10px 16px 0}
+/* B */
+.B #board{display:grid;grid-template-columns:minmax(0,2.1fr) minmax(0,1.3fr) minmax(0,.9fr);gap:14px;align-items:start}
+.zone{border-radius:12px;min-width:0}.zone>h2{font-size:16px;padding:4px 4px 8px}.zone .grp{padding:8px 10px 10px;margin-bottom:10px}.zone .grp h3.g{display:flex;gap:6px;align-items:center;font-size:13.5px;margin-bottom:7px}
+.zone .cards{padding:0}.zone.yours .cards{display:grid;grid-template-columns:repeat(auto-fill,minmax(270px,1fr));align-items:start}
+.B dialog{width:min(920px,95vw);height:94dvh}.sect{scroll-margin-top:10px}
+/* C */
+.C #board{display:flex;gap:12px;align-items:stretch;min-height:100%;width:max-content;min-width:100%}.C .col{width:280px;flex:none}
+.page{display:grid;grid-template-columns:220px minmax(0,1fr);height:100%;margin:-14px -16px;height:calc(100% + 28px)}.page>nav{border-right:1px solid var(--line);background:var(--sunken);padding:14px 12px}
+.page>nav .steps{flex-direction:column}.page>nav .steps button{width:100%;text-align:left;padding:7px 10px}.page .inner{max-width:900px}
+@media(max-width:760px){header.app nav{display:none}.A #board{grid-template-columns:none!important;grid-auto-flow:row}.A .strip{flex-direction:row;padding:10px 12px}.A .strip b{writing-mode:initial}
+.B #board{grid-template-columns:1fr}.split{grid-template-columns:1fr;overflow:auto;display:block}.page{grid-template-columns:1fr;grid-template-rows:auto 1fr}.page>nav .steps{flex-direction:row}.page>nav .steps button{width:auto}dialog{width:100vw!important;height:100dvh!important;max-width:none;max-height:none;border-radius:0}}
+@media(prefers-reduced-motion:no-preference){.busy::before{content:'';display:inline-block;width:8px;height:8px;border-radius:50%;background:var(--run);margin-right:6px;animation:p 1.2s infinite alternate}@keyframes p{to{opacity:.25}}}
+</style></head>
+<body class="B"><header class="app"><h1>Factory</h1><nav><b>Board</b><span>Epics (1)</span><span>Evaluations</span><span>Lessons</span></nav><span class="push small muted">local, subscription</span></header>
+<main id="main"></main><dialog id="dlg" aria-label="Details"></dialog><div id="pop" popover></div><div id="toast" role="status"></div>
+<footer class="proto"><span>Prototype with made-up data.</span><span id="opts"></span><button class="btn s" data-a="scene"></button><button class="btn s" data-a="theme">Light or dark</button><button class="btn s" data-a="reset">Start again</button><span id="size" class="push"></span></footer>
+<script>
+const V='B',NAMES={A:'A: strips, side by side',B:'B: whose move, one thread',C:'C: fixed width, full page'}
+const COLS=[['ideas','Ideas','Ideas being talked through with Claude and turned into specs. Your move: answer its questions, then approve each spec.'],
+['prototype','Prototype','Claude is making a clickable mock-up of the screens, before any real code. Your move: open it, then approve it or ask for changes.'],
+['approved','Approved','Specs you approved, waiting their turn to be built. Nothing for you to do. Each card says what it is waiting for.'],
+['canary','Canary','A test deployment of a sample app, to prove deploying works before your job relies on it. Nothing for you to do unless it fails.'],
+['building','Building','Agents write the code, review it, deploy a preview when the job has one, and run the final checks. Your move only if a card is blocked.'],
+['ready','Ready for review','Built and checked. Your move: try it, then drag it to Done to merge, or send it back with a note.'],
+['done','Done','Merged. Clear removes the finished cards that have been evaluated.']]
+const BRIEF=`<h2>Brief: remind me before a todo is due</h2><p>I miss things because I only see a due date when I open the app. I want to hear about a todo the day before it is due, without having to look.</p>
+<h3>Who uses it</h3><p>Just me, on my laptop during the day and on my phone in the evening.</p><h3>Screens</h3><ul><li>Todo list: a small bell on any todo that has a reminder.</li><li>Todo details: turn the reminder on or off, and choose the day before or the same morning.</li><li>Settings: the time of day reminders arrive. It starts at 08:00.</li></ul>
+<h3>When it is empty and when it is full</h3><p>With no due dates, nothing about reminders is shown. With forty todos due on one day, one message lists them all instead of forty messages.</p>
+<h3>Done means</h3><ul><li>A todo due tomorrow produces one browser notification today at the chosen time.</li><li>A todo checked off before then produces none.</li><li>Changing the due date moves the reminder.</li><li>Turning the reminder off stops it, and the bell disappears.</li></ul>
+<h3>Not in this</h3><ul><li>Email, text messages or a calendar feed.</li><li>Repeating todos.</li><li>Reminders for somebody else.</li></ul><h3>Not sure</h3><p>What happens when the browser is closed all day. The first spec should be small enough to try that for real.</p><h3>Prototype, flag and events</h3><ul><li>Prototype: no. It is a small change to existing screens.</li><li>Flag: due-reminders.</li><li>Events: none.</li></ul>`
+const spec=(t,w,ac)=>({t,d:null,b:`<p>${w}</p><h3>Acceptance criteria</h3><ul>${ac.map(x=>`<li>${x}</li>`).join('')}</ul><h3>Out of scope</h3><p>Anything the brief lists under "Not in this".</p><h3>Checks</h3><p>API tests and UI tests, each new one seen failing first.</p>`})
+const DUE=()=>[spec('Turn a reminder on for one todo','A bell on the todo, and the choice of day before or same morning.',['The details screen has a reminder switch, off by default.','Turning it on shows a bell on the todo in the list.','A todo without a due date cannot have a reminder, and the switch says why.','The choice is still there after a reload.']),spec('Send the reminder at the chosen time','One browser notification a day, listing everything that is due.',['Todos due tomorrow produce one notification at the time in Settings.','A todo checked off before then is left out.','Moving a due date moves its reminder.','Forty todos due on one day still produce one notification.'])]
+const LONG=['I keep missing due dates. Remind me before a todo is due.','I read the todo list and its details screen. Due dates are stored as a day with no time. Before I write anything down I need to know who gets the reminder and how it reaches them.','Just me. In the browser is fine, no email.','Then a browser notification. It needs your permission once, and it only arrives while the browser is running. Is that good enough for a first version, or does it have to reach you with the browser closed?','Good enough. I would like to try it before deciding.','I will put that under "Not sure", so the first spec stays small enough to try. If many todos are due on the same day, do you want one message for each or one for the day?','One for the day.','And what should happen when you check a todo off before its reminder?','Nothing should arrive.','That covers it. The brief is ready for you to read.']
+function seed(busy){const say=a=>a.map((t,i)=>({me:i%2==0,t}))
+const ideas=[{id:'I-058',t:'Remind me before a todo is due',r:'tagtodo',p:'brief',chat:say(LONG),specs:DUE()}]
+const done=[['J-061','Create the tagtodo app from the template'],['J-062','Todos: add, edit, check off and delete'],['J-063','Tags on todos, with a filter that keeps its place when you come back to the list'],['J-064','Overdue count beside the open count'],['J-065','Clear completed todos'],['J-066','Signing out part-way through Clear completed']].map(([id,t])=>({id,t,r:'tagtodo',c:'done',cost:'$3.04',ev:'Evaluated: good'}))
+if(!busy)return{ideas,jobs:done}
+ideas.unshift({id:'I-059',t:'Share a todo list with somebody by link',r:'tagtodo',p:'questions',chat:say(['Share a list with somebody by link.','I read how lists and sign-in work today. Two questions decide the shape of this.']),specs:[spec('Create and revoke a share link','A link that opens one list, read only.',['A list has a Share button that makes a link.','Opening the link shows the list without signing in.','Revoking the link makes it stop working at once.'])]})
+ideas.push({id:'I-057',t:'Keep a filter in the address bar',r:'tagtodo',p:'specs',chat:[],specs:[spec('Keep the tag filter in the address bar','Reloading or sharing the page keeps the filter.',['Choosing a tag changes the address.','Opening that address shows the same filtered list.','The Back button goes to the previous filter.'])]})
+ideas.push({id:'I-060',t:'A history page that shows who changed a flag, when, and what it was before',r:'flagboard',p:'prototype',chat:say(['Show who changed a flag and when.','The brief is confirmed. The first mock-up is ready to try.']),specs:[spec('The history page','Every change to a flag, newest first.',['Each row shows who, when, and the value before and after.','A flag\'s page links to its own history.'])]})
+return{ideas,jobs:[{id:'J-070',t:'Undo a deleted todo for ten seconds',r:'tagtodo',c:'approved',w:'Waiting for J-069 to finish building'},
+{id:'J-068',t:'Show the environment name in the header',r:'flagboard',c:'canary',w:'Test deployment running, 6 of about 15 minutes'},
+{id:'J-069',t:'Sort todos by due date, with the ones that have no date at the end',r:'tagtodo',c:'building',w:'Reviewing, round 1',cost:'$1.12'},
+{id:'J-067',t:'Import todos from a CSV file',r:'tagtodo',c:'building',blocked:'Two reviewers disagree about the 5 MB file limit after three rounds. It needs your decision.',cost:'$6.80'},
+{id:'J-071',t:'Search todos by title and tag, and highlight what matched in each result',r:'tagtodo',c:'ready',pr:12,cost:'$4.21'},
+{id:'J-072',t:'Bigger touch targets on the phone layout',r:'tagtodo',c:'ready',pr:13,cost:'$2.38',warn:'UX left 2 notes'},...done]}}
+let S,busy=true,O=null,drag=null,drafts={},pick={};const $=q=>document.querySelector(q),esc=t=>t.replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]))
+const btn=(a,x,t,c='',o='')=>`<button class="btn ${c}" data-a="${a}" data-x="${x}" ${o}>${t}</button>`
+const STEP={questions:'Questions',brief:'Brief',prototype:'Prototype',specs:'Specs'},stepsOf=i=>['questions','brief',...(i.r=='flagboard'?['prototype']:[]),'specs']
+const left=i=>i.specs.filter(s=>!s.d||s.d=='later'),yours=i=>!i.busy
+const ideaState=i=>i.busy?['fac busy',i.busy]:i.p=='questions'?['you','Your move: 2 questions']:i.p=='brief'?['you','Your move: read the brief']:i.p=='prototype'?['you','Your move: try the prototype']:['you',`Your move: ${left(i).length} spec${left(i).length>1?'s':''} to approve`]
+const title=(k,x)=>`<h3><button data-a="${k}" data-x="${x.id}">${esc(x.t)}</button></h3>`
+function ideaCard(i){const[c,t]=ideaState(i),st=stepsOf(i);return`<article class="card" data-a="idea" data-x="${i.id}">${title('idea',i)}<div class="meta"><span>${i.r}</span><span>Step ${st.indexOf(i.p)+1} of ${st.length}: ${STEP[i.p]}</span></div><div class="state ${c}">${t}</div>
+${i.p=='specs'&&!i.busy?left(i).map(s=>`<div class="specrow"><span class="small">${esc(s.t)}</span><span class="row">${btn('ok',i.id+'|'+i.specs.indexOf(s),'Approve','s main')}${btn('idea',i.id,'Read','s')}</span></div>`).join(''):''}</article>`}
+function jobCard(j){const s=j.busy?['fac busy',j.busy]:j.blocked?['err','Blocked: needs your decision']:j.c=='ready'?['you','Your move: review and merge']:j.c=='done'?['good',j.ev]:['fac'+(j.c=='approved'?'':' busy'),j.w]
+return`<article class="card ${j.blocked?'bad':''}" data-a="job" data-x="${j.id}" ${j.c=='ready'?'draggable="true"':''}>${title('job',j)}<div class="meta"><span>${j.id}</span><span>${j.r}</span>${j.cost?`<span>${j.cost}</span>`:''}${j.pr?`<span>PR #${j.pr}</span>`:''}</div>
+${j.c=='ready'?`<div class="meta"><span class="good">All 5 reviews passed</span>${j.warn?`<span>${j.warn}</span>`:''}</div>`:''}<div class="state ${s[0]}">${s[1]}</div>${j.blocked?`<div class="small">${j.blocked}</div>`:''}</article>`}
+const itemsOf=k=>k=='ideas'?S.ideas.filter(i=>!i.gone&&i.p!='prototype').map(ideaCard):k=='prototype'?S.ideas.filter(i=>!i.gone&&i.p=='prototype').map(ideaCard):S.jobs.filter(j=>j.c==k).map(jobCard)
+const extra=k=>k=='ideas'?btn('new','','New idea','s main push'):k=='done'?btn('clear','','Clear','s push'):''
+const info=k=>`<button class="info" data-a="info" data-x="${k}" aria-label="What happens in ${COLS.find(c=>c[0]==k)[1]}">i</button>`
+const shown=()=>COLS.filter(([k])=>!['prototype','canary'].includes(k)||itemsOf(k).length)
+function column(k,n){const it=itemsOf(k);return`<section class="col" data-col="${k}"><h2>${n} <span class="count">${it.length}</span>${info(k)}${extra(k)}</h2><div class="cards">${it.join('')}</div></section>`}
+function board(){const cs=shown()
+if(V=='A'){const t=cs.map(([k])=>k!='ideas'&&!itemsOf(k).length?'46px':'minmax(220px,'+(cs.some(([k])=>k!='ideas'&&!itemsOf(k).length)?'420px':'1fr')+')').join(' ');return`<div id="board" style="grid-template-columns:${t}">${cs.map(([k,n])=>k!='ideas'&&!itemsOf(k).length?`<div data-col="${k}"><button class="strip" data-a="info" data-x="${k}" title="${n}: empty"><span>0</span><b>${n}</b></button></div>`:column(k,n)).join('')}</div>`}
+if(V=='C')return`<div id="board">${cs.map(c=>column(...c)).join('')}</div>`
+const g=(k,n,l,col='')=>l.length||col?`<section class="col grp" data-col="${col}"><h3 class="g">${n} <span class="count">${l.length}</span>${info(k)}${k=='done'?extra(k):''}</h3><div class="cards">${l.join('')||'<span class="small muted">Nothing here.</span>'}</div></section>`:''
+const act=S.ideas.filter(i=>!i.gone),J=(k,f=()=>1)=>S.jobs.filter(j=>j.c==k&&f(j)).map(jobCard)
+const y=g('ready','Ready for review',J('ready'))+g('building','Blocked',J('building',j=>j.blocked))+g('prototype','Prototypes to try',act.filter(i=>i.p=='prototype'&&!i.busy).map(ideaCard))+g('ideas','Ideas',act.filter(i=>i.p!='prototype'&&!i.busy).map(ideaCard))
+return`<div id="board"><div class="zone yours"><h2>Your move ${extra('ideas')}</h2>${y||'<p class="muted">Nothing needs you.</p>'}</div><div class="zone"><h2>The factory is working</h2>${g('approved','Approved, next in line',J('approved'),'approved')}${g('canary','Canary',J('canary'))}${g('building','Building',J('building',j=>!j.blocked))}${g('ideas','Claude is thinking',act.filter(i=>i.busy).map(ideaCard))}</div><div class="zone"><h2>Finished</h2>${g('done','Done',J('done'),'done')}</div></div>`}
+// one idea
+const steps=(i,sel)=>`<ol class="steps">${stepsOf(i).map(p=>{const a=stepsOf(i),n=a.indexOf(i.p),m=a.indexOf(p);return`<li class="${i.gone||m<n?'past':m==n?'now':''} ${sel==p?'sel':''}"><button data-a="step" data-x="${p}" ${m>n&&!i.gone?'disabled':''} ${m==n?'aria-current="step"':''}>${STEP[p]}${i.gone||m<n?', done':''}</button></li>`}).join('')}</ol>`
+const QS=[['Who can open the link?',['Anyone with the link','Only people who sign in']],['Can they change the list?',['No, read only','They can check todos off']]]
+const questions=i=>`<div class="doc"><h2>Two questions</h2>${i.p!='questions'?'<p class="muted">Answered. The answers are in the brief.</p>':QS.map(([q,o],n)=>`<div class="q"><b>${q}</b><div class="opts">${o.map(x=>`<button class="opt" data-a="pick" data-x="${n}|${x}" aria-pressed="${pick[n]==x}">${x}</button>`).join('')}</div></div>`).join('')}</div>`
+const brief=i=>`<div class="doc">${i.r=='tagtodo'&&i.id!='I-059'&&i.id!='I-057'?BRIEF:`<h2>Brief: ${esc(i.t)}</h2><p>Written from your answers.</p>${i.specs.map(s=>s.b).join('')}`}</div>`
+const proto=i=>`<div class="doc"><h2>Prototype</h2><p>Two screens: the history of one flag, and of all flags.</p><div class="mock"><b>dark-mode</b><p>Turned on by Kurt, yesterday at 16:20. It was off.</p><p>Turned off by Kurt, Monday at 09:05. It was on.</p></div><p>${btn('toast','The prototype would open in its own window','Open prototype','s')}</p></div>`
+const DEC={ok:'Approved',no:'Rejected',later:'Not yet'}
+const specs=i=>`<div class="doc"><h2>Specs</h2><p class="muted">Each approved spec becomes a job. A spec left as "Not yet" stays here, and you can still ask Claude to change it.</p>${i.specs.map((s,n)=>`<section class="panel"><div class="row"><h3 style="margin:0">${n+1}. ${esc(s.t)}</h3>${s.d?`<span class="state ${s.d=='ok'?'good':'muted'}">${DEC[s.d]}${s.j?', '+s.j:''}</span>`:''}${s.v?`<span class="small muted">Changed at your request</span>`:''}</div>${s.b}${i.gone||s.d=='ok'||s.d=='no'?'':`<div class="row" style="margin-top:12px">${btn('ok',i.id+'|'+n,'Approve','main')}${btn('later',i.id+'|'+n,'Not yet')}${btn('no',i.id+'|'+n,'Reject','danger')}${btn('toast','The spec would open for editing here','Edit')}</div>`}</section>`).join('')}</div>`
+const PH={questions,brief,prototype:proto,specs}
+const chat=i=>i.chat.length?i.chat.map(m=>`<div class="msg ${m.me?'me':'ai'}">${esc(m.t)}</div>`).join('')+(i.busy?`<div class="state fac busy">${i.busy}</div>`:''):`<p class="muted" style="padding:8px 0">No conversation yet. Ask for a change and Claude starts one. It already has the brief and the specs.</p>`
+const ask=i=>i.gone?'<p class="small muted">Every spec is decided, so this conversation has ended.</p>':`<div class="ask"><textarea data-d="ask" aria-label="Message Claude" placeholder="${{questions:'Answer in your own words',brief:'Say what is wrong or missing',prototype:'Say what should change',specs:'Ask Claude to change a spec'}[i.p]}" ${i.busy?'disabled':''}></textarea>${btn('send',i.id,'Send','',i.busy?'disabled':'')}</div>`
+const acts=i=>i.busy||i.gone?'':i.p=='questions'?btn('go',i.id,'Send answers','main',pick[0]&&pick[1]?'':'disabled'):i.p=='brief'?btn('go',i.id,'Confirm brief','main'):i.p=='prototype'?btn('go',i.id,'Approve prototype','main'):''
+const drop=i=>i.gone?'':btn('abandon',i.id,'Abandon idea','s danger')
+function ideaWin(i){const sel=O.step||i.p,h=`<div class="row"><h2>${esc(i.t)}</h2><span class="push"></span>${drop(i)}${btn('close','','Close','s')}</div><div class="row small muted"><span>${i.id}</span><span>${i.r}</span></div>`,a=acts(i)
+if(V=='A')return`<div class="win"><div class="head">${h}${steps(i,sel)}</div><div class="split"><div><div class="scroll" id="s1">${i.busy&&sel==i.p?`<p class="state fac busy">${i.busy}</p>`:''}${PH[sel](i)}</div>${sel==i.p&&a?`<div class="bar"><div class="row">${a}</div></div>`:''}</div><aside><h3>Conversation</h3><div class="scroll" id="s2" data-end>${chat(i)}</div><div class="bar">${ask(i)}</div></aside></div></div>`
+if(V=='B'){const st=stepsOf(i),n=i.gone?9:st.indexOf(i.p);return`<div class="win"><div class="head">${h}${steps(i,O.step)}</div><div class="scroll" id="s1">${chat({...i,busy:''})}${st.filter((p,m)=>m<=n&&!(p=='questions'&&n>0)).map(p=>`<section class="sect ${p=='specs'?'':'panel'}" id="p-${p}">${PH[p](i)}</section>`).join('')}${i.busy?`<div class="state fac busy">${i.busy}</div>`:''}</div><div class="bar">${a?`<div class="row">${a}</div>`:''}${ask(i)}</div></div>`}
+return`<div class="page"><nav>${btn('close','','Back to the board','s')}<div style="height:12px"></div>${steps(i,sel)}<ol class="steps" style="margin-top:4px;border-top:1px solid var(--line);padding-top:4px"><li class="past ${sel=='chat'?'sel':''}"><button data-a="step" data-x="chat">Conversation (${i.chat.length})</button></li></ol></nav><div class="win"><div class="head"><div class="row"><h2>${esc(i.t)}</h2><span class="push"></span>${drop(i)}</div><div class="row small muted"><span>${i.id}</span><span>${i.r}</span></div></div><div class="scroll" id="s1" ${sel=='chat'?'data-end':''}><div class="inner">${i.busy?`<p class="state fac busy">${i.busy}</p>`:''}${sel=='chat'?chat({...i,busy:''}):PH[sel](i)}</div></div><div class="bar"><div class="inner">${sel==i.p&&a?`<div class="row" style="margin-bottom:8px">${a}</div>`:''}${ask(i)}</div></div></div></div>`}
+// one job
+const TABS=['Spec','Reports','Output','Timeline'],reports=[['Security','Passed','No secrets in the change. Input is limited to 200 characters.'],['Code','Passed','Matches the search rules in the spec. One note: the two filters could share a method.'],['UX','Passed','Works with the keyboard. The result count is announced.'],['UI','Passed','Uses the existing input and chip.'],['Live check','Passed','Searched on the preview: 12 requests, slowest 180 ms, no errors.']]
+const tab=(j,t)=>t=='Spec'?`<div class="doc"><h2>Spec</h2><p>${esc(j.t)}.</p><h3>Acceptance criteria</h3><ul><li>Typing in the search box filters the list as you type.</li><li>A match in the title or in a tag counts.</li><li>What matched is highlighted in each result.</li><li>Clearing the box brings the whole list back.</li><li>No match shows a message and a way to clear the search.</li></ul><h3>Out of scope</h3><p>Searching inside notes. Saved searches.</p></div>`:t=='Reports'?`<div class="doc"><h2>Reports</h2>${reports.map(r=>`<div class="panel"><b>${r[0]}: <span class="good">${r[1]}</span></b><p>${r[2]}</p></div>`).join('')}</div>`:t=='Output'?`<div class="doc"><h2>Output</h2><pre>${Array.from({length:40},(_,n)=>`builder  step ${n+1}: ${['read SearchBox.razor','wrote a failing test','ran the UI tests','fixed the highlight'][n%4]}`).join('\n')}</pre></div>`:`<div class="doc"><h2>Timeline</h2><ul><li>16:07 You approved it</li><li>16:08 Building started</li><li>16:13 Reviews started</li><li>16:14 Preview deployed</li><li>16:26 Live check passed</li><li>16:35 Ready for review</li></ul></div>`
+const jacts=j=>j.busy?`<span class="state fac busy">${j.busy}</span>`:j.c=='ready'?btn('merge',j.id,'Merge','main')+btn('toast','The preview would open in a new tab','Open preview')+btn('toast','The pull request would open in a new tab',`Open PR #${j.pr}`):j.blocked?btn('toast','The preview would open in a new tab','Open preview')+btn('discard',j.id,'Discard','danger'):''
+const back=j=>!j.busy&&(j.c=='ready'||j.blocked)?`<div class="ask"><textarea data-d="back" aria-label="Send back with a note" placeholder="${j.blocked?'Decide, and the builder continues':'What should change?'}"></textarea>${btn('back',j.id,'Send back')}</div>`:''
+const facts=j=>`${j.blocked?`<div class="panel" style="border-color:var(--bad)"><b class="err">Blocked</b><p>${j.blocked}</p></div>`:''}<div class="doc"><h3 style="margin-top:0">Reviews</h3>${reports.map(r=>`<p style="margin:2px 0">${r[0]}: <span class="good">${r[1]}</span></p>`).join('')}<h3>Final checks</h3><p style="margin:2px 0">Build, API tests and UI tests passed</p><h3>Cost</h3><p style="margin:2px 0">${j.cost||'Nothing yet'}</p></div>`
+function jobWin(j){const t=O.tab||'Spec',nav=`<ol class="steps">${TABS.map(x=>`<li class="past ${x==t?'sel':''}"><button data-a="tab" data-x="${x}">${x}</button></li>`).join('')}</ol>`,src=S.ideas.find(i=>i.specs.some(s=>s.j==j.id)),from=src?`<button class="link" data-a="idea" data-x="${src.id}">From the idea: ${esc(src.t)}</button>`:''
+const sub=`<div class="row small muted"><span>${j.id}</span><span>${j.r}</span><span>${COLS.find(c=>c[0]==j.c)[1]}</span>${from}</div>`,h=`<div class="row"><h2>${esc(j.t)}</h2><span class="push"></span>${btn('close','','Close','s')}</div>${sub}`,bar=jacts(j)||back(j)?`<div class="bar"><div class="${V=='C'?'inner':''}"><div class="row">${jacts(j)}</div><div style="height:8px"></div>${back(j)}</div></div>`:''
+if(V=='A')return`<div class="win"><div class="head">${h}${nav}</div><div class="split"><div><div class="scroll" id="s1">${tab(j,t)}</div></div><aside><div class="scroll" id="s2">${facts(j)}</div>${bar}</aside></div></div>`
+if(V=='B')return`<div class="win"><div class="head">${h}<ol class="steps">${TABS.map(x=>`<li class="past"><button data-a="jump" data-x="${x}">${x}</button></li>`).join('')}</ol></div><div class="scroll" id="s1">${j.blocked?`<div class="panel" style="border-color:var(--bad)"><b class="err">Blocked</b><p>${j.blocked}</p></div>`:''}${TABS.map(x=>`<section class="sect" id="p-${x}" style="margin-bottom:26px">${x=='Output'?`<details><summary><b>Output</b>, 40 lines</summary>${tab(j,x)}</details>`:tab(j,x)}</section>`).join('')}</div>${bar}</div>`
+return`<div class="page"><nav>${btn('close','','Back to the board','s')}<div style="height:12px"></div>${nav}</nav><div class="win"><div class="head"><h2>${esc(j.t)}</h2>${sub}</div><div class="scroll" id="s1"><div class="inner">${t=='Reports'||!j.blocked?'':`<div class="panel" style="border-color:var(--bad)"><b class="err">Blocked</b><p>${j.blocked}</p></div>`}${tab(j,t)}</div></div>${bar}</div></div>`}
+function draw(){const keep={};for(const id of['s1','s2'])if($('#'+id))keep[id]=$('#'+id).scrollTop;const f=document.activeElement,fk=f?.dataset?.d?`[data-d="${f.dataset.d}"]`:f?.dataset?.a?`[data-a="${f.dataset.a}"][data-x="${CSS.escape(f.dataset.x||'')}"]`:null
+const d=$('#dlg'),x=O&&(O.k=='idea'?S.ideas:S.jobs).find(z=>z.id==O.id);if(!x)O=null
+const win=O?(O.k=='idea'?ideaWin(x):jobWin(x)):''
+$('#main').innerHTML=V=='C'&&O?win:board();if(V!='C'){d.innerHTML=win;if(O&&!d.open)d.showModal();if(!O&&d.open)d.close()}
+for(const t of document.querySelectorAll('[data-d]'))t.value=drafts[t.dataset.d]||''
+for(const id of['s1','s2']){const e=$('#'+id);if(e)e.scrollTop=e.dataset.end!==undefined?1e6:O?.fresh?0:keep[id]||0}
+if(O?.fresh&&V=='B'&&O.k=='idea'&&$('#p-'+x.p))$('#p-'+x.p).scrollIntoView();if(O)O.fresh=0;if(fk)$(O&&V!='C'?'#dlg '+fk:fk)?.focus()
+$('[data-a=scene]').textContent=busy?'Show a quiet board':'Show a busy board';size()}
+function size(){const c=[...document.querySelectorAll('#board .card')].map(e=>e.offsetWidth);$('#size').textContent=`Window ${innerWidth} px${c.length?`, narrowest card ${Math.min(...c)} px`:''}`}
+let tt;const toast=t=>{$('#toast').innerHTML=`<div class="toast">${esc(t)}</div>`;clearTimeout(tt);tt=setTimeout(()=>$('#toast').innerHTML='',3200)}
+const idea=x=>S.ideas.find(i=>i.id==x),job=x=>S.jobs.find(j=>j.id==x),open=(k,id)=>{O={k,id,fresh:1};draw()}
+const think=(i,t,then)=>{i.busy=t;draw();const w=S;setTimeout(()=>{if(S!=w)return;i.busy='';then();draw()},1500)}
+let nid=73;function decide(x,d){const[id,n]=x.split('|'),i=idea(id),s=i.specs[n];s.d=d;if(d=='ok'){s.j='J-0'+nid++;S.jobs.push({id:s.j,t:s.t,r:i.r,c:'approved',w:'Next in line'})}
+if(!left(i).length){i.gone=1;if(O?.id==id)O=null;toast(`"${i.t}" is decided and has left Ideas. Its jobs link back to it.`)}else toast(d=='later'?'Kept for later. You can still ask Claude to change it.':`Spec ${DEC[d].toLowerCase()}`);draw()}
+function merge(j){j.busy='Merging';O=null;draw();const w=S;setTimeout(()=>{if(S!=w)return;j.busy='';j.c='done';j.ev='Being evaluated';draw();setTimeout(()=>{j.ev='Evaluated: good';if(S==w)draw()},3000)},1500)}
+const ACT={idea:x=>open('idea',x),job:x=>open('job',x),close(){O=null;draw()},step(x){O.step=x;if(V=='B'){$('#p-'+x)?.scrollIntoView({behavior:'smooth'})||0;if(x=='questions')$('#s1').scrollTop=0}else{O.fresh=1;draw()}},tab(x){O.tab=x;O.fresh=1;draw()},jump:x=>$('#p-'+x).scrollIntoView(),
+pick(x){const[n,o]=x.split('|');pick[n]=o;draw()},send(x){const i=idea(x),t=(drafts.ask||'').trim();if(!t)return toast('Write a message first');drafts.ask='';i.chat.push({me:1,t});if(V=='C')O.step='chat';think(i,'Claude is working',()=>{i.chat.push({t:i.p=='specs'?'I changed the spec to match. Read it again before you approve it.':i.p=='brief'?'I corrected the brief. It is ready to read again.':'Noted. I will use that.'});if(i.p=='specs')left(i)[0].v=1;if(V=='C')O&&(O.step='')})},
+go(x){const i=idea(x),s=stepsOf(i),n=s[s.indexOf(i.p)+1];if(i.p=='questions')i.chat.push({me:1,t:QS.map((q,k)=>`${q[0]} ${pick[k]}.`).join('\n')});if(O){O.step='';O.fresh=1}think(i,{brief:'Claude is writing the brief',prototype:'Claude is making the prototype',specs:'Claude is writing the specs'}[n],()=>{i.p=n;if(O)O.fresh=1;i.chat.push({t:{brief:'The brief is ready to read.',prototype:'The prototype is ready to try.',specs:`I wrote ${i.specs.length} spec${i.specs.length>1?'s':''}. Decide each one.`}[n]})})},
+ok:x=>decide(x,'ok'),no:x=>decide(x,'no'),later:x=>decide(x,'later'),abandon(x){S.ideas=S.ideas.filter(i=>i.id!=x);O=null;toast('Idea abandoned');draw()},discard(x){S.jobs=S.jobs.filter(j=>j.id!=x);O=null;toast(x+' discarded');draw()},
+merge:x=>merge(job(x)),back(x){if(!(drafts.back||'').trim())return toast('Write what should change first');drafts.back='';const j=job(x);Object.assign(j,{c:'approved',blocked:'',w:'Next in line, sent back with your note'});O=null;toast(x+' sent back to the builder');draw()},
+new(){const n={id:'I-0'+(61+S.ideas.length),t:'New idea',r:'tagtodo',p:'questions',chat:[{t:'What would you like to build? Answer the questions, or write it in your own words.'}],specs:DUE()};pick={};S.ideas.unshift(n);open('idea',n.id)},clear(){S.jobs=S.jobs.filter(j=>j.c!='done');toast('Cleared. The evaluations are kept.');draw()},
+info(x,e){const c=COLS.find(c=>c[0]==x),p=$('#pop'),r=e.getBoundingClientRect();p.innerHTML=`<b>${c[1]}</b><p>${c[2]}</p>`;p.style.margin='0';p.style.left=Math.min(r.left,innerWidth-335)+'px';p.style.top=r.bottom+6+'px';p.showPopover()},
+toast,scene(){busy=!busy;ACT.reset()},theme(){document.documentElement.classList.toggle('light')},reset(){S=seed(busy);O=null;pick={};drafts={};draw()}}
+document.addEventListener('click',e=>{const b=e.target.closest('[data-a]');if(b&&!b.disabled)ACT[b.dataset.a]?.(b.dataset.x,b)})
+document.addEventListener('input',e=>{if(e.target.dataset.d)drafts[e.target.dataset.d]=e.target.value})
+$('#dlg').addEventListener('close',()=>{if(O){O=null;draw()}});document.addEventListener('keydown',e=>{if(e.key=='Escape'&&V=='C'&&O)ACT.close()})
+document.addEventListener('dragstart',e=>{const c=e.target.closest?.('[draggable=true]');if(!c)return;drag=c.dataset.x;setTimeout(()=>document.querySelectorAll('[data-col=approved],[data-col=done]').forEach(x=>x.classList.add('drop')))})
+document.addEventListener('dragend',()=>{drag=null;document.querySelectorAll('.drop').forEach(x=>x.classList.remove('drop'))})
+document.addEventListener('dragover',e=>{if(drag&&e.target.closest('.drop'))e.preventDefault()})
+document.addEventListener('drop',e=>{const c=e.target.closest('.drop');if(!c||!drag)return;e.preventDefault();const j=job(drag);drag=null;if(c.dataset.col=='done')merge(j);else{open('job',j.id);toast('Write what should change, then send it back')}})
+addEventListener('resize',size)
+$('#opts').innerHTML=Object.entries(NAMES).map(([k,n])=>`<a href="option-${k.toLowerCase()}.html" ${k==V?'aria-current="page"':''}>${n}</a>`).join(' &nbsp; ')
+ACT.reset()
+</script></body></html>
