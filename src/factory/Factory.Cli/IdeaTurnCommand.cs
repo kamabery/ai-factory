@@ -51,6 +51,7 @@ public sealed class IdeaTurnCommand(
         s["model"] = model;
         files.SaveSession(id, s);
         files.ResetStream(id);
+        files.Stream(id, new JsonObject { ["type"] = "start", ["ts"] = DateTimeOffset.UtcNow.ToString("O") });
 
         var stream = new IdeaStream(line => files.Stream(id, line));
         string? error = null;

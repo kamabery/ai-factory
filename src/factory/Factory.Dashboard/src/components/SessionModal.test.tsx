@@ -240,6 +240,15 @@ describe('an idea session', () => {
     expect(r3.$('#s-msg')).toBeNull()
   })
 
+  it('a running turn says what Claude is writing, how much and for how long', async () => {
+    const ts = new Date(Date.now() - 125_000).toISOString()
+    const stream = [{ type: 'start', ts }, { type: 'progress', doing: 'write_prototype', chars: 12_400 }].map((x) => JSON.stringify(x)).join('\n')
+    session(() => ({ ...summary, status: 'running' }), { 'GET /state/sessions/S-1/stream.jsonl': stream })
+    const { $ } = renderApp()
+    await openSession()
+    await waitFor(() => expect($('[data-working]')).toHaveTextContent(/Claude is writing the prototype: 12 KB so far.*2m \d+s/))
+  })
+
   it('Close session closes it as failed, and Abandon abandons it', async () => {
     const calls = session(() => ({ ...summary, base: 'J-4', newTarget: true }))
     const { $ } = renderApp()

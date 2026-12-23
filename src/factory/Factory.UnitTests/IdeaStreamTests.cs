@@ -83,6 +83,26 @@ public class IdeaStreamTests
     }
 
     [Fact]
+    public void A_long_call_says_what_it_is_and_how_much_is_written_before_it_is_whole()
+    {
+        static string Start(string block) => """{"type":"stream_event","event":{"type":"content_block_start","index":1,"content_block":""" + block + "}}";
+        static string Json(int n) => """{"type":"stream_event","event":{"type":"content_block_delta","index":1,"delta":{"type":"input_json_delta","partial_json":""" + "\"" + new string('x', n) + "\"}}}";
+        Feed(Start("""{"type":"thinking","thinking":""}"""),
+            Start("""{"type":"text","text":""}"""),
+            Start("""{"type":"tool_use","id":"w","name":"mcp__factory__write_prototype","input":{}}"""),
+            Json(600), Json(600), Json(600), Json(600),
+            Start("""{"type":"tool_use","id":"s","name":"mcp__factory__submit_prototype","input":{}}"""), Json(999));
+
+        Assert.Equal([
+            """{"type":"progress","doing":"thinking","chars":0}""",
+            """{"type":"progress","doing":"write_prototype","chars":0}""",
+            """{"type":"progress","doing":"write_prototype","chars":1200}""",
+            """{"type":"progress","doing":"write_prototype","chars":2400}""",
+            """{"type":"progress","doing":"submit_prototype","chars":0}""",
+        ], _lines);
+    }
+
+    [Fact]
     public void Keeps_the_result_line()
     {
         Feed("""{"type":"result","subtype":"success","is_error":false,"total_cost_usd":0.5,"session_id":"s1"}""");

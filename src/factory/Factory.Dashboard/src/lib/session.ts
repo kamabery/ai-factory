@@ -118,11 +118,25 @@ export type ChatBlock = {
   tool_use_id?: string; content?: unknown; is_error?: boolean
 }
 export type ChatMessage = { role: string; content: string | ChatBlock[] }
-export type StreamEvent = { type?: string; text?: string; name?: string; summary?: string }
+export type StreamEvent = { type?: string; text?: string; name?: string; summary?: string; ts?: string; doing?: string; chars?: number }
 export type LogEntry = { kind: 'you' | 'claude' | 'tool'; text: string; live?: boolean }
 
 export const parseStream = (text: string): StreamEvent[] =>
   text.split('\n').filter(Boolean).flatMap((l) => { try { return [JSON.parse(l)] } catch { return [] } })
+
+const WRITES: Record<string, string> = {
+  ask_questions: 'its questions', propose_scaffold: 'the scaffold', submit_brief: 'the brief', submit_product: 'the product',
+  submit_specs: 'the specs', revise_spec: 'a spec', write_prototype: 'the prototype', submit_prototype: 'the prototype\'s summary',
+}
+
+/** What a running turn is doing: the last thing Claude started and has not finished, and how much of it is written. */
+export function doing(stream: StreamEvent[]): string {
+  const last = stream.filter((e) => e.type !== 'start').at(-1)
+  if (last?.type !== 'progress' || !last.doing) return 'Claude is working'
+  if (last.doing === 'thinking') return 'Claude is thinking'
+  const size = (last.chars ?? 0) >= 1000 ? `: ${Math.round(last.chars! / 1000)} KB so far` : ''
+  return WRITES[last.doing] ? `Claude is writing ${WRITES[last.doing]}${size}` : `Claude is using ${last.doing}${size}`
+}
 
 /** The session log: chat.json, then (while a turn runs) the turn so far from stream.jsonl. */
 export function sessionLog(s: { text: string; status: string; idea?: string | null }, chat: ChatMessage[], stream: StreamEvent[]): LogEntry[] {

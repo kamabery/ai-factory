@@ -1,6 +1,6 @@
 import { useData } from '@/app/data'
 import { PrototypeLink } from './PrototypeLink'
-import { useLayoutEffect, useRef, useState } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import type { ReactNode } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { keys, POLL_MS, useConfig } from '@/app/data'
@@ -9,8 +9,9 @@ import { Button } from '@/components/ui/button'
 import { control } from '@/components/ui/control'
 import { api, getJson, getText } from '@/lib/api'
 import { cn } from '@/lib/cn'
+import { duration } from '@/lib/board'
 import { md } from '@/lib/markdown'
-import { answersText, money, parseStream, scaffoldText, sessionLog, type ChatMessage, type Scaffold, type StreamEvent } from '@/lib/session'
+import { answersText, doing, money, parseStream, scaffoldText, sessionLog, type ChatMessage, type Scaffold, type StreamEvent } from '@/lib/session'
 import type { Result, SessionSummary } from '@/lib/types'
 import { Actions, CloseButton, FlagBox, Head, Md, Pane, Split, SubMeta, Title } from './Modal'
 import { PhaseInfo, SessionSteps } from './SessionStepper'
@@ -109,7 +110,7 @@ export function SessionModal({ id }: { id: string }) {
       </Head>
       <Split
         main={s && (
-          <SessionActions id={id} s={s} sessApi={sessApi}
+          <SessionActions id={id} s={s} stream={sess.stream} sessApi={sessApi}
             info={s.newTarget && phase && <PhaseInfo s={s} phase={phase} />}
             lead={prototype && <PrototypeLink idea={prototype} main={phase?.name === 'prototype'} />} />
         )}
@@ -162,10 +163,22 @@ function Composer({ s, sessApi }: { s: SessionFile; sessApi: SessApi }) {
 /** `info` heads every pane (a new repo's phase); `lead` is the bar's first button (Open prototype). */
 type PaneProps = { sessApi: SessApi; info?: ReactNode; lead?: ReactNode }
 
-function SessionActions({ id, s, sessApi, info, lead }: PaneProps & { id: string; s: SessionFile }) {
+/** What the running turn is doing and for how long: a prototype or a set of specs is minutes of writing with nothing to read. */
+function Working({ stream }: { stream: StreamEvent[] }) {
+  const [now, setNow] = useState(() => Date.now())
+  useEffect(() => { const t = setInterval(() => setNow(Date.now()), 1000); return () => clearInterval(t) }, [])
+  const since = Date.parse(stream.find((e) => e.type === 'start')?.ts ?? '')
+  return (
+    <p data-working className="working text-intent-running">
+      {doing(stream)}…{since > 0 && <span className="ml-2 text-content-muted">{duration(now - since)}</span>}
+    </p>
+  )
+}
+
+function SessionActions({ id, s, stream, sessApi, info, lead }: PaneProps & { id: string; s: SessionFile; stream: StreamEvent[] }) {
   const p = s.pending
   if (s.status === 'closed') return <Pane bar={lead}>{info}<p>This session is closed.{s.newTarget && s.specs?.some((x) => x.job) && ' Its specs are on the board.'}</p></Pane>
-  if (s.status === 'running') return <Pane bar={lead}>{info}<div className="working text-intent-running">Claude is working…</div></Pane>
+  if (s.status === 'running') return <Pane bar={lead}>{info}<Working stream={stream} /></Pane>
   const head = <>
     {info}
     {s.status === 'error' && <div className="mb-3"><FlagBox>{s.error}</FlagBox><Actions><Button id="s-retry" variant="secondary" onClick={() => sessApi('reply', { text: '' })}>Retry</Button></Actions></div>}

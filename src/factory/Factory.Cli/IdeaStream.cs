@@ -6,13 +6,18 @@ namespace Factory.Cli;
 /// <summary>
 /// Reads one turn's <c>claude --output-format stream-json</c>: streamed text and each server tool call go to
 /// stream.jsonl as they arrive, and the turn's messages are kept in the Messages API's shape for chat.json, with the
-/// MCP prefix taken off tool names.
+/// MCP prefix taken off tool names. A call is only whole at its end, so its progress is streamed while it is written.
 /// </summary>
 public sealed class IdeaStream(Action<JsonObject> stream)
 {
     public const string Prefix = "mcp__factory__";
 
+    /// <summary>A progress line for each further this many characters of a call.</summary>
+    private const int Step = 1000;
+
     private readonly List<JsonObject> _messages = [];
+    private string _doing = "";
+    private int _chars, _told;
     private readonly Dictionary<JsonObject, string> _ids = [];
 
     /// <summary>The result line, once claude wrote one.</summary>
@@ -26,9 +31,8 @@ public sealed class IdeaStream(Action<JsonObject> stream)
         catch (JsonException) { return; }
         switch (IdeaTools.Text(e?["type"]))
         {
-            case "stream_event" when e!["event"] is JsonObject ev && IdeaTools.Text(ev["type"]) == "content_block_delta"
-                                     && ev["delta"] is JsonObject d && IdeaTools.Text(d["type"]) == "text_delta":
-                stream(new JsonObject { ["type"] = "text", ["text"] = IdeaTools.Text(d["text"]) });
+            case "stream_event" when e!["event"] is JsonObject ev:
+                Partial(ev);
                 break;
             case "assistant" when e!["message"] is JsonObject m:
                 Assistant(m);
@@ -42,14 +46,39 @@ public sealed class IdeaStream(Action<JsonObject> stream)
         }
     }
 
+    private void Partial(JsonObject ev)
+    {
+        if (ev["content_block"] is JsonObject block && IdeaTools.Text(block["type"]) is "thinking" or "tool_use")
+        {
+            _doing = Bare(IdeaTools.Text(block["name"]) ?? "thinking");
+            _chars = _told = 0;
+            Progress();
+        }
+        else if (ev["delta"] is JsonObject d)
+        {
+            if (IdeaTools.Text(d["type"]) == "text_delta") stream(new JsonObject { ["type"] = "text", ["text"] = IdeaTools.Text(d["text"]) });
+            if (IdeaTools.Text(d["type"]) != "input_json_delta") return;
+            _chars += IdeaTools.Text(d["partial_json"])?.Length ?? 0;
+            if (_chars - _told >= Step) Progress();
+        }
+    }
+
+    private void Progress()
+    {
+        _told = _chars;
+        stream(new JsonObject { ["type"] = "progress", ["doing"] = _doing, ["chars"] = _chars });
+    }
+
+    private static string Bare(string name) => name.StartsWith(Prefix, StringComparison.Ordinal) ? name[Prefix.Length..] : name;
+
     private void Assistant(JsonObject m)
     {
         var id = IdeaTools.Text(m["id"]) ?? "";
         var blocks = (m["content"] as JsonArray ?? []).OfType<JsonObject>().Select(b => (JsonObject)b.DeepClone()).ToList();
         foreach (var b in blocks.Where(b => IdeaTools.Text(b["type"]) == "tool_use"))
         {
-            var name = IdeaTools.Text(b["name"]) ?? "";
-            if (name.StartsWith(Prefix, StringComparison.Ordinal)) b["name"] = name = name[Prefix.Length..];
+            var name = Bare(IdeaTools.Text(b["name"]) ?? "");
+            b["name"] = name;
             if (!IdeaTools.UiTools.Contains(name))
             {
                 var input = b["input"] as JsonObject;

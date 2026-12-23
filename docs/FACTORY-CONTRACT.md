@@ -691,7 +691,9 @@ prompt on stdin (never on the command line, where a `claude.cmd` shim would hand
 user content `chat.json` gained since the last assistant message: an answer to a pending UI tool reads
 `The human answered <tool>: <answer>`, other text is sent as is, and with nothing new (a retry) it is
 `Continue.`. The turn appends streamed text to `stream.jsonl`, which is truncated when a turn starts,
-and each tool call as a `tool` line. When `claude` exits, it appends the turn's messages to `chat.json`
+and each tool call as a `tool` line once it is whole. A long call (a prototype is one of tens of KB) is silent until
+then, so the turn first appends `start`, and a `progress` line when Claude starts to think or to write a call and at each
+further 1,000 characters of it; the window shows what it is doing, how much it has written and for how long. When `claude` exits, it appends the turn's messages to `chat.json`
 in the Messages API's shape (tool names without their `mcp__factory__` prefix), adds the result's
 `total_cost_usd` to `session.json`, and releases the lock. A result with `is_error`, or a `claude` that
 exits without one, leaves the session in `error` with the reason. The system prompt is assembled at
@@ -731,7 +733,8 @@ sessions/<S>/session.json = { "id": "S-001", "target": "owner/name" | null, "tex
   "specsStarted": "<ts>" | null,
   "notices": { "scaffold-ready": "<ts>", "specs-ready": "<ts>" },
   "createdAt": "..." }
-stream.jsonl lines: { "type": "text", "text" } · { "type": "tool", "name", "summary" } · { "type": "end" } · { "type": "error", "message" }
+stream.jsonl lines: { "type": "start", "ts" } · { "type": "progress", "doing": "thinking" | "<tool>", "chars" }
+                  · { "type": "text", "text" } · { "type": "tool", "name", "summary" } · { "type": "end" } · { "type": "error", "message" }
 human.jsonl lines: { "ts", "kind": "idea", "text", "target", "newTarget" }
                  · { "ts", "kind": "answer", "text", "asked": { "name", "input" } } · { "ts", "kind": "message", "text" }
 ```

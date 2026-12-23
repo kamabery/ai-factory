@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { cardState, phaseSteps, sessionLog, waitingText, type Phase } from './session'
+import { cardState, doing, phaseSteps, sessionLog, waitingText, type Phase } from './session'
 
 const scaffold = (stage: string): Phase => ({ name: 'scaffold', job: 'J-2', stage, pr: null })
 
@@ -101,5 +101,19 @@ describe('what the conversation leaves out', () => {
     expect(log.map((e) => [e.kind, e.text])).toEqual([
       ['you', 'A todo app'], ['tool', '? Who uses it?'], ['you', 'Who uses it?\n→ Me'], ['tool', '▸ proposed the product'],
     ])
+  })
+})
+
+describe('what Claude is doing', () => {
+  const p = (d: string, chars = 0) => ({ type: 'progress', doing: d, chars })
+  it('is the last thing it started and has not finished', () => {
+    expect(doing([])).toBe('Claude is working')
+    expect(doing([{ type: 'start' }, p('thinking')])).toBe('Claude is thinking')
+    expect(doing([p('write_prototype', 400)])).toBe('Claude is writing the prototype')
+    expect(doing([p('write_prototype', 24_300)])).toBe('Claude is writing the prototype: 24 KB so far')
+    expect(doing([p('write_prototype', 24_300), { type: 'tool', name: 'write_prototype' }])).toBe('Claude is working')
+    expect(doing([p('thinking'), { type: 'text', text: 'Hello' }])).toBe('Claude is working')
+    expect(doing([p('submit_specs', 2_000)])).toBe('Claude is writing the specs: 2 KB so far')
+    expect(doing([p('read_file')])).toBe('Claude is using read_file')
   })
 })
