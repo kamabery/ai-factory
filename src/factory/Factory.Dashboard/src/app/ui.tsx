@@ -123,7 +123,7 @@ export function UiProvider({ children }: { children: ReactNode }) {
       setMove(id, false)
       setRefusals((m) => { const n = new Map(m); if (res.ok) n.delete(id); else n.set(id, res.message || 'refused'); return n })
     }
-    if (res.ok) toast(`${id} → ${to === 'discarded' ? 'discarded' : COLUMNS.find((c) => c.key === to)?.label ?? to}`)
+    if (res.ok) toast(`${id} → ${to === 'discarded' ? 'discarded' : to === 'approved' ? 'Approved' : COLUMNS.find((c) => c.key === to)?.label ?? to}`)
     else toast(res.message || 'refused', true)
     await refresh()
     return res.ok

@@ -1,7 +1,7 @@
 # Setting up deploys (ephemeral previews)
 
 With deploys on, every job is deployed to a throwaway Azure environment between review and approve:
-the approver smoke-tests it, you QA it from Ready for review (**Launch**, **QA login**), and it is
+the approver smoke-tests it, you QA it from Ready for review (**Open preview**, **QA login**), and it is
 torn down when the job is merged or discarded, when you press **Tear down**, or, while the job waits in Blocked or Ready
 for review, after 24 hours. A rework keeps it, and the next round deploys over it. Production is never deployed. The rules are in
 [FACTORY-CONTRACT.md](FACTORY-CONTRACT.md#deploy); this is the one-time setup.
@@ -355,7 +355,7 @@ at the end of the roadmap).
 ## Check it
 
 Approve a small job against a scaffolded target and watch its card: Building shows `deploy r1 · 1/3`,
-then Ready for review shows `preview: up` with Launch. A failed attempt leaves
+then Ready for review shows `preview: up` with **Open preview**. A failed attempt leaves
 `.factory-runs/jobs/<id>/deploy-<n>.log` with the run's log; `factory deploy-log <id>`
 prints the latest.
 

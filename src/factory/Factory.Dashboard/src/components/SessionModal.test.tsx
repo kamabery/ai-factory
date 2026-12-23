@@ -418,11 +418,13 @@ describe('a prototype', () => {
     expect($('[data-open-prototype]')).toBeNull()
   })
 
-  it('puts Open prototype beside Abandon in the modal, not on the card or in the form', async () => {
+  it('puts Open prototype on the card, as its main button, and beside Abandon in the modal', async () => {
     session(() => ({ ...summary, idea: 'I-9' }), { ...withPhase, 'GET /api/sessions': [{ ...summary, idea: 'I-9', phase: { name: 'prototype', files: 3 } }] })
     const { $ } = renderApp()
     expect(await find('[data-column="prototype"] [data-session]')).toBeInTheDocument()
-    expect($('[data-column="prototype"] [data-open-prototype]')).toBeNull()
+    const onCard = $('[data-column="prototype"] a[data-open-prototype]')
+    expect(onCard).toHaveAttribute('href', '/api/ideas/I-9/prototype/index.html')
+    expect(onCard).toHaveClass('bg-brand')
     await openSession()
     const link = await find('#modal #prototype-btn')
     expect(link.parentElement).toContainElement($('#session-abandon-btn'))

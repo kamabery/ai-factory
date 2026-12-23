@@ -78,6 +78,9 @@ describe('the repo card', () => {
     fireEvent.click(button)
     await waitFor(() => expect(writes(calls)).toContainEqual({ method: 'POST', url: '/api/ideas/I-1/implement', body: {} }))
     await waitFor(() => expect(document.querySelector('#modal')).toHaveTextContent('S-2'))
+    // Spec 37: the feature's card is on the board, so the dashboard goes there and opens it.
+    expect(await find('[data-column="ideas"]')).toBeInTheDocument()
+    expect(location.hash).toBe('')
   })
 
   it('names a later feature, and Dismiss closes the repo idea', async () => {

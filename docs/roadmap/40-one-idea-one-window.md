@@ -1,6 +1,6 @@
 # 40: One idea, one card, one window
 
-**Status:** roadmap item, grilled 2026-12-23 with 37 and 39, prototypes next. **Branch:** `feature/37-40-board-and-idea-window`.
+**Status:** option A chosen; U8 to U10 on the board built 2026-12-23 (PR 1), the windows (PR 2) next. **Branch:** `feature/37-40-board-and-idea-window`.
 **Depends on:** 21 (the session stepper), 30 (the Prototype phase). Designed together with [37](37-board-ux.md), which
 redesigns the same window (see "With 37"). Proven on the local board first, then the cloud board (README, "Both boards
 at the end").
@@ -39,6 +39,7 @@ What the dashboard does today:
 | U8 | **No Approved column.** The `approved` stage stays as the queue; the board shows its jobs at the top of Building, with an **Approved** chip and what they wait for. A Ready card dragged onto Building is sent back with a note, as onto Approved today. Measured: 96 of 122 stays in the column lasted under 30 s. | The column; showing it only while a job waits |
 | U9 | **Open prototype is the main button of the Prototype step,** in the action bar and on the card. Approve prototype is the secondary button beside it. | A small button inside the page |
 | U10 | **A Ready for review card has two buttons: Open preview, the main one, and Merge.** Dragging it to Done still merges. The job window keeps its Merge, Open preview and Open PR. A card without a preview has Open PR in its place. | Approving only by drag; Merge only in the window |
+| U11 | **Option A, board and windows** (`prototypes/37-40/option-a.html`). | B, whose move; C, fixed width and a full page |
 
 An open, idle session does not stop the host or a republish: `HostBusy` looks only for a running turn. So U1 needs no change there.
 

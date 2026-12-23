@@ -44,7 +44,7 @@ export function RepoSteps({ phase, prototype = false }: { phase: Phase; prototyp
  */
 export function RepoActions({ idea, dismiss = true }: { idea: string; dismiss?: boolean }) {
   const { sessions, board } = useData()
-  const { openModal, toast, refresh } = useUi()
+  const { openModal, setView, toast, refresh } = useUi()
   const qc = useQueryClient()
   const [busy, setBusy] = useState(false)
   const product = useQuery(productQuery(board.ideas.find((i) => i.id === idea) ?? { id: idea })).data
@@ -57,7 +57,8 @@ export function RepoActions({ idea, dismiss = true }: { idea: string; dismiss?: 
     await refresh()
     setBusy(false)
     if (!r.ok) { toast(r.message || 'refused', true); return }
-    if (action === 'implement') openModal('session', r.message)
+    // Its card is on the board now, so the human goes there with it (spec 37).
+    if (action === 'implement') { setView('board'); openModal('session', r.message) }
     else toast(`${idea} dismissed`)
   }
   const refused = product && 'ok' in product && !product.ok ? product.message : null

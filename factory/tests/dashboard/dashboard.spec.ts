@@ -58,7 +58,7 @@ test.describe.serial('factory dashboard', () => {
     await expect(card(page, 'J-004')).toHaveCount(0); // discarded
     await expect(column(page, 'ideas').locator('[data-idea="I-003"]')).toContainText(/failed/i);
 
-    await expect(card(page, 'J-001').locator('[data-review="security"]')).toHaveText(/PASS/);
+    await expect(card(page, 'J-001').locator('[data-reviews]')).toHaveText(/all \d reviews passed/);
     await expect(card(page, 'J-001').locator('[data-cost]')).toBeVisible();
   });
 
@@ -98,6 +98,8 @@ test.describe.serial('factory dashboard', () => {
     await expect(modal(page).locator('[data-next-feature]')).toHaveText('Shelve a book');
     await implement.click();
 
+    // Spec 37: Implement goes to the board, where the feature's card is, and opens it.
+    await expect(page.locator('#board')).toBeVisible();
     // A feature session on the repo, seeded with the feature's text and PRODUCT.md's Home line.
     await expect(modal(page).locator('[data-brief]')).toContainText('Shelve a book', { timeout: 30_000 });
     const sid = readdirSync(path.join(simDir, 'sessions')).find((d) => JSON.parse(readFileSync(path.join(simDir, 'sessions', d, 'session.json'), 'utf8')).from === repoIdea)!;
@@ -236,6 +238,8 @@ test.describe.serial('factory dashboard', () => {
     const idea = board().ideas.find((i: { text: string }) => i.text === 'A todo app, bootstrapped');
     const boot = idea.jobs[0];
     expect(idea.status).toBe('waiting');
+    // Tall enough for the whole board: dragTo would otherwise scroll with the mouse down, and pick up another card.
+    await page.setViewportSize({ width: 1500, height: 1400 });
     await page.goto('/');
     await card(page, boot).dragTo(column(page, 'done'));
     await expect(column(page, 'done').locator(`[data-card="${boot}"]`)).toBeVisible();
@@ -331,7 +335,7 @@ test.describe.serial('factory dashboard', () => {
     expect(job('J-003').stage).toBe('done');
   });
 
-  test('rework from a ready card sends it back to Approved with the note', { tag: '@smoke' }, async ({ page }) => {
+  test('rework from a ready card sends it back to Building, Approved, with the note', { tag: '@smoke' }, async ({ page }) => {
     const before = job('J-002').round;
     await page.goto('/');
     await card(page, 'J-002').click();
@@ -339,7 +343,7 @@ test.describe.serial('factory dashboard', () => {
     await page.locator('#rework-btn').click();
     await expect.poll(() => job('J-002').round).toBe(before + 1);
     await expect(page.locator('#backdrop')).not.toHaveClass(/open/);
-    await expect(column(page, 'approved').locator('[data-card="J-002"]')).toBeVisible();
+    await expect(column(page, 'building').locator('[data-card="J-002"]')).toBeVisible();
     const last = job('J-002').history.filter((h) => h.from === 'ready').at(-1);
     expect(last).toMatchObject({ to: 'approved', by: 'human' });
     expect(readFileSync(path.join(simDir, `jobs/J-002/rework-${before + 1}.md`), 'utf8')).toContain('Input component');
@@ -986,7 +990,7 @@ test.describe.serial('factory dashboard', () => {
     expect(calls).toEqual(['J-330']);
 
     answers.shift()!(true);
-    await expect(column(page, 'approved').locator('[data-card="J-330"]')).toBeVisible();
+    await expect(column(page, 'building').locator('[data-card="J-330"] [data-approved]')).toBeVisible();
     await expect(c.locator('[data-spec-approve] .spinner')).toHaveCount(0);
 
     // A refusal stops the spinner, leaves the spec's card in Ideas, and says why there and in the toast.

@@ -1,4 +1,4 @@
-import type { ButtonHTMLAttributes } from 'react'
+import type { AnchorHTMLAttributes, ButtonHTMLAttributes } from 'react'
 import { cn } from '@/lib/cn'
 import { Spinner } from './spinner'
 
@@ -25,6 +25,23 @@ const sizes: Record<Size, string> = {
   md: 'px-3.5 py-2 text-sm',
 }
 
+const look = (variant: Variant, size: Size, className?: string) => cn(
+  'inline-flex items-center justify-center gap-2 rounded-control font-medium',
+  'transition-colors duration-[var(--motion-fast)]',
+  'focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus-ring',
+  'disabled:cursor-not-allowed disabled:opacity-50',
+  sizes[size],
+  variants[variant],
+  className,
+)
+
+/** A link that looks like a Button and opens in a window of its own; on a card it neither opens nor drags the card. */
+export function LinkButton({ variant = 'primary', size = 'md', className, ...props }:
+  AnchorHTMLAttributes<HTMLAnchorElement> & { variant?: Variant; size?: Size }) {
+  return <a target="_blank" rel="noopener noreferrer" draggable={false} onClick={(e) => e.stopPropagation()}
+    className={look(variant, size, cn('no-underline', className))} {...props} />
+}
+
 export function Button({
   variant = 'primary',
   size = 'md',
@@ -36,15 +53,7 @@ export function Button({
 }: ButtonProps) {
   return (
     <button
-      className={cn(
-        'inline-flex items-center justify-center gap-2 rounded-control font-medium',
-        'transition-colors duration-[var(--motion-fast)]',
-        'focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus-ring',
-        'disabled:cursor-not-allowed disabled:opacity-50',
-        sizes[size],
-        variants[variant],
-        className,
-      )}
+      className={look(variant, size, className)}
       disabled={disabled || loading}
       aria-busy={loading || undefined}
       {...props}

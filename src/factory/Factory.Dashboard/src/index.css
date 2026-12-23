@@ -129,9 +129,11 @@
   .sub { @apply rounded-control px-1.5 text-[11px]; }
 
   .card {
-    @apply cursor-pointer rounded-surface border border-border-subtle bg-surface-raised px-2.5 py-2 shadow-raised;
+    @apply flex cursor-pointer flex-col items-stretch rounded-surface border border-border-subtle bg-surface-raised px-3 py-2.5 shadow-raised;
   }
   .card[draggable='true'] { @apply cursor-grab; }
+  .card > .title { @apply -order-1; }
+  .card:hover { @apply border-brand; }
   .card.selected { @apply border-brand; }
   .card .top { @apply flex justify-between gap-1.5 font-mono text-[11.5px] text-content-muted; }
   .card .title { @apply mt-0.5 mb-1 font-semibold; }
