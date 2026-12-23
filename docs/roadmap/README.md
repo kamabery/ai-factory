@@ -57,6 +57,7 @@ are merged.
 | 37 | [Wider cards, one place to scroll, and a UI that follows an action from Epics to the board: several prototypes, then the layout](37-board-ux.md) (drafted 2026-12-21, not grilled; place in the order proposed) | 5 | 30 | not estimated |
 | 38 | [The gaps the first prototyped repo found: clear causes, no frozen merges, no repeated questions](38-first-run-gaps.md) (**done 2026-12-22** on the local board; cloud with the release) | 5 | 30 | not estimated |
 | 39 | [Prototype and Canary columns only when a card will use them, and an info icon that explains every phase](39-columns-when-used.md) (drafted 2026-12-22, not grilled; place in the order proposed) | 5 | 22, 30 | not estimated |
+| 40 | [One idea, one card, one window: session, brief, prototype and specs as a single flow](40-one-idea-one-window.md) (drafted 2026-12-23, not grilled; proposed with 37, before 35) | 5 | 21, 30 | not estimated |
 | 31 | [More than one job building at a time](31-parallel-jobs.md) (done 2026-12-22, PR #65; cloud part later) | 5 | 30 | 2 sessions |
 | 36 | [The factory writes a job's eval when it moves to Done](36-eval-on-done.md) (grilled and built 2026-12-23; one live merge to go) | 5 | - | not estimated |
 | 34 | [Leave HCP Terraform: state in Azure Blob Storage, runs in GitHub Actions](34-leave-hcp-terraform.md) (grilled 2026-12-10; **done**, merged in PR #46, 2026-12-14; was ahead of 28: Kurt, 2026-12-10) | 5 | - | not estimated |
