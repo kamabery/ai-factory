@@ -237,7 +237,7 @@ Where the build differs from the plan above:
 
 ## Follow-ups (not built in 22)
 
-- **Gate by input group.** A templates-only change would hold only jobs on targets scaffolded after it, plus jobs
+- **Gate by input group** (done by [41](41-canary-when-needed.md), which drops the gate). A templates-only change would hold only jobs on targets scaffolded after it, plus jobs
   whose build pulls current template code into an older target (`aspire-addon add`, the devops agent's author pass,
   which gives a target with no HCP-ready infrastructure its IaC). It needs a rule for spotting those jobs, so it waits
   until the reasons have been seen in use.
