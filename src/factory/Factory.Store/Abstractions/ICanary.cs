@@ -5,13 +5,13 @@ namespace Factory.Store.Abstractions;
 /// <summary>The deploy canary (contract, "Canary"), its fingerprint, state and settings.</summary>
 public interface ICanary
 {
-    /// <summary>What canary.json records for the current fingerprint (computed only when there is a record).</summary>
-    CanaryState State();
+    /// <summary>Whether canary.json says <c>retry</c>: a failure the human queued again (<c>canary -Retry</c>).</summary>
+    bool RetryQueued();
 
-    /// <summary>A SHA-256 over what the deploy path depends on (canary.ps1's Canary-Fingerprint).</summary>
+    /// <summary>A SHA-256 over the three <see cref="Inputs"/>, so <c>canary</c> knows a pass for all of them.</summary>
     string Fingerprint();
 
-    /// <summary>A SHA-256 of each of the fingerprint's three groups of lines: deploy, templates, settings (contract, "Why it is due").</summary>
+    /// <summary>What a canary proves, hashed: <c>infra</c>, <c>templates</c> and <c>deploy</c> (contract, "Canary", "Inputs").</summary>
     IReadOnlyDictionary<string, string> Inputs();
 
     /// <summary>The factory package version running, as canary.json's <c>version</c> records it.</summary>

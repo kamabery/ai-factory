@@ -22,7 +22,7 @@ async function serve(page: Page, state: { jobs: Card[]; sessions?: object[]; can
 
 const busy = () => ({
   jobs: [
-    j('J-1', 'canary'), j('J-2', 'approved'), j('J-3', 'ready', { reviews: pass, deploy: up }), j('J-4', 'build'),
+    j('J-1', 'deploy', { deploy: { status: 'canary', attempts: 0 } }), j('J-2', 'approved'), j('J-3', 'ready', { reviews: pass, deploy: up }), j('J-4', 'build'),
     j('J-5', 'blocked', { flag: { reason: 'max-rounds', detail: 'Two reviewers disagree about the 5 MB file limit.' } }),
     ...['J-6', 'J-7', 'J-8', 'J-9'].map((id) => j(id, 'done', { reviews: pass })),
   ],
@@ -36,7 +36,7 @@ test.describe('the board layout', () => {
   test('with every column in use no card is narrower than 200 px, and at 1500 px the board does not scroll sideways', { tag: '@smoke' }, async ({ page }) => {
     await serve(page, busy());
     await page.goto('/');
-    await expect(page.locator('[data-column]')).toHaveCount(6);
+    await expect(page.locator('[data-column]')).toHaveCount(5);
     for (const width of [1280, 1500, 1920]) {
       await page.setViewportSize({ width, height: 900 });
       const widths = await page.locator('#board .card').evaluateAll((cs) => cs.map((c) => c.getBoundingClientRect().width));
@@ -48,7 +48,7 @@ test.describe('the board layout', () => {
     }
   });
 
-  test('Canary and Prototype come in their usual place, and go, without a reload', async ({ page }) => {
+  test('Prototype comes in its usual place, and goes, without a reload; a canary brings no column', async ({ page }) => {
     const state = { jobs: [j('J-2', 'approved')], sessions: [] as object[], canary: { status: 'pass' } as object };
     await serve(page, state);
     await page.goto('/');
@@ -56,9 +56,8 @@ test.describe('the board layout', () => {
     await expect(column(page, 'building').locator('[data-card="J-2"] [data-approved]')).toHaveText('Approved');
     expect(await names()).toEqual(['ideas', 'building', 'ready', 'done']);
     state.canary = { status: 'running', startedAt: at(1), phase: 'deploy' };
-    await expect.poll(names).toEqual(['ideas', 'canary', 'building', 'ready', 'done']);
     state.sessions = busy().sessions;
-    await expect.poll(names).toEqual(['ideas', 'prototype', 'canary', 'building', 'ready', 'done']);
+    await expect.poll(names).toEqual(['ideas', 'prototype', 'building', 'ready', 'done']);
     state.sessions = [];
     state.canary = { status: 'pass' };
     await expect.poll(names).toEqual(['ideas', 'building', 'ready', 'done']);
@@ -72,8 +71,8 @@ test.describe('the board layout', () => {
       await page.goto('/');
       const tip = page.getByRole('tooltip');
       const infos = page.locator('[data-info]');
-      await expect(infos).toHaveCount(6);
-      for (let i = 0; i < 6; i++) {
+      await expect(infos).toHaveCount(5);
+      for (let i = 0; i < 5; i++) {
         await infos.nth(i).hover();
         await expect(tip).toBeInViewport({ ratio: 1 });
       }
@@ -85,7 +84,7 @@ test.describe('the board layout', () => {
       await expect(tip).toHaveCount(0);
 
       await page.setViewportSize({ width: 390, height: 844 });
-      for (let i = 0; i < 6; i++) {
+      for (let i = 0; i < 5; i++) {
         await infos.nth(i).scrollIntoViewIfNeeded();
         await infos.nth(i).tap();
         await expect(tip).toHaveCount(1);

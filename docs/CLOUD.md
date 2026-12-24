@@ -48,8 +48,8 @@ image is `factory/container/Dockerfile`.
 
   Then, under the package's **Package settings**, set its visibility to public (`https://github.com/users/<owner>/packages/container/ai-factory/settings`).
 
-  **A new image forces a canary.** The fingerprint includes the package version, so after a release the first
-  deployable job waits in the Canary column while it runs ([DEPLOY.md](DEPLOY.md), "The canary"). A release is
+  **A new image runs no canary by itself** (spec 41): the next job's preview proves its deploy code, and if that deploy fails a canary
+  says whose fault it is ([DEPLOY.md](DEPLOY.md), "The canary"). A release is
   checked with the read-only `@cloud` check below, not a live cloud job.
 
 ## 1. Apply the Terraform
@@ -116,7 +116,7 @@ your local board are not touched, because the deployed factory has a board of it
    ```
 
 3. **The release check.** After every release, the dashboard's read-only Playwright check against the deployed URL:
-   the board loads signed in as `cloud · foundry` with its six columns, its API answers, the platform chip reads
+   the board loads signed in as `cloud · foundry` with its columns, its API answers, the platform chip reads
    the server through the identity, and New idea offers
    **+ New repo**. It writes nothing and spends no tokens. Sign in once to save the session (gitignored):
 

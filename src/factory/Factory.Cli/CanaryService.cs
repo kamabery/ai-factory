@@ -30,23 +30,52 @@ public sealed partial class CanaryService(
     public string Run(IBoardSession session, bool force, bool full)
     {
         if (!Deploys.On(dotEnv)) throw new FactoryException("canary refused: deploys are off (FACTORY_DEPLOYS in .env)");
-        var fp = canary.Fingerprint();
-        var last = Read();
-        if (!force && !full && last is not null && PsJsonReader.Is(PsJsonReader.Str(last["fingerprint"]), fp)
-            && PsJsonReader.Is(PsJsonReader.Str(last["status"]), "pass"))
+        if (!force && !full && Read() is { } last && PsJsonReader.Is(PsJsonReader.Str(last["status"]), "pass")
+            && PsJsonReader.Is(PsJsonReader.Str(last["fingerprint"]), canary.Fingerprint()))
             return "canary: up to date";
         WaitTeardown(session);
-        last = Read();
+        var (err, rec) = Execute(session, Take("canary"), full, null, null);
+        if (err is not null) throw new FactoryException($"canary failed: {err}; see {PsJsonReader.Text(rec["log"])}");
+        return $"canary: pass ({PsJsonReader.Text(rec["urls"]?["api"])})";
+    }
+
+    public CanaryVerdict ForJob(IBoardSession session, string job, string why)
+    {
+        var inputs = Inputs(canary.Inputs()).ToJsonString();
+        var followed = false;
+        try
+        {
+            while (true)
+            {
+                // Another job's canary ended while this one waited for it: its result is this job's too.
+                if (followed && Read() is { } ended && PsJsonReader.In(PsJsonReader.Str(ended["status"]), "pass", "failed") && ended["inputs"]?.ToJsonString() == inputs)
+                    return Verdict(PsJsonReader.Str(ended["error"]), ended);
+                WaitTeardown(session);
+                if (canaryLock.TryTake(out _) is { } held)
+                {
+                    var (err, rec) = Execute(session, held, false, job, why);
+                    return Verdict(err, rec);
+                }
+                // The lock is also a teardown's; only a run that is going has a result to wait for.
+                followed |= PsJsonReader.Is(PsJsonReader.Str(Read()?["status"]), "running");
+                session.Unlocked(() => pause.Sleep(TimeSpan.FromSeconds(Math.Max(1, O.Poll))));
+            }
+        }
+        catch (FactoryException e) { return new CanaryVerdict(false, e.Message); }
+    }
+
+    private static CanaryVerdict Verdict(string? err, JsonObject rec) => new(string.IsNullOrEmpty(err), string.IsNullOrEmpty(err) ? null : err, PsJsonReader.Str(rec["log"]));
+
+    /// <summary>One run under <paramref name="held"/>, recorded, its teardown started: its first error, or null, and its record.</summary>
+    private (string? Error, JsonObject Record) Execute(IBoardSession session, IDisposable held, bool full, string? job, string? why)
+    {
         string? err = null;
         JsonObject rec;
-        using (Take("canary"))
+        using (held)
         {
+            var last = Read();
             var repo = canary.Repo();
             var sc = canary.Options();
-            // The deployable jobs in Approved wait in Canary for this run (contract, "Canary", "The gate").
-            var held = Queue.ToHold(session.Board, deploysOn: true);
-            foreach (var j in held) session.AddEvent(Transitions.Move(j, Stages.Canary, "runner", null, null, null, clock.GetUtcNow()));
-            if (held.Count > 0) session.Save();
             var n = 1 + (last is null ? 0 : PsJsonReader.Int(last["n"]));
             // Spec 24: a platform that is not awake is woken first, as the wake phase; a status az refuses fails the run there.
             string? wakeErr = null;
@@ -55,8 +84,8 @@ public sealed partial class CanaryService(
             catch (FactoryException e) { (waking, wakeErr) = (true, e.Message); }
             rec = new JsonObject
             {
-                ["fingerprint"] = fp, ["status"] = "running", ["error"] = null, ["repo"] = repo, ["sha"] = null, ["urls"] = null,
-                ["log"] = $"canary-{n}.log", ["startedAt"] = Now, ["finishedAt"] = null, ["n"] = n, ["full"] = full,
+                ["fingerprint"] = canary.Fingerprint(), ["status"] = "running", ["error"] = null, ["repo"] = repo, ["sha"] = null, ["urls"] = null,
+                ["log"] = $"canary-{n}.log", ["startedAt"] = Now, ["finishedAt"] = null, ["n"] = n, ["full"] = full, ["job"] = job, ["why"] = why,
                 ["version"] = canary.Version, ["phase"] = waking ? "wake" : "scaffold", ["deploy"] = null, ["run"] = null, ["inputs"] = Inputs(canary.Inputs()),
                 // Carried over from the last record, so the reasons and the typical duration survive a failure.
                 ["passes"] = last?["passes"] is JsonArray kept ? kept.DeepClone() : new JsonArray(),
@@ -94,8 +123,7 @@ public sealed partial class CanaryService(
         }
         // Pass or fail, j000 comes down, and nothing waits for it: a destroy takes as long as the deploy.
         launcher.StartDetached(["canary-destroy"]);
-        if (err is not null) throw new FactoryException($"canary failed: {err}; see {PsJsonReader.Text(rec["log"])}");
-        return $"canary: pass ({PsJsonReader.Text(rec["urls"]?["api"])})";
+        return (err, rec);
     }
 
     public string Retry()
@@ -113,8 +141,8 @@ public sealed partial class CanaryService(
     {
         var rec = Read();
         var on = Deploys.On(dotEnv);
-        var due = Core.Canary.Due(rec, canary.Fingerprint, on);
-        var reasons = due ? Core.Canary.Reasons(rec, canary.Inputs(), canary.Version) : [];
+        var due = Core.Canary.Due(rec, canary.Inputs, on);
+        var reasons = due ? Core.Canary.Reasons(rec, canary.Inputs()) : [];
         return new JsonObject
         {
             ["due"] = due, ["reasons"] = new JsonArray([.. reasons.Select(r => (JsonNode?)r)]), ["typicalMinutes"] = Core.Canary.TypicalMinutes(rec),

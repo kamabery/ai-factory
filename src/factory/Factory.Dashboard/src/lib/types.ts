@@ -1,7 +1,7 @@
 // The shapes the dashboard reads: board.json, events.jsonl, canary.json and the API's JSON (contract, "board.json",
 // "events.jsonl", "Dashboard API"). Only the fields the page uses.
 
-export type Flag = { reason: string; detail?: string; why?: string; stage?: string; session?: string; resetsAt?: string }
+export type Flag = { reason: string; detail?: string; why?: string; stage?: string; session?: string; resetsAt?: string; log?: string }
 
 export type HistoryEntry = { ts?: string; from: string; to: string; by: string }
 
@@ -119,6 +119,9 @@ export type Canary = {
   error?: string | null
   log?: string
   startedAt?: string
+  /** The job whose deploy needed it, and why; null for one run by hand (spec 41). */
+  job?: string | null
+  why?: string | null
   teardown?: { status?: string; error?: string; failures?: number } | null
 }
 

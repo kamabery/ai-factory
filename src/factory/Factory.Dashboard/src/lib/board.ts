@@ -1,5 +1,5 @@
 // The board's rules, as the old page applied them (contract, "Board columns and stages", "Blocked", "Deploy").
-import type { Canary, CanaryDue, FactoryEvent, Job } from './types'
+import type { FactoryEvent, Job } from './types'
 
 /** `info` is what its info button says: what happens in the column, and whose move it is (spec 39). */
 export type Column = { key: string; label: string; info: string; stages?: string[] }
@@ -9,9 +9,7 @@ export const COLUMNS: Column[] = [
     info: 'Ideas being talked through with Claude and turned into specs. Your move: answer its questions, then approve each spec.' },
   { key: 'prototype', label: 'Prototype',
     info: 'Claude is making a clickable mock-up of the screens, before any real code. Your move: open it, then approve it or ask for changes.' },
-  { key: 'canary', label: 'Canary', stages: ['canary'],
-    info: 'A test deployment of a sample app, to prove deploying works before your job relies on it. Nothing for you to do unless it fails.' },
-  { key: 'building', label: 'Building', stages: ['approved', 'build', 'review', 'deploy', 'sre', 'approve', 'gate', 'blocked'],
+  { key: 'building', label: 'Building', stages: ['approved', 'canary', 'build', 'review', 'deploy', 'sre', 'approve', 'gate', 'blocked'],
     info: 'A card marked Approved is waiting its turn and says what for. Then agents write the code, review it, deploy a preview when the job has one, and run the final checks. Your move only if a card is blocked.' },
   { key: 'ready', label: 'Ready for review', stages: ['ready'],
     info: 'Built and checked. Your move: try it, then merge it, or drag it back to Building with a note.' },
@@ -19,20 +17,9 @@ export const COLUMNS: Column[] = [
     info: 'Merged. Clear removes the finished cards that have been evaluated.' },
 ]
 
-/** Whether a job is one whose preview the factory deploys, and so waits for a canary. */
-const deployable = (j: Job, deploys: boolean | undefined) => !!deploys && j.kind !== 'bootstrap'
-
-/** The columns on the board now, in order: Prototype and Canary only while a card is in them or will be (spec 39). */
-export function shownColumns({ phases, jobs, canary, due, deploys }: {
-  phases: (string | undefined)[]; jobs: Job[]; canary: Canary | null; due: CanaryDue | null; deploys: boolean | undefined
-}): string[] {
-  const needed = !!due?.due || canary?.status === 'running' || canary?.status === 'failed'
-  const shown: Record<string, boolean> = {
-    prototype: phases.includes('prototype'),
-    canary: jobs.some((j) => j.stage === 'canary' || (needed && j.stage === 'approved' && deployable(j, deploys))),
-  }
-  return COLUMNS.map((c) => c.key).filter((k) => shown[k] ?? true)
-}
+/** The columns on the board now, in order: Prototype only while a session is in that phase (spec 39). */
+export const shownColumns = (phases: (string | undefined)[]): string[] =>
+  COLUMNS.map((c) => c.key).filter((k) => k !== 'prototype' || phases.includes('prototype'))
 /** Where a card may be dropped, by its stage: the columns that light up while it is dragged. */
 export const DROP_TARGETS: Record<string, string[]> = { ready: ['building', 'done'] }
 export const ROLES = ['security', 'code', 'ux', 'ui']
@@ -61,11 +48,13 @@ export function elapsed(j: Job, now: number): string {
   return s < 60 ? `${s}s` : duration(s * 1000)
 }
 
+/** Approved, and `canary`, where an older factory held a job (spec 41): the queue takes both. */
+export const queued = (j: Job) => j.stage === 'approved' || j.stage === 'canary'
 const queueOrder = (a: Job, b: Job) => String(a.approvedAt ?? '').localeCompare(String(b.approvedAt ?? '')) || a.id.localeCompare(b.id)
 
 /** Building's cards: the approved queue first, in the order it is taken, then the rest as the board has them. */
 export const approvedFirst = (jobs: Job[]) =>
-  [...jobs.filter((j) => j.stage === 'approved').sort(queueOrder), ...jobs.filter((j) => j.stage !== 'approved')]
+  [...jobs.filter(queued).sort(queueOrder), ...jobs.filter((j) => !queued(j))]
 
 /** How many reviews passed when every one did (the SRE's too, when it ran), else 0. */
 export function reviewsPassed(j: Job): number {
@@ -74,17 +63,14 @@ export function reviewsPassed(j: Job): number {
 }
 
 /** What an approved job waits on, by the rules `next` applies. */
-export function waitReason(j: Job, jobs: Job[], canary: Canary | null, deploys: boolean | undefined, maxJobs = 1): string {
+export function waitReason(j: Job, jobs: Job[], maxJobs = 1): string {
   const building = jobs.filter((x) => BUILDING.includes(x.stage))
   const evaluating = jobs.find((x) => x.eval?.status === 'running')
   if (evaluating && building.length < maxJobs && building.length + 1 >= maxJobs) return `waiting: evaluating ${evaluating.id}`
   if (building.length >= maxJobs) return `waiting: ${building.map((x) => x.id).join(', ')} ${building.length > 1 ? 'are' : 'is'} building`
-  if (canary?.status === 'running') return 'waiting: deploy canary'
-  const held = (x: Job) => canary?.status === 'failed' && deployable(x, deploys)
-  if (held(j)) return 'held: deploy canary failed'
   const limited = jobs.find(usageLimited)
   if (limited) return `held: usage limit on ${limited.id}`
-  const ahead = jobs.filter((x) => x.stage === 'approved' && !held(x) && queueOrder(x, j) < 0).sort(queueOrder).pop()
+  const ahead = jobs.filter((x) => queued(x) && queueOrder(x, j) < 0).sort(queueOrder).pop()
   return ahead ? `after ${ahead.id}` : 'next'
 }
 

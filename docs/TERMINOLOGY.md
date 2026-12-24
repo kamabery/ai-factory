@@ -38,8 +38,6 @@ flowchart TD
     F -- "not yet" --> G["Job J-NNN in backlog,<br/>on its idea's card in Ideas"]
     F -- approve --> H["Job J-NNN in Approved"]
     G -- "Approve on its row" --> H
-    H -- "runner picks it up,<br/>a canary is due" --> C2["Canary: waits for<br/>the canary to pass"]
-    C2 -- "canary passes" --> I
     H -- "runner picks it up" --> I["Building: build → review<br/>→ deploy j&lt;NNN&gt; → sre → approve → gate"]
     I -- "rework / failed deploy:<br/>next round" --> I
     I -- "green gate" --> J["Ready for review<br/>live preview, PR open"]
@@ -112,14 +110,14 @@ specs become jobs; a rejected spec never reaches the board. Once it is a job, th
 Ideas (the board has no Backlog column).
 
 **Job** (`J-NNN`). A spec on the board: the unit that is built, reviewed, deployed, gated and
-merged. Its card moves Ideas (on its idea's card, until approved) → Approved → Canary (only when a canary is due)
-→ Building → Ready for review → Done (or is discarded).
+merged. Its card moves Ideas (on its idea's card, until approved) → Building
+(marked Approved until its turn) → Ready for review → Done (or is discarded).
 Each job has its own temp clone, branch `factory/J-NNN` and PR. `kind` is `feature` (from a spec)
 or `bootstrap`.
 
 **Bootstrap job.** The first job on a new target: it scaffolds the repo from the templates, with a New repo idea's
 product committed as `docs/PRODUCT.md`. The idea waits (`waiting`) until the bootstrap merges; then its repo card offers
-the features. A bootstrap never deploys, so it never waits for a canary.
+the features. A bootstrap never deploys.
 
 **Stacked job / base.** A job built on another job's unmerged branch instead of `main`. The
 session's **Base** picks it; the job's `base` field holds that job's `J-` id, and it cannot merge
@@ -128,8 +126,8 @@ before its base does.
 **Round** (`round-<n>`). One pass of build → review (→ deploy → sre) for a job. A rework, a failed
 deploy or an SRE CHANGES starts the next round. Rounds are numbered per job, from 1.
 
-**Stage.** Where a job is: `backlog` (on its idea's card in Ideas), `approved`, `canary`, `build`, `review`,
-`deploy`, `sre`, `approve`, `gate`, `blocked`, `ready`, `done`, `discarded`.
+**Stage.** Where a job is: `backlog` (on its idea's card in Ideas), `approved`, `build`, `review`,
+`deploy`, `sre`, `approve`, `gate`, `blocked`, `ready`, `done`, `discarded`. (`canary`, where jobs waited for one, is retired since spec 41.)
 
 **Gate.** The deterministic check (build, tests, UI) `factory` runs on the job's head after the
 approver says APPROVE. A green gate moves the job to Ready for review; only a human merges.
@@ -167,20 +165,10 @@ Runs are numbered `canary-<n>.log` (canary 17, ...) and are not tickets. Its lim
 React + sign-in, so a SQLite-only bug like template-projects PR #10's gets past it), it runs on the shared platform
 (only `factory canary -Full` proves a from-scratch stack), and it never deploys an existing target's own IaC.
 
-**Canary stage and column.** A deployable job the runner takes while the canary has no pass for the current
-fingerprint moves `approved → canary` and waits in the **Canary** column; the pass moves it to Building. A failed
-canary leaves it there, red, with the error and **Run canary**. The header's "canary due" chip says beforehand that the
-next deployable job will wait, and why (what changed since the last pass).
-
-When a canary runs:
-
-| Question | Answer |
-| --- | --- |
-| Deploys off? | never: no job is deployable |
-| Local or cloud run mode, local or Azure board? | no difference: it runs no LLM |
-| A bootstrap job? | never waits: a bootstrap does not deploy |
-| How often? | once per fingerprint, not per job: the first deployable job after a change waits, and the jobs taken meanwhile wait on the same run |
-| What is in the fingerprint? | three groups: the deploy code (or the package version in a tool install), which affects every target's previews; the templates (`IaC/`, `deploy.yml`, the template pack), which mostly affect targets scaffolded after the change, since a target deploys its own committed copy; and the canary's own settings |
+It runs inside a job's deploy, never before a job builds (spec 41): before a new app's first deploy when the templates'
+infrastructure changed since the last pass, and after a failed deploy that may be the factory's fault. The job's card shows a **Canary**
+chip meanwhile. A canary that fails blocks the job `canary-failed`, with no attempt used. The whole table is in [DEPLOY.md](DEPLOY.md),
+"The canary". It runs no LLM, so the run mode and the board make no difference, and with deploys off it never runs.
 
 **Evaluation.** A written judgement of a finished job (`evals/J-NNN.md` and `.json`, rated
 `good`, `mixed` or `poor` on its first line). A human can add feedback (`evals/J-NNN.feedback.md`).

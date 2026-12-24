@@ -10,10 +10,9 @@ namespace Factory.UnitTests;
 public class SetStageCommandTests : CommandTestBase
 {
     private readonly IGitClient _git = Substitute.For<IGitClient>();
-    private readonly ICanary _canary = Substitute.For<ICanary>();
     private readonly ITemplateProvenance _provenance = Substitute.For<ITemplateProvenance>();
 
-    private SetStageCommand Sut => new(Paths, Files, _git, DotEnv, _canary, _provenance, Clock);
+    private SetStageCommand Sut => new(Paths, Files, _git, DotEnv, _provenance, Clock);
 
     private static JsonObject Approved(string id, string at = "2026-01-01T00:00:00.000Z") => Jobs.New(id, "approved").With("approvedAt", at);
 
@@ -36,7 +35,6 @@ public class SetStageCommandTests : CommandTestBase
 
         Assert.Empty(r.Out);
         Assert.Equal(("build", "pending", "runner"), ((string?)s.Job("J-001")["stage"], (string?)s.Job("J-001")["reviews"]!["code"], (string?)s.Events.Single()["by"]));
-        _canary.DidNotReceive().State();
     }
 
     [Fact]
@@ -51,32 +49,16 @@ public class SetStageCommandTests : CommandTestBase
     }
 
     [Theory]
-    [InlineData(CanaryState.Pass, true)]
-    [InlineData(CanaryState.Failed, false)]
-    [InlineData(CanaryState.None, false)]
-    public void A_job_waiting_in_canary_goes_to_build_only_after_a_pass(CanaryState state, bool moves)
+    [InlineData("approved")]
+    [InlineData("canary")]
+    public void A_deployable_job_builds_at_once_whatever_the_canary_says(string stage)
     {
         DotEnv.Get("FACTORY_DEPLOYS").Returns("on");
-        _canary.State().Returns(state);
-        var s = FakeSession.With(Approved("J-001").With("stage", "canary"));
+        var s = FakeSession.With(Approved("J-001").With("stage", stage));
 
-        if (moves) Sut.Run(Args("set-stage", "J-001", "build", "-By", "runner"), s);
-        else Assert.Throws<FactoryException>(() => Sut.Run(Args("set-stage", "J-001", "build", "-By", "runner"), s));
+        Sut.Run(Args("set-stage", "J-001", "build", "-By", "runner"), s);
 
-        Assert.Equal(moves ? "build" : "canary", (string?)s.Job("J-001")["stage"]);
-    }
-
-    [Fact]
-    public void A_deployable_head_held_for_the_canary_lets_a_bootstrap_behind_it_through()
-    {
-        DotEnv.Get("FACTORY_DEPLOYS").Returns("on");
-        _canary.State().Returns(CanaryState.None);
-        var s = FakeSession.With(Approved("J-001"), Approved("J-002", "2026-02-01T00:00:00.000Z").With("kind", "bootstrap"));
-
-        Sut.Run(Args("set-stage", "J-002", "build"), s);
-
-        Assert.Equal("build", (string?)s.Job("J-002")["stage"]);
-        _canary.Received(1).State();
+        Assert.Equal("build", (string?)s.Job("J-001")["stage"]);
     }
 
     [Fact]
@@ -374,7 +356,7 @@ public class SetStageCommandTests : CommandTestBase
         DotEnv.Get("FACTORY_MAX_JOBS").Returns(maxJobs);
         var s = FakeSession.With(Jobs.New("J-001", "review"), Jobs.New("J-002", "approved").With("approvedAt", "2026-12-22T10:00:00.000Z"));
 
-        Assert.Equal(taken ? ["J-002"] : [], new NextCommand(DotEnv, _canary, Clock).Run(Args("next"), s).Out);
+        Assert.Equal(taken ? ["J-002"] : [], new NextCommand(DotEnv, Substitute.For<ICanary>(), Clock).Run(Args("next"), s).Out);
         if (taken) Sut.Run(Args("set-stage", "J-002", "build"), s);
         else Assert.Throws<FactoryException>(() => Sut.Run(Args("set-stage", "J-002", "build"), s));
 

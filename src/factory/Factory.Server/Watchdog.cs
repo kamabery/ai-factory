@@ -102,7 +102,7 @@ public sealed class Watchdog(
                 if (ServerFiles.LockHolder(files, lockPath) is { } pid && procs.IsAlive(pid)) return;
             }
         }
-        // An execution that can take nothing (a job held by a failed canary) only drains and exits, billed each time.
+        // An execution that can take nothing (a queue held by a usage limit) only drains and exits, billed each time.
         var job = queued && (!runner.StartsExecutions || Next("-NeedsCanary"));
         if (!job && !(owed && Next("-Eval"))) return;
         var started = runner.Start();

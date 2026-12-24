@@ -29,7 +29,8 @@ lock file, and say so in `deploy.md`.
 
 ## Operate (the deploy stage)
 1. `factory deploy <id>`, with the
-   longest timeout your shell allows (a Bash `timeout` of 5400000): a full apply takes about an hour. If the call is cut off
+   longest timeout your shell allows (a Bash `timeout` of 5400000): a full apply takes about an hour, and the
+   factory may run its canary first or after a failure (about 15 minutes; it says so in the job's events). If the call is cut off
    before it exits, run the same command again - it resumes the attempt in flight, waits on its
    GitHub run, and is not counted again. Exit 0 means
    the job has moved to approve. If it printed `skipped:` (a bootstrap: no preview until it merges; or a
@@ -39,6 +40,8 @@ lock file, and say so in `deploy.md`.
 2. Exit 1 saying `deploy refused by GitHub: the GitHub App needs <permission>`: stop. The code is
    not at fault; the job is already with the human, who must add the permission. Never try to work
    around it.
+   The same goes for `deploy stopped, as the canary failed`: the factory's own test deployment failed too, so the fault is not
+   this job's. Change nothing.
 3. Any other exit 1: `factory deploy-log <id>`. Find the first real error,
    decide whose fault it is, and act. The script counts attempts; after the fifth failure it hands
    the job to the human, and a further `deploy` is refused - then stop.

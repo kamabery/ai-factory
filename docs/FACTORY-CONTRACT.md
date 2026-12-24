@@ -24,8 +24,6 @@ No agent, skill or endpoint writes to `.factory-runs/board.json`. Every state ch
         │ "not yet": the spec waits on its idea's    ↓
         └────→ card in Ideas ──human Approve──→ Approved ──runner──→ Building ──→ Ready for review ──human drag──→ Done
                (edit spec)             (FIFO queue)        build ←─┐     (flag if the       (merge)
-                                        │    ↑ (pass)                                                         
-                                        └→ Canary: a deployable job waits there for a canary pass (see Canary)
                   │                         ↑              review  │     factory gave up;
                   └──discard                │              deploy ─┘     live preview,
                                             │              approve  app  Open preview, Merge)
@@ -46,7 +44,6 @@ Done and discarded cards stay until a human clears them ([Purge](#purge), the Do
 | --- | --- | --- |
 | Ideas | `idea` records with status `waiting`, `drafting` or `failed` that are not list epics, and open dashboard [idea sessions](#idea-sessions-dashboard) but a repo session past its merge; jobs in `backlog`, listed on their idea's card (see below, and "Epics are off the board") | the idea session, or **Abandon**, on the card or in the idea's opened card; a `backlog` spec: human (**Approve**, or **Discard**) |
 | Prototype | open dashboard [idea sessions](#idea-sessions-dashboard) whose phase is `prototype` (spec 30) | human (**Approve** in the session, or **Abandon**) |
-| Canary | `canary` | runner (to Building after a canary pass); human (discard) |
 | Building | `approved`, `build`, `review`, `deploy`, `sre`, `approve`, `gate`, `blocked` | an `approved` card: runner; orchestrator / script; a `blocked` card: human (retry deploy, rework, or discard) |
 | Ready for review | `ready` | human (**Merge** or a drag to Done, rework, or discard) |
 | Done | `done` | nobody (terminal) |
@@ -54,20 +51,15 @@ Done and discarded cards stay until a human clears them ([Purge](#purge), the Do
 
 In Building, the card shows its sub-stage, its round and the reviewer chips; a `blocked` card also
 shows its flag and the **Retry deploy**, **Rework** and **Discard** buttons. Only Building and Done
-accept drops, of a Ready for review card: Done merges it, Building opens it for a rework note. A Canary card shows `canary running N of ~M min` with the
-canary's phase while one runs, or, after a failure, red with the canary's error, its **Log** and **Run canary**,
-and a **Discard** button.
+accept drops, of a Ready for review card: Done merges it, Building opens it for a rework note. A card whose deploy runs the [canary](#canary)
+(`deploy.status: canary`) has a **Canary** chip (`data-canary-bar`), the canary's phase with `N of ~M min`, and why it runs. A card blocked
+`canary-failed` has the canary's **Log** beside its buttons. There is no Canary column (spec 41).
 
 **No Approved column (spec 40, U8).** The `approved` stage stays, as the queue; its cards are at the top of Building in
-queue order, each with an **Approved** chip (`data-approved`) and what it waits on (`data-wait`, below).
+queue order (one an older factory left in `canary` among them), each with an **Approved** chip (`data-approved`) and what it waits on (`data-wait`, below).
 
-**Columns that come and go (spec 39).** Ideas, Building, Ready for review and Done always show. The dashboard works out the
-other two from what it polls, and a column holding a card always shows:
-
-| Column | Shown while |
-| --- | --- |
-| Prototype | an open idea session's phase is `prototype` |
-| Canary | a job is in `canary`; or a deployable job (deploys on, not a bootstrap) is `approved` and the canary is due, running or failed |
+**A column that comes and goes (spec 39).** Ideas, Building, Ready for review and Done always show. Prototype shows while an open
+idea session's phase is `prototype`.
 
 **Widths (spec 37).** An empty column but Ideas is a narrow strip (`data-strip`) with its name and count, and still takes
 drops; Done's keeps **Clear**, which also removes discarded jobs. The others share the window, none under 220 px; past that the board scrolls sideways.
@@ -101,22 +93,15 @@ merge of its scaffold or the approval of its prototype; or a brief confirmed as 
 page and a toast that stays names the epic and what to do there. Only from the board, and not while another card's window
 is open: then the toast alone says it. Epics already there when the page loads are not announced.
 
-An `approved` card says what it is waiting on (`data-wait`), using the rules `next` applies (see
-[Canary](#canary)). The first rule that matches wins:
+An `approved` card says what it is waiting on (`data-wait`), using the rules `next` applies. The first rule that matches wins:
 0. `waiting: evaluating J-NNN` while an [evaluation](#the-factorys-evaluation-spec-36) runs and it, with the jobs in
    Building, fills every slot.
 1. `waiting: J-NNN is building` while as many jobs are in Building as `FACTORY_MAX_JOBS` allows (1 unless set); with more
    than one it names them all, `waiting: J-NNN, J-NNN are building`.
-2. `waiting: deploy canary` while `canary.json` says `running`. The runner runs the canary itself,
-   so every approved job waits for it.
-3. `held: deploy canary failed` for a deployable job (deploys on and not a bootstrap) after a failed
-   canary (one approved after the run started; the jobs it held are in Canary).
-4. `after J-NNN` when an older approved job that is not held is ahead of it.
-5. `next` otherwise.
+2. `after J-NNN` when an older approved job is ahead of it.
+3. `next` otherwise.
 
-The dashboard works this out from `board.json`, `canary.json` and `deploys` in
-`GET /api/ideate/config`. A pass recorded for an older fingerprint still reads `next`; the runner
-then starts a canary, and the card switches to rule 2.
+The dashboard works this out from `board.json`. No approved job waits for a canary (spec 41).
 
 ## Targets
 
@@ -865,8 +850,8 @@ the sessions that are not `closed` and have no turn running:
 | backlog | approved | human; `spec.md` has a valid `## Target` and at least one `## Gate` command, and no [shell line](#gate) (`approve refused: <id>'s gate runs with no shell (contract, "Gate"): <name>: <reason>, so <hint>[; <name>: ...]`, where the reason is `` `<x>` is a PowerShell cmdlet ``, `` `<x>` is a shell builtin ``, `` `<c>` needs a shell `` or `an unterminated quote`, and the hint is `use factory check file` for a cmdlet that reads files (`Test-Path`, `Get-Content`, `Select-String`, `Get-Item`, `Get-ChildItem`), `use the tool's directory flag or path` for a `cd` (`cd`, `Set-Location`, `Push-Location`), else `use one gate line per command, or a script the target commits`). Sets `approvedAt` and `target` | |
 | backlog | discarded | human | |
 | approved | build | runner; no job is in `build`, `review`, `approve` or `gate`, and this is the oldest `approvedAt` | |
-| approved | canary | runner: `factory canary`, when it starts a run, moves every deployable approved job here (see [Canary](#canary), "The gate") | |
-| canary | build / review / deploy / sre / approve | runner, as from `approved`: the job is next in the queue, which it is only after a canary pass for the current fingerprint | |
+| canary | build / review / deploy / sre / approve | runner, as from `approved`. No job enters `canary` since spec 41; one an older factory left there leaves so | |
+| deploy | blocked | the [canary](#canary) failed, before the deploy or after a failed attempt; no attempt is used, and `flag.log` names its log | `canary-failed` |
 | canary | discarded | human `discard <id>`, as from `backlog` | |
 | build | review | `round-<n>/build.md` exists and the [build checks](#build-checks) pass | |
 | build | ready / blocked | `set-stage review` found a file outside the spec's Scope: In (`ready` if not deployable, else `blocked`) | `out-of-scope` |
@@ -922,7 +907,7 @@ stays in the Building column, so Ready for review means "there is a live preview
 not counted as building: The runner takes the next Approved job while a job is blocked, and the
 blocked job keeps its work directory, its PR (the runner publishes it) and its preview, which
 `factory sweep` removes after 24 hours. Its flag is one of `max-rounds`, `deploy-fix-rounds`,
-`deploy-failed`, `environment`, `github-permission`, `out-of-scope`, `spec-stale`, `escalated` or
+`deploy-failed`, `canary-failed`, `environment`, `github-permission`, `out-of-scope`, `spec-stale`, `escalated` or
 `usage-limit`.
 
 The human has four ways out:
@@ -1183,7 +1168,7 @@ session. A human marks one `applied` once the fix has merged. `purge` never touc
                                the same state refuses to start and names that URL; a lock whose PID is
                                no longer running is taken over, as runner.lock's is
   canary.lock                  held while a canary runs
-  canary.json                  the last canary's result and fingerprint (see Canary)
+  canary.json                  the last canary's result and inputs (see Canary)
   canary-<n>.log               canary run n's log
   headless-settings.json       written by the runner for each claude -p run (see Runner)
   sessions/<S-NNN>/            a dashboard idea session (see Idea sessions)
@@ -1304,7 +1289,7 @@ those lines and nothing else; if one is missing or malformed, the script treats 
   has the stage it stopped in (`build`, `review`, `deploy` or `approve`) and `resumeSession`, the
   claude session to continue; the runner moves it to that stage and clears both.
 - `deploy` is `null` (or absent) until the first `deploy`, then
-  `{ "env": "j001", "status": "waking|applying|up|failed|destroying|down", "attempts": 1, "sha": "<the last head dispatched>", "run": "<GitHub run url>", "urls": { "frontend": "...", "api": "...", "health": "..." }, "appliedAt": "...", "destroyAt": "...", "round": 2, "destroyStartedAt": "...", "destroyError": null, "destroyFailures": 0 }`. The last three exist once a destroy has started; a successful destroy clears the error and the count.
+  `{ "env": "j001", "status": "canary|waking|applying|up|failed|destroying|down", "attempts": 1, "canaryFor": null | "deploy" | "failure", "code": "<the deploy code of the last attempt that passed>", "sha": "<the last head dispatched>", "run": "<GitHub run url>", "urls": { "frontend": "...", "api": "...", "health": "..." }, "appliedAt": "...", "destroyAt": "...", "round": 2, "destroyStartedAt": "...", "destroyError": null, "destroyFailures": 0 }`. The last three exist once a destroy has started; a successful destroy clears the error and the count.
   `round` is the round the last attempt was for (spec 38): the card shows a preview only when that is the job's round, since a
   new round's build says nothing about the last one's preview; a failed destroy is always shown, and a record with no `round`
   (an older factory's) always is. A failed attempt keeps the `urls` it got as far as reading.
@@ -1572,7 +1557,7 @@ together (one set of dependencies), and under `factory/` the plugin, `templates`
 `scripts/signin-smoke.mjs`, `factory/infra/cloud` (a deployed factory, applied by hand; see
 [Cloud mode](#cloud-mode-deployed)), and `factory/infra/previews` (the one-time preview setup, applied by hand; see
 [Deploy](#deploy)), with `.env.example` at its root. Previews and `canary` run from either install (spec 16); a tool
-install's canary fingerprint names the package version in place of the deploy code's sources ([Canary](#canary)).
+install's canary `deploy` input names the package version in place of the deploy code's sources ([Canary](#canary)).
 **"Use this template"** on `kamabery/ai-factory` makes
 a fork, whose own plugin and agents run from a checkout install.
 
@@ -1848,12 +1833,12 @@ it writes no specs.
 | `rework <id> <note>` · `discard <id>` (both from `ready` or `blocked`; `discard` also from `backlog` and `canary`) · `merge <id>` · `purge [<id>...]` | the server (human drags, the blocked card's buttons, and **Clear**) |
 | `gate-check <id> [<name>]` (runs the spec's gate commands, or the one named, in the job's work directory exactly as `gate` does, and records nothing on the board; prints the output and exits with the first non-zero code; see [Gate and merge](#gate-and-merge)) · `provenance <id>` (prints this round's template-sourced paths) | the builder, the reviewers, the approver, `/factory run` |
 | `sync-prs` (moves each `ready` job whose PR was merged on GitHub to `done`; prints their ids) | the server (PR sync) |
-| `next` (prints the next runnable approved id, or nothing; nothing while `FACTORY_MAX_JOBS` jobs are in Building, nor at all while any job is flagged `usage-limit`, since the limit holds for every job until that one is resumed; a deployable job is runnable only after a canary pass for the current fingerprint, and `next -NeedsCanary` prints `canary` when that is all that holds it back) · `checkout <id>` (creates the GitHub repo if needed, then clones or reuses `<work>\jobs\<id>` on `factory/<id>`, fetches, and points `factory/base` at the base branch; prints the work directory. It builds on a `factory/<id>` already on GitHub only when the job has a PR, that is, when this board published it; otherwise the branch is another board's job of the same id, and checkout fails with `<owner/name> already has factory/<id>, which this board never published (another board's job?); delete or rename that branch, then approve the job again`, before anything is built or pushed) · `publish <id>` (`ready` or `blocked`: pushes `factory/<id>` and opens the job's PR if it has none; prints the PR url) · `set-cost <id> <usd> <ms>` | the runner |
+| `next` (prints the next runnable approved id, or nothing; nothing while `FACTORY_MAX_JOBS` jobs are in Building, nor at all while any job is flagged `usage-limit`, since the limit holds for every job until that one is resumed; `next -NeedsCanary` prints `canary` while `canary.json` says `retry`) · `checkout <id>` (creates the GitHub repo if needed, then clones or reuses `<work>\jobs\<id>` on `factory/<id>`, fetches, and points `factory/base` at the base branch; prints the work directory. It builds on a `factory/<id>` already on GitHub only when the job has a PR, that is, when this board published it; otherwise the branch is another board's job of the same id, and checkout fails with `<owner/name> already has factory/<id>, which this board never published (another board's job?); delete or rename that branch, then approve the job again`, before anything is built or pushed) · `publish <id>` (`ready` or `blocked`: pushes `factory/<id>` and opens the job's PR if it has none; prints the PR url) · `set-cost <id> <usd> <ms>` | the runner |
 | `set-stage <id> <to> [-By] [-Reason] [-Detail] [-Session]` · `set-review <id> <role> <state>` · `read-reviews <id>` · `read-sre <id>` (spec 27; see [The SRE stage](#the-sre-stage)) · `read-decision <id>` · `gate <id>` | `/factory run` |
 | `deploy <id>` (deploy only) · `deploy-log <id>` (prints the last failed attempt's log) · `deploy-fix <id> -File <diagnosis>` · `block <id> -Detail <line>` (both deploy only, after a failed attempt) | `/factory run`, the devops agent (`deploy-log` also the approver) |
 | `redeploy <id>` (`blocked` from `deploy`, or `ready` from `deploy` before `blocked` existed: back to Approved with `resume: deploy` and a fresh attempt budget once the cause is fixed; the runner resumes it at deploy) | the server (**Retry deploy**), a human |
 | `resume <id> [-By watchdog]` (`ready` or `blocked` with flag `usage-limit`: back to Approved, to continue its claude session in the stage it stopped in) | the server (**Resume**, and its watchdog after `resetsAt`), a human |
-| `canary [-Force] [-Full] [-Retry] [-Due]` (see [Canary](#canary)) | the runner (before a deployable job), the server (**Run canary**; `-Due` for the due chip), a human |
+| `canary [-Force] [-Full] [-Retry] [-Due]` (see [Canary](#canary)) | the runner (a queued retry), the server (**Run canary**; `-Due` for the due chip), a human; `deploy` runs the same in process |
 | `destroy <id>` (any stage; a no-op without a preview) · `qa-login <id>` (prints the preview's QA user and password) | the server (**Tear down**, **QA login**), and `merge`/`discard` |
 | `check telemetry <id> [-Read <path>] [-Event <type> -Writes <file>]` (re-runs [deploy step 7b](#deploy) against the job's live preview, writing nothing to the board; see `factory check telemetry` above) · `query telemetry <id> -File <kql>` (one read-only query of its Application Insights) · `probe dependency <id> [-Restore]` (the advisory dependency probe; see above) | a human, the SRE agent (spec 27) |
 | `screens <id> -File <json>` (spec 38): signs in to the live preview as the QA user and takes each screen of the file ([The SRE stage](#the-sre-stage)) there and in the job's prototype, into `round-<n>/screens/`; prints `screen: <path>` for each picture and `problem: <name> <side>: <why>` for a step it could not take (the picture is taken all the same). It writes nothing to the board. Refused without a prototype, a live preview with a front end, or a well-formed file; exit 1 when the sign-in fails | the ui-reviewer |
@@ -2026,8 +2011,7 @@ when deploys are on and it is not a bootstrap.
 **Nothing to preview.** A target whose job clone has neither `IaC/` nor `.aspirestarter.json` (a plain
 console app or library) has nothing the author pass can deploy. With deploys on, `read-reviews` moves
 its all-PASS job straight to `approve` and appends a `note` event "deploy skipped: the target has no
-IaC/ and no .aspirestarter.json (nothing to preview)". The queue still holds it for a canary, as it
-decides before any clone exists.
+IaC/ and no .aspirestarter.json (nothing to preview)".
 
 **Settings** (`.env`, read like a secret: into a local variable, never into the environment of
 anything but the one child process that needs it, never logged):
@@ -2089,6 +2073,7 @@ factory/infra/previews first` and exits 1, changing nothing.
    aspire-addon infra adopt in it and merge that to main (docs/DEPLOY.md, "Moving a target off HCP Terraform")`, and exits 1.
 0b. When the preview is `destroying` and that destroy started less than 90 minutes ago, `deploy` waits for it, with the board
    lock released: `sweep` may have just taken an expired preview.
+0c. Runs the [canary](#canary) first when "When one runs", case 1, says so. No attempt is counted for it.
 1. Refuses when `deploy.attempts` is already 5. Increments `attempts`, sets `status: applying`.
    **Wake (spec 24):** when [`platform status`](#the-platform) is not `awake`, it sets `status: waking` instead,
    runs `platform start` within the attempt, and then sets `status: applying`. A start that fails is a failed attempt (step 9). A `status` of `waking`, like
@@ -2253,12 +2238,12 @@ which owns that app and holds Graph's `Application.ReadWrite.OwnedBy`, so it can
    `deploy-<a>.log` then ends with a `## Telemetry` section: the app id, the read step's lines, each poll's result and
    the elapsed time. A pass or a skip leaves the same lines in `jobs/<id>/telemetry-<a>.log`. Locally `az` runs as the
    signed-in user; the cloud board's identity has `Monitoring Reader` on the subscription (`factory/infra/cloud`).
-8. Success: records `status: up`, the head `sha`, `appliedAt`, appends a `deploy`
+8. Success: records `status: up`, the head `sha`, `appliedAt`, the deploy code's hash as `code`, appends a `deploy`
    event, **moves the job to `sre`** when it qualifies for [the SRE stage](#the-sre-stage), else **to `approve`** with
    a `note` (`sre skipped: <why>`), and prints the urls.
 9. Failure: writes `deploy-<a>.log` (the failed GitHub jobs' logs, Terraform's among them, then the smoke results if it got that far), records
    `status: failed`, keeps the last `sha` that was pushed (a `destroy` needs it),
-   appends a `deploy` event, and exits 1 - or, when that was attempt 5, moves the job to `blocked`
+   appends a `deploy` event, runs the canary when "When one runs", case 2, says so, and exits 1 - or, when that was attempt 5, moves the job to `blocked`
    with flag `deploy-failed`. The preview is left up either way, for diagnosis.
 
 **The shell limit.** A deploy can run for up to an hour, and Claude Code cuts a shell call off at 10
@@ -2354,8 +2339,8 @@ the missing setting.
 
 The deploy path is tested against stubs, and stubs encode our assumptions about GitHub, Azure and
 Terraform. The **canary** tests the real thing: it deploys a fresh scaffold of the current templates
-end to end, records the result, then tears it down. Deployable jobs wait until a canary has passed for the current
-inputs. (J-019 used up all three of its attempts on three bugs - an OIDC subject format, a
+end to end, records the result, then tears it down. Every deployable job proves itself on its own preview, so the canary
+runs only when it can tell more than that: see "When one runs" below. (J-019 used up all three of its attempts on three bugs - an OIDC subject format, a
 credential that already existed, provider auth in the template - and a canary would have found each
 one before any real job paid for it.)
 
@@ -2369,28 +2354,51 @@ its scaffold's `IaC/envs/ephemeral.tfvars` as the `entra_external_*` variables, 
 commits itself, and refuses before anything deploys when one is missing (canary 15 failed its
 apply, and then its destroy, without them).
 
-**Fingerprint.** A SHA-256 over what the deploy path depends on: the .NET deploy code
-(`src/factory/Factory.Cli/DeployService.cs`, `CanaryService.cs`, `TelemetryProof.cs` (spec 26) and `FlagRegister.cs` (spec 28), `src/factory/Factory.Store/PreviewState.cs`,
-`GitHubClient.cs` and `ToolRunner.cs`, each hashed with its line endings as LF, so a checkout on Windows and one on Linux
-agree; before spec 12 these were `deploy.ps1`, `hcp.ps1` and `github.ps1`, so a canary recorded then no
-longer counts and the first deployable job after cutover waits for a fresh pass; a tool install, which has no
-sources, has the one line `factory <package version>` in their place); the template workspace's `IaC/` and `base-project/.github/workflows/deploy.yml`; the
-template pack as built (`artifacts/nupkg/*.nupkg`, which is what gets installed); and the canary's own
-settings. All of it is read from this machine, so a fingerprint waits on nothing. A changed `previews-env` setting does not
-change it; run the canary by hand after one.
+**Inputs.** Three SHA-256 hashes say what a canary proved. All are read from this machine:
+
+- `infra`: the templates' infrastructure. The entries of the template packs (`artifacts/nupkg/*.nupkg`, which is what gets
+  installed) under `IaC/`, `.github/workflows/` and `.github/scripts/`, and each `Dockerfile`; not Markdown, not tests
+  (`*.tftest.hcl`, `*.test.sh`).
+- `templates`: every entry of those packs but NuGet's own metadata and debug symbols.
+- `deploy`: the factory's deploy code (`src/factory/Factory.Cli/DeployService.cs`, `CanaryService.cs`, `TelemetryProof.cs` and
+  `FlagRegister.cs`, `src/factory/Factory.Store/PreviewState.cs`, `GitHubClient.cs` and `ToolRunner.cs`), each hashed with its line
+  endings as LF, so a checkout on Windows and one on Linux agree; a tool install, which has no sources, has the one line
+  `factory <package version>` in their place.
+
+A pack is hashed by its entries' names and contents, never as a file: a `.nupkg` holds its build times, so a rebuild with nothing
+changed would differ. `fingerprint` in `canary.json` is `sha256:` and a hash of the three. A changed `previews-env` setting changes
+none of them: run `factory canary -Force` after one.
+
+**When one runs (spec 41).** Nothing waits for a canary before it builds. `factory deploy` runs one in two cases:
+
+1. **Before a new app's first deploy, when the templates' infrastructure is not proven:** the target's `deploy.yml` has no
+   successful run (`GET /repos/<t>/actions/workflows/deploy.yml/runs?status=success`, a 404 included), and `infra` differs from the
+   newest pass's. Any other job goes straight to its deploy, one that adds a resource included.
+2. **After a failed attempt that may be the factory's fault:** the deploy code is not proven (`deploy` is neither the newest pass's nor
+   the `deploy.code` of any job on the board, which a successful attempt records); or `templates` differs from the newest pass's and
+   the job uses the templates, which is so for an app's first deploy and for a job whose diff touches `IaC/` or `.github/`.
+
+While it runs the job stays in `deploy` with `deploy.status: canary`, and `canary.json` names the job and the reason (`job`, `why`).
+**It passes:** in case 1 the attempt starts; in case 2 the attempt counts as failed and the devops agent goes on. **It fails,** or is
+refused: the job moves to `blocked` with flag `canary-failed` and the canary's error, no attempt used (case 2 gives its attempt back).
+The human fixes the cause and clicks **Retry deploy**.
+
+One canary at a time: a job that needs one while another runs waits for that run and takes its result. A deploy whose process died while its
+canary ran (`deploy.status` still `canary`) runs the canary again when it is resumed, and `deploy.canaryFor` (`deploy` or `failure`)
+says which of the two cases it was in.
 
 A canary runs on the [shared platform](DEPLOY.md#the-shared-platform), as a real job's preview does.
 **`-Full`** adds `use_platform = false` to the scaffold's `ephemeral.tfvars`, so it builds the whole
 stack. That is the only thing that still proves a from-scratch create, which dev and staging rely on.
 Run it by hand after changing template IaC. It takes about 61 minutes (31 before its result), runs
-even when up to date, and records `full: true`. If it fails, deployable jobs wait as for any canary.
+even when up to date, and records `full: true`. If it fails, no job waits for it.
 
 **`factory canary -Due`** runs nothing and takes no lock: it prints `{ due, reasons, typicalMinutes }` as JSON (see "Why
 it is due" above) and exits 0.
 
 **`factory canary [-Force] [-Full]`** - one run at a time (`canary.lock`, as `runner.lock`):
 
-1. Computes the fingerprint. Without `-Force`, when `canary.json` already records a pass for it,
+1. Computes the inputs. Without `-Force`, when `canary.json` already records a pass for the same `fingerprint`,
    prints `canary: up to date` and exits 0. Otherwise it waits for the last canary's teardown, which
    still holds `j000`; a teardown that started over 90 minutes ago is taken to have died.
 1a. Wakes the platform when it is not `awake` (phase `wake`), as `deploy` does.
@@ -2422,24 +2430,16 @@ retries it.
   "teardown": { "status": "destroying" | "down" | "failed", "error": null | "<first error line>", "startedAt": "...", "failures": 0 },
   "version": "0.4.2", "phase": null | "wake" | "scaffold" | "deploy" | "smoke" | "signin" | "telemetry",
   "deploy": null | { "done": 1, "total": 3 }, "run": null | "<the deploy workflow run's html_url>",
-  "inputs": { "deploy": "<sha256>", "templates": "<sha256>", "settings": "<sha256>" },
+  "job": null | "J-012", "why": null | "a new app's first deploy, and the templates' infrastructure changed",
+  "inputs": { "infra": "<sha256>", "templates": "<sha256>", "deploy": "<sha256>" },
   "passes": [ { "n": 3, "version": "0.4.2", "inputs": { ... }, "startedAt": "...", "finishedAt": "..." } ] }
 ```
 
-**Why it is due (spec 22).** The fingerprint's lines come in three groups, in this order: `deploy` (the deploy code's
-lines, or a tool install's `factory <version>` line), `templates` (the `IaC/`, `deploy.yml` and `.nupkg` lines),
-and `settings` (the `canary` line). `inputs` holds a SHA-256 of each group's lines, joined
-by `\n` as in the fingerprint, which is unchanged: a pass recorded before spec 22 still counts. `version` is the
-factory package version that ran. `passes` is the last five passes, newest first, carried over from the last record
-by each run and prepended on a pass.
-
-`reasons` says why a canary is due, against the newest entry in `passes`:
-- no `passes` and no pass recorded: `no pass on record`;
-- no `passes`, but a pass recorded before spec 22: `inputs changed since pass #<n>`;
-- otherwise, in group order, one line per group whose hash differs: `deploy code changed since pass #<n>`
-  (`factory <old> → <new>` when both versions are known and differ, which is how a tool install's deploy group
-  changes), `templates changed since pass #<n>`,
-  `canary settings changed since pass #<n>`.
+**Why it is due (spec 22).** `version` is the factory package version that ran. `passes` is the last five passes, newest first, carried over
+from the last record by each run and prepended on a pass. A canary is **due** when deploys are on, none is running, and `infra` differs
+from the newest pass's: the next new app's first deploy will run one. `reasons` says why: `no pass on record`, or `the templates'
+infrastructure changed since pass #<n>`. A pass from before spec 41 recorded no `infra`, so it reads as changed once.
+The **typical duration** is the median of `finishedAt - startedAt` over `passes`, in whole minutes, or 15 with fewer than three passes.
 
 **Phases (spec 22).** While a canary runs, `phase` says where it is: `wake` (spec 24: only when
 [`platform status`](#the-platform) is not `awake`; `platform start` runs, and a start that fails fails the canary),
@@ -2454,25 +2454,14 @@ once it finishes. The teardown that follows shows in `teardown`. With shared fil
 ends, so a dashboard in another container sees the phases; an upload that fails is ignored, since the next save or
 the command's own push sends it again.
 
-A canary is **due** when deploys are on, no canary is running (`status` is not `running`), and `canary.json` records
-no pass for the current fingerprint. A failed or `retry` record for it is due too. The **typical duration** is the
-median of `finishedAt - startedAt` over `passes`, in whole minutes, or 15 with fewer than three passes.
+**A failed canary is not retried automatically,** because each run costs real Azure time. **Run canary** on the banner runs
+`canary -Force`. In a deployed factory ([Cloud mode](#cloud-mode-deployed)) it runs `canary -Retry` instead, then starts the runner: the
+canary runs in a runner execution, never in the dashboard's container. `canary -Retry` runs nothing: when `canary.json` records a
+failure it sets `status` to `retry` and prints `canary: retry queued`, else `canary: nothing to retry`. `next -NeedsCanary` prints
+`canary` while `status` is `retry`, and the runner then runs it before taking a job.
 
-**The gate (the `canary` stage, spec 22).** `next` takes from the `approved` and `canary` stages together, oldest
-`approvedAt` first, and does not return a deployable job unless `canary.json` records a pass for the current
-fingerprint. When it does not, the runner runs `canary` itself (logging `canary pass` or `canary failed: <error>`)
-before taking that job. A `canary` that starts a run (not one that is up to date or refused) first moves every
-deployable job in `approved` to `canary` (`by: runner`), under the board lock, so they wait in the Canary column
-for that one run; one approved while it runs waits in Approved. After a pass, the runner takes the `canary` jobs in
-order, each `canary → build` (or the stage its `resume` names). On a failure they stay in `canary`, shown red,
-and the runner takes only jobs that are not deployable (bootstraps); the dashboard shows a banner with the error
-and **Run canary**, and a `canary` card the same. A failed canary is not retried automatically, because each run costs
-real Azure time; the human fixes the cause and clicks **Run canary** (`canary -Force`), and the
-watchdog starts the runner once it passes. In a deployed factory ([Cloud mode](#cloud-mode-deployed)) **Run canary** runs
-`canary -Retry` instead, then starts the runner: the canary runs in a runner execution, which the runner's own
-step 1 starts, never in the dashboard's container. `canary -Retry` runs nothing: when `canary.json` records a
-failure it sets `status` to `retry` (so the canary is wanted again for that fingerprint) and prints
-`canary: retry queued`, else `canary: nothing to retry`.
+**The `canary` stage (spec 22) is retired.** No job enters it. A job an older factory left there is taken from the queue as one in
+`approved` is.
 
 **`factory qa-login <id>`** works while the preview is `up` or its last deploy `failed` (spec 38: a failed sign-in is when a
 human needs it; the card then offers **Launch** and **QA login** too, if the attempt got as far as the addresses). It prints `qa_user` and `qa_password` from the preview's outputs (the
@@ -2506,7 +2495,7 @@ it waits for the write before it, then holds only its own job. Meanwhile any oth
 | `POST /api/jobs/<id>/redeploy` | `redeploy` | **Retry deploy** on a blocked card; starts the runner |
 | `POST /api/jobs/<id>/resume` | `resume` | **Resume** on a card flagged `usage-limit`; starts the runner |
 | `POST /api/canary` | `canary -Force`, started detached | **Run canary** on the canary banner; 409 while `canary.lock` is held. The banner reads `/state/canary.json` and shows the error and the log link |
-| `GET /api/canary` | `canary -Due` | `{ due, reasons, typicalMinutes }` (see [Canary](#canary), "Why it is due"): the due chip. The fingerprint hashes a few hundred files, so the server caches the answer for 60 s; with deploys off `canary -Due` prints `{ due: false, reasons: [], typicalMinutes }` without computing one |
+| `GET /api/canary` | `canary -Due` | `{ due, reasons, typicalMinutes }` (see [Canary](#canary), "Why it is due"): the due chip. The inputs hash a few hundred files, so the server caches the answer for 60 s; with deploys off `canary -Due` prints `{ due: false, reasons: [], typicalMinutes }` without computing one |
 | `GET /api/platform` | `platform status` | `{ ok, message }`, the message being the status word: the platform chip. Cached 30 s, and dropped by the two writes below; with deploys off `{ ok: false }` and the chip is not shown |
 | `POST /api/platform/start` | `platform start`, started detached | **Start** on the chip; answers at once, and the chip shows `starting` until the status says `awake` |
 | `POST /api/platform/sleep` | `platform sleep` | **Sleep** on the chip; a `platform busy` refusal is shown sticky, as a refused approval is |
@@ -2550,7 +2539,7 @@ session, or for an idea that a session created, reopens the session panel. An id
 CLI session shows the command that resumes it.
 
 "Starts the runner" means: spawn `factory runner` detached, unless `runner.lock` is held. The
-[watchdog](#runner) also starts it when Approved or Canary is not empty and no live runner holds the lock. The claude
+[watchdog](#runner) also starts it when a job is `approved` (or left in `canary`) and no live runner holds the lock. The claude
 command is taken from `$env:FACTORY_CLAUDE_CMD` (a program and its leading arguments, see
 [Implementations](#implementations)) when it is set, so tests spend no tokens.
 
@@ -2625,7 +2614,7 @@ process with that many slots, so `runner.lock` still holds one PID:
 - While a slot is free and a job is running, the runner asks `next` again every 10 seconds, so a new approval starts beside it.
 - A `usage-limit` starts nothing new. The jobs already running finish, or are flagged themselves, and then the drain ends. Each
   flagged job is resumed on its own.
-- The canary runs one at a time, on its own: running jobs go on, and nothing new is taken until it ends.
+- The canary runs one at a time ([Canary](#canary)): a job's deploy runs it beside the other jobs, and a queued retry takes nothing new until it ends.
 - A take refused while another job runs is logged (`take <id> refused`) and asked again; with none running it ends the drain.
 - The runner exits only when every job it started has ended.
 - `runner --one` (a deployed factory's job execution) has one slot whatever the setting.
@@ -2635,10 +2624,8 @@ The runner drains the Approved queue, oldest approval first, then the evaluation
 `runner.lock` (an exclusive file create holding its PID). It takes over a lock whose PID is no
 longer running. Otherwise it loops:
 
-1. `factory next -NeedsCanary`. If it prints `canary`, the runner runs `factory canary` (which moves the
-   deployable approved jobs to `canary` first) and
-   logs the outcome; after a pass it goes back to step 1, after a failure it takes only what plain
-   `next` returns. If nothing comes back, it deletes the lock and exits.
+1. `factory next -NeedsCanary`. If it prints `canary` (a queued retry), the runner runs `factory canary`,
+   logs the outcome and goes back to step 1, with plain `next` from then on. If nothing comes back, it deletes the lock and exits.
 2. It calls `factory set-stage <id> build -By runner` (or the stage named by the job's `resume`), then `factory checkout <id>`, which
    creates the GitHub repo if needed and clones or reuses `<work>\jobs\<id>` on `factory/<id>` (the
    pushed branch when the job is reworked, otherwise a new one from `origin/main`). It then fetches
@@ -2777,7 +2764,7 @@ deploy**, **Resume**, the watchdog, `runner --one` itself) starts one execution 
 `started runner execution <name>`. The watchdog then counts the runner as alive while the `runner` lease is held (a
 row in `Leases`), or for 3 minutes after it started an execution (a container's start), not by `runner.lock`'s PID,
 which is in another container. Nor does it start one while `next -NeedsCanary` prints nothing (a job held by a
-failed canary, say): an execution would only drain and exit, each one billed. A second execution that finds the lease
+usage limit, say): an execution would only drain and exit, each one billed. A second execution that finds the lease
 held exits 0, as a second runner does.
 
 **Sign-in.** Easy Auth (Microsoft Entra, an app registration with assignment required) stands in front of the

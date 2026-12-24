@@ -249,6 +249,13 @@ public sealed partial class GitHubStubApp(string gitBase, string login, int port
                 .OrderByDescending(r => r["id"]!.GetValue<int>()).ToList();
             return StubReply.Json(200, new JsonObject { ["total_count"] = list.Count, ["workflow_runs"] = new JsonArray([.. list.Select(r => r.DeepClone())]) });
         }
+        // Has the app deployed before (spec 41)? Its successful deploy runs, or <owner>/<name>.deployed says so.
+        if (method == "GET" && rest == "/actions/workflows/deploy.yml/runs")
+        {
+            var deploys = runs.Select(kv => kv.Value!.AsObject()).Count(r => Str(r["repo"]) == $"{o}/{n}" && Str(r["environment"]) is { Length: > 0 }
+                && (q["status"].ToString().Length == 0 || Str(r["conclusion"]) == q["status"].ToString()));
+            return StubReply.Json(200, new JsonObject { ["total_count"] = deploys + (File.Exists(Path.Combine(GitBase, o, n + ".deployed")) ? 1 : 0), ["workflow_runs"] = new JsonArray() });
+        }
         if (method == "GET" && RunById().Match(rest) is { Success: true } rm)
         {
             if (runs[rm.Groups[1].Value] is not JsonObject r) return StubReply.Message(404, "Not Found");
