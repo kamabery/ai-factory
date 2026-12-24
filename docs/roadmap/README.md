@@ -6,20 +6,19 @@ session can pick up one at a time. The rationale and the decisions table live in
 
 ## Where things stand (2026-12-24)
 
-**36 of the 42 specs in the run order are done.** Left: 37, 39 and 40, which are one piece of work in two PRs, with 41 (fewer canaries) built in between; then 33, native app previews; then 35, the cloud release. The follow-ups come after it (Kurt, 2026-12-24).
+**37 of the 43 specs in the run order are done.** Left: 41 (fewer canaries), built; 42, a small fix to the telemetry check; the rest of 37 and 40, whose board and session window are merged; then 33, native app previews; then 35, the cloud release. The follow-ups come after it (Kurt, 2026-12-24).
 
 ### Left to do, in order
 
 | | What | State |
 | --- | --- | --- |
-| 1 | **The board** (37's board half, [39](39-columns-when-used.md), and U8 to U10 of 40): wider cards, columns only when used, an info icon on each, no Approved column, Open preview and Merge on a ready card | Built; waits for Kurt to merge https://github.com/kamabery/ai-factory/pull/67 |
-| 2 | **The windows, built so far** ([37](37-board-ux.md), [40](40-one-idea-one-window.md)): the document beside the conversation, what a running turn is writing, Approve prototype on the card, and the move to the Epics page shown | Built on `feature/40-idea-and-job-windows`, on the local board; not pushed |
-| 3 | **A canary only when it can tell us something** ([41](41-canary-when-needed.md)): jobs build at once and prove themselves on their own preview; a canary runs before a new app's first deploy when the templates' infrastructure changed, or to explain a failed deploy | Built 2026-12-24; its own PR after 1 and 2 |
-| 4 | **The windows, the rest** ([40](40-one-idea-one-window.md), U1 to U4): one card and one window per idea; the conversation stays open on "Not yet"; a session for an idea without one; jobs link back to their idea; the job window's new layout; then one real idea taken through it | Not started |
-| 5 | **Native app previews** ([33](33-maui-previews.md)): a MAUI app's job is run on an Android emulator, and its build installs straight onto Kurt's phone, with no Play Store. Local board only: it needs an emulator | Drafted; to grill first |
-| 6 | **The cloud release** ([35](35-spec34-followups.md)), after everything else: one decision first (gates that need Docker, on a board without it), then the release image, the cloud root's apply, `@cloud`, and one live job that proves flags, events, the SRE agent and evals there | Not started |
+| 1 | **A canary only when it can tell us something** ([41](41-canary-when-needed.md)): jobs build at once and prove themselves on their own preview; a canary runs before a new app's first deploy when the templates' infrastructure changed, or to explain a failed deploy | Built 2026-12-24, on the local board; its PR waits for the live proof on J-068 |
+| 2 | **The telemetry check for an app whose main page is `/`** ([42](42-telemetry-check-home-page.md)): it names the API resource apart from the page, so an app needs no route only for the check | Drafted; to grill first |
+| 3 | **The windows, the rest** ([40](40-one-idea-one-window.md), U1 to U4): one card and one window per idea; the conversation stays open on "Not yet"; a session for an idea without one; jobs link back to their idea; the job window's new layout; then one real idea taken through it | Not started |
+| 4 | **Native app previews** ([33](33-maui-previews.md)): a MAUI app's job is run on an Android emulator, and its build installs straight onto Kurt's phone, with no Play Store. Local board only: it needs an emulator | Drafted; to grill first |
+| 5 | **The cloud release** ([35](35-spec34-followups.md)), after everything else: one decision first (gates that need Docker, on a board without it), then the release image, the cloud root's apply, `@cloud`, and one live job that proves flags, events, the SRE agent and evals there | Not started |
 
-The cloud board runs ai-factory 0.4.5, so it has the specs up to 26. Everything from 27 on is proven on the local board only, until 6; 33 stays local after it.
+The cloud board runs ai-factory 0.4.5, so it has the specs up to 26. Everything from 27 on is proven on the local board only, until 5; 33 stays local after it.
 
 ### After the cloud release
 
@@ -72,11 +71,12 @@ are merged. "Done (local)" is proven on the local board, and reaches the cloud b
 | 32 | [Epics: when an idea is one (the grill decides), and a page of their own off the board](32-epics-page.md) | Done (local) | 5 | 28 | 1–2 sessions |
 | 29 | [Integration events from the spec: an `- Events:` line, `factory check events`, and CloudEvents on the trace](29-cloudevents.md) | Done (local) | 5 | 28 (+ template-projects specs/cloudevents-asyncapi.md, merged) | 2 sessions |
 | 30 | [New UI through the factory uses the Frontend Design skill, with a Prototype stage](30-frontend-design-skill.md) | Done (local) | 5 | 27 (+ a template-projects half) | 2–3 sessions |
-| 37 | [Wider cards, one place to scroll, and a UI that follows an action from Epics to the board: several prototypes, then the layout](37-board-ux.md) | Board half built, in PR #67; windows under way | 5 | 30 | not estimated |
+| 37 | [Wider cards, one place to scroll, and a UI that follows an action from Epics to the board: several prototypes, then the layout](37-board-ux.md) | Board (PR #67) and session window (PR #68) merged; the job window is left, with 40 | 5 | 30 | not estimated |
 | 38 | [The gaps the first prototyped repo found: clear causes, no frozen merges, no repeated questions](38-first-run-gaps.md) | Done (local) | 5 | 30 | not estimated |
-| 39 | [Prototype and Canary columns only when a card will use them, and an info icon that explains every phase](39-columns-when-used.md) | Built, in PR #67 | 5 | 22, 30 | not estimated |
+| 39 | [Prototype and Canary columns only when a card will use them, and an info icon that explains every phase](39-columns-when-used.md) | Done (local) | 5 | 22, 30 | not estimated |
 | 40 | [One idea, one card, one window: session, brief, prototype and specs as a single flow](40-one-idea-one-window.md) | Under way | 5 | 21, 30 | not estimated |
 | 41 | [A canary only when it can tell us something](41-canary-when-needed.md) | Built 2026-12-24, not merged | 5 | 22, 39 | not estimated |
+| 42 | [The telemetry check works for an app whose main page is `/`](42-telemetry-check-home-page.md) | Drafted 2026-12-24, not grilled | 5 | 26, 27 (+ a template-projects half) | not estimated |
 | 31 | [More than one job building at a time](31-parallel-jobs.md) | Done (local; its cloud part is not scheduled) | 5 | 30 | 2 sessions |
 | 36 | [The factory writes a job's eval when it moves to Done](36-eval-on-done.md) | Done (local) | 5 | - | not estimated |
 | 34 | [Leave HCP Terraform: state in Azure Blob Storage, runs in GitHub Actions](34-leave-hcp-terraform.md) | Done (local) | 5 | - | not estimated |
