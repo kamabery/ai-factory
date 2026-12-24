@@ -1,19 +1,40 @@
 // The board's rules, as the old page applied them (contract, "Board columns and stages", "Blocked", "Deploy").
-import type { Canary, FactoryEvent, Job } from './types'
+import type { Canary, CanaryDue, FactoryEvent, Job } from './types'
 
-export type Column = { key: string; label: string; stages?: string[] }
+/** `info` is what its info button says: what happens in the column, and whose move it is (spec 39). */
+export type Column = { key: string; label: string; info: string; stages?: string[] }
 
 export const COLUMNS: Column[] = [
-  { key: 'ideas', label: 'Ideas' },
-  { key: 'prototype', label: 'Prototype' },
-  { key: 'approved', label: 'Approved', stages: ['approved'] },
-  { key: 'canary', label: 'Canary', stages: ['canary'] },
-  { key: 'building', label: 'Building', stages: ['build', 'review', 'deploy', 'sre', 'approve', 'gate', 'blocked'] },
-  { key: 'ready', label: 'Ready for review', stages: ['ready'] },
-  { key: 'done', label: 'Done', stages: ['done'] },
+  { key: 'ideas', label: 'Ideas',
+    info: 'Ideas being talked through with Claude and turned into specs. Your move: answer its questions, then approve each spec.' },
+  { key: 'prototype', label: 'Prototype',
+    info: 'Claude is making a clickable mock-up of the screens, before any real code. Your move: open it, then approve it or ask for changes.' },
+  { key: 'canary', label: 'Canary', stages: ['canary'],
+    info: 'A test deployment of a sample app, to prove deploying works before your job relies on it. Nothing for you to do unless it fails.' },
+  { key: 'building', label: 'Building', stages: ['approved', 'build', 'review', 'deploy', 'sre', 'approve', 'gate', 'blocked'],
+    info: 'A card marked Approved is waiting its turn and says what for. Then agents write the code, review it, deploy a preview when the job has one, and run the final checks. Your move only if a card is blocked.' },
+  { key: 'ready', label: 'Ready for review', stages: ['ready'],
+    info: 'Built and checked. Your move: try it, then merge it, or drag it back to Building with a note.' },
+  { key: 'done', label: 'Done', stages: ['done'],
+    info: 'Merged. Clear removes the finished cards that have been evaluated.' },
 ]
+
+/** Whether a job is one whose preview the factory deploys, and so waits for a canary. */
+const deployable = (j: Job, deploys: boolean | undefined) => !!deploys && j.kind !== 'bootstrap'
+
+/** The columns on the board now, in order: Prototype and Canary only while a card is in them or will be (spec 39). */
+export function shownColumns({ phases, jobs, canary, due, deploys }: {
+  phases: (string | undefined)[]; jobs: Job[]; canary: Canary | null; due: CanaryDue | null; deploys: boolean | undefined
+}): string[] {
+  const needed = !!due?.due || canary?.status === 'running' || canary?.status === 'failed'
+  const shown: Record<string, boolean> = {
+    prototype: phases.includes('prototype'),
+    canary: jobs.some((j) => j.stage === 'canary' || (needed && j.stage === 'approved' && deployable(j, deploys))),
+  }
+  return COLUMNS.map((c) => c.key).filter((k) => shown[k] ?? true)
+}
 /** Where a card may be dropped, by its stage: the columns that light up while it is dragged. */
-export const DROP_TARGETS: Record<string, string[]> = { ready: ['approved', 'done'] }
+export const DROP_TARGETS: Record<string, string[]> = { ready: ['building', 'done'] }
 export const ROLES = ['security', 'code', 'ux', 'ui']
 export const NODES: (string | string[])[] = ['spec-writer', 'builder', ['security-reviewer', 'code-reviewer', 'ux-reviewer', 'ui-reviewer'], 'devops', 'sre', 'approver', 'gate']
 /** Stages that are building. Blocked waits in Building but is not building. */
@@ -42,6 +63,16 @@ export function elapsed(j: Job, now: number): string {
 
 const queueOrder = (a: Job, b: Job) => String(a.approvedAt ?? '').localeCompare(String(b.approvedAt ?? '')) || a.id.localeCompare(b.id)
 
+/** Building's cards: the approved queue first, in the order it is taken, then the rest as the board has them. */
+export const approvedFirst = (jobs: Job[]) =>
+  [...jobs.filter((j) => j.stage === 'approved').sort(queueOrder), ...jobs.filter((j) => j.stage !== 'approved')]
+
+/** How many reviews passed when every one did (the SRE's too, when it ran), else 0. */
+export function reviewsPassed(j: Job): number {
+  const all = [...ROLES.map((r) => j.reviews?.[r]), ...(j.sre ? [j.sre] : [])]
+  return all.every((v) => v === 'PASS') ? all.length : 0
+}
+
 /** What an approved job waits on, by the rules `next` applies. */
 export function waitReason(j: Job, jobs: Job[], canary: Canary | null, deploys: boolean | undefined, maxJobs = 1): string {
   const building = jobs.filter((x) => BUILDING.includes(x.stage))
@@ -49,7 +80,7 @@ export function waitReason(j: Job, jobs: Job[], canary: Canary | null, deploys: 
   if (evaluating && building.length < maxJobs && building.length + 1 >= maxJobs) return `waiting: evaluating ${evaluating.id}`
   if (building.length >= maxJobs) return `waiting: ${building.map((x) => x.id).join(', ')} ${building.length > 1 ? 'are' : 'is'} building`
   if (canary?.status === 'running') return 'waiting: deploy canary'
-  const held = (x: Job) => canary?.status === 'failed' && !!deploys && x.kind !== 'bootstrap'
+  const held = (x: Job) => canary?.status === 'failed' && deployable(x, deploys)
   if (held(j)) return 'held: deploy canary failed'
   const limited = jobs.find(usageLimited)
   if (limited) return `held: usage limit on ${limited.id}`
@@ -94,9 +125,9 @@ export function activeAgents(events: FactoryEvent[], jobs: Job[]): Record<string
   return byAgent
 }
 
-/** A card dropped on a column: nothing on its own column, the rework note from Ready to Approved, else a move. */
+/** A card dropped on a column: nothing on its own column, the rework note from Ready to Building, else a move. */
 export function dropAction(stage: string, to: string): 'none' | 'rework' | 'move' {
   if (COLUMNS.find((c) => c.key === to)?.stages?.includes(stage)) return 'none'
-  if (stage === 'ready' && to === 'approved') return 'rework'
+  if (stage === 'ready' && to === 'building') return 'rework'
   return 'move'
 }

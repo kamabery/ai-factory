@@ -5,12 +5,14 @@ import { test, expect } from '@playwright/test';
 const header = process.env.FACTORY_CLOUD_HEADER ?? 'cloud · foundry';
 
 test.describe('a deployed board', { tag: '@cloud' }, () => {
-  test('loads signed in, names its run mode, and has the six columns, Canary among them', async ({ page }) => {
+  test('loads signed in, names its run mode, and has the columns that always show, in order', async ({ page }) => {
     await page.goto('/');
     await expect(page.locator('#mode')).toHaveText(header);
-    await expect(page.locator('[data-column]')).toHaveCount(7);
-    expect(await page.locator('[data-column]').evaluateAll((cs) => cs.map((c) => (c as HTMLElement).dataset.column)))
-      .toEqual(['ideas', 'prototype', 'approved', 'canary', 'building', 'ready', 'done']);
+    await expect(page.locator('[data-column="done"]')).toBeVisible();
+    // Prototype and Canary come and go with the cards that need them (spec 39).
+    const columns = await page.locator('[data-column]').evaluateAll((cs) => cs.map((c) => (c as HTMLElement).dataset.column));
+    expect(columns.filter((c) => c !== 'prototype' && c !== 'canary')).toEqual(['ideas', 'building', 'ready', 'done']);
+    expect(['ideas', 'prototype', 'canary', 'building', 'ready', 'done'].filter((c) => columns.includes(c))).toEqual(columns);
   });
 
   test('its API answers: the board, the idea config, and why a canary is due', async ({ page }) => {

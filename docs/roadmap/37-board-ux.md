@@ -1,6 +1,6 @@
 # 37: Wider cards, one place to scroll, and a UI that follows the action
 
-**Status:** roadmap item, drafted 2026-12-21, not grilled, not started. **Branch:** `feature/37-board-ux`.
+**Status:** option A chosen; the board half (PR 1) built 2026-12-23, the windows and their scrolling (PR 2, with 40) next. **Branch:** `feature/37-40-board-and-idea-window`.
 **Depends on:** 30 (the frontend-design skill, and its prototype rules). Proven on the local board first, then the cloud
 board (README, "Both boards at the end"). Designed together with [40](40-one-idea-one-window.md), which makes the session,
 brief and specs one flow in the same window: the session prototypes here show that flow.
@@ -51,7 +51,7 @@ dark palette, each opened in its own window.
 - **Which screens.** The board and the session modal for certain. The job modal (its Files and Output tabs, and lists
   that scroll inside the body) has the same habit: include it?
 - **The target width.** The narrowest card that is still comfortable, and the window sizes that must meet it.
-- **Collapsed columns, if chosen.** A Ready card must still drop on Approved and Done, and every column's name and count
+- **Collapsed columns, if chosen.** A Ready card must still drop on Building (sent back) and Done, and every column's name and count
   must stay readable.
 - **What a card shows.** Whether four or five `PASS` chips become one when every review passed.
 - **Long waits.** How a card shows that it is merging. The server fix, so the board no longer freezes meanwhile, is

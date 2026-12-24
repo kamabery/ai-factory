@@ -46,7 +46,7 @@ describe('the board', () => {
     await find('[data-column="prototype"] [data-session="S-1"]')
     expect($('[data-column="ideas"] [data-session="S-1"]')).toBeNull()
     expect($('[data-column="ideas"] [data-session="S-2"]')).toBeInTheDocument()
-    expect($('[data-column="prototype"] h2')).toHaveTextContent('Prototype1')
+    expect($('[data-column="prototype"] h2')).toHaveTextContent(/^Prototype\s*1/)
   })
 
   // Spec 27: the SRE stage is in Building, and its verdict is a chip beside the reviewers'.
@@ -126,9 +126,9 @@ describe('dragging a card', () => {
     const card = await find('[data-card="J-1"]')
     expect(card).toHaveAttribute('draggable', 'true')
     fireEvent.dragStart(card, { dataTransfer: { setData: vi.fn() } })
-    expect($('[data-column="approved"]')).toHaveClass('drop-ok')
+    expect($('[data-column="ready"]')).not.toHaveClass('drop-ok')
     expect($('[data-column="done"]')).toHaveClass('drop-ok')
-    expect($('[data-column="building"]')).not.toHaveClass('drop-ok')
+    expect($('[data-column="building"]')).toHaveClass('drop-ok')
     fireEvent.drop($('[data-column="done"]')!)
     await waitFor(() => expect(writes(calls)).toEqual([{ method: 'POST', url: '/api/jobs/J-1/move', body: { to: 'done' } }]))
     await waitFor(() => expect($('#toast')).toHaveTextContent('J-1 → Done'))
@@ -145,13 +145,115 @@ describe('dragging a card', () => {
     expect($('#toast')).toHaveClass('error')
   })
 
-  it('from Ready to Approved opens the card for its rework note', async () => {
+  it('from Ready to Building opens the card for its rework note', async () => {
     const calls = fakeServer({}, { jobs: [job('J-1', 'ready')], ideas: [] })
     const { $ } = renderApp()
-    drag(await find('[data-card="J-1"]'), $('[data-column="approved"]')!)
+    drag(await find('[data-card="J-1"]'), $('[data-column="building"]')!)
     await find('#rework-note')
     expect($('#toast')).toHaveTextContent('Add a rework note, then press Rework')
     expect(writes(calls)).toEqual([])
+  })
+})
+
+describe('the layout (specs 37, 39, 40)', () => {
+  it('shows an approved job at the top of Building, in queue order, with its chip and what it waits on', async () => {
+    fakeServer({}, {
+      jobs: [
+        job('J-1', 'build'),
+        job('J-3', 'approved', { approvedAt: '2026-11-01T14:00:00Z' }),
+        job('J-2', 'approved', { approvedAt: '2026-11-01T13:00:00Z', kind: 'bootstrap' }),
+      ], ideas: [],
+    })
+    const { $, $$ } = renderApp()
+    await find('[data-column="building"] [data-card="J-2"]')
+    expect($$('[data-column="building"] [data-card]').map((x) => x.dataset.card)).toEqual(['J-2', 'J-3', 'J-1'])
+    expect($('[data-card="J-2"] [data-approved]')).toHaveTextContent('Approved')
+    expect($('[data-card="J-2"] [data-wait]')).toHaveTextContent('waiting: J-1 is building')
+    expect($('[data-card="J-1"] [data-approved]')).toBeNull()
+    expect($('[data-column="approved"]')).toBeNull()
+  })
+
+  it('makes an empty column a strip that still names itself, but never Ideas', async () => {
+    fakeServer({}, { jobs: [job('J-1', 'done')], ideas: [] })
+    const { $, $$ } = renderApp()
+    await find('[data-column="done"] [data-card="J-1"]')
+    expect($$('[data-strip]').map((x) => x.dataset.column)).toEqual(['building', 'ready'])
+    expect($('[data-column="ready"][data-strip]')).toHaveTextContent(/0.*Ready for review/)
+    expect($('#board')!.style.getPropertyValue('--cols')).toBe('minmax(220px,420px) 46px 46px minmax(220px,420px)')
+  })
+
+  it('explains a column on focus, on hover and on a tap, and Escape closes it', async () => {
+    fakeServer({}, { jobs: [job('J-1', 'done')], ideas: [] })
+    const { $ } = renderApp()
+    const info = await find('[data-column="ready"] [data-info]')
+    expect(info).toHaveAccessibleName('About Ready for review')
+    fireEvent.focus(info)
+    expect($('[role="tooltip"]')).toHaveTextContent('Built and checked. Your move')
+    expect(info).toHaveAccessibleDescription(/Your move/)
+    fireEvent.keyDown(info, { key: 'Escape' })
+    expect($('[role="tooltip"]')).toBeNull()
+    fireEvent.mouseEnter(info)
+    expect($('[role="tooltip"]')).toBeInTheDocument()
+    fireEvent.mouseLeave(info)
+    expect($('[role="tooltip"]')).toBeNull()
+    // Pressed, it has the focus: a pointer resting elsewhere does not close it.
+    act(() => info.focus())
+    fireEvent.click(info)
+    fireEvent.mouseLeave(info)
+    expect($('[role="tooltip"]')).toBeInTheDocument()
+    act(() => info.blur())
+    expect($('[role="tooltip"]')).toBeNull()
+  })
+
+  it('a card says once that every review passed, and names each when one did not', async () => {
+    const pass = { security: 'PASS', code: 'PASS', ux: 'PASS', ui: 'PASS' }
+    fakeServer({}, { jobs: [job('J-1', 'ready', { reviews: pass, sre: 'PASS' }), job('J-2', 'ready', { reviews: { ...pass, ui: 'CHANGES' } })], ideas: [] })
+    const { $, $$ } = renderApp()
+    expect(await find('[data-card="J-1"] [data-reviews]')).toHaveTextContent('all 5 reviews passed')
+    expect($('[data-card="J-1"] [data-review]')).toBeNull()
+    expect($$('[data-card="J-2"] [data-review]')).toHaveLength(4)
+  })
+})
+
+describe('a Ready for review card', () => {
+  const up = { status: 'up', urls: { frontend: 'https://fe' } }
+
+  it('has Open preview, the main button, and Merge, which merges without opening the card', async () => {
+    const calls = fakeServer({}, { jobs: [job('J-1', 'ready', { deploy: up, pr: { number: 7, url: 'https://gh/7' } })], ideas: [] })
+    const { $, $$ } = renderApp()
+    const open = await find('[data-card="J-1"] a[data-launch]')
+    expect(open).toHaveTextContent('Open preview')
+    expect(open).toHaveAttribute('href', 'https://fe')
+    expect(open).toHaveClass('bg-brand')
+    expect($$('[data-card="J-1"] a[data-launch]')).toHaveLength(1)
+    expect($('[data-card="J-1"] [data-open-pr]')).toBeNull()
+    fireEvent.click($('[data-card="J-1"] [data-merge]')!)
+    await waitFor(() => expect(writes(calls)).toEqual([{ method: 'POST', url: '/api/jobs/J-1/move', body: { to: 'done' } }]))
+    expect($('#modal')).toBeNull()
+  })
+
+  it('says whose move it is, and a blocked card says why in words', async () => {
+    fakeServer({}, { jobs: [job('J-1', 'ready', { deploy: up }), job('J-2', 'blocked', { flag: { reason: 'max-rounds', detail: 'two reviewers disagree' } }), job('J-3', 'ready')], ideas: [] })
+    const { $ } = renderApp()
+    expect(await find('[data-card="J-1"] [data-your-move]')).toHaveTextContent('Your move: try it, then merge')
+    expect($('[data-card="J-3"] [data-your-move]')).toHaveTextContent('Your move: read the PR, then merge')
+    expect($('[data-card="J-2"] [data-flag-detail]')).toHaveTextContent('two reviewers disagree')
+    expect($('[data-card="J-2"] [data-your-move]')).toBeNull()
+  })
+
+  it('without a preview has Open PR in its place', async () => {
+    fakeServer({}, { jobs: [job('J-1', 'ready', { pr: { number: 7, url: 'https://gh/7' } })], ideas: [] })
+    const { $ } = renderApp()
+    expect(await find('[data-card="J-1"] a[data-open-pr]')).toHaveAttribute('href', 'https://gh/7')
+    expect($('[data-card="J-1"] a[data-launch]')).toBeNull()
+    expect($('[data-card="J-1"] [data-merge]')).toBeInTheDocument()
+  })
+
+  it('stopped on a usage limit it resumes, and has no Merge', async () => {
+    fakeServer({}, { jobs: [job('J-1', 'ready', { flag: { reason: 'usage-limit' } })], ideas: [] })
+    const { $ } = renderApp()
+    await find('[data-card="J-1"] [data-resume]')
+    expect($('[data-card="J-1"] [data-merge]')).toBeNull()
   })
 })
 

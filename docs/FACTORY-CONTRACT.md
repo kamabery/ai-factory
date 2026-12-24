@@ -28,7 +28,7 @@ No agent, skill or endpoint writes to `.factory-runs/board.json`. Every state ch
                                         └→ Canary: a deployable job waits there for a canary pass (see Canary)
                   │                         ↑              review  │     factory gave up;
                   └──discard                │              deploy ─┘     live preview,
-                                            │              approve  app  Launch / Tear down)
+                                            │              approve  app  Open preview, Merge)
                                             │              gate     fix       ├──discard
                                             │              blocked ──retry deploy / rework / discard
                                             └────────── rework <note> ────────┘
@@ -46,27 +46,47 @@ Done and discarded cards stay until a human clears them ([Purge](#purge), the Do
 | --- | --- | --- |
 | Ideas | `idea` records with status `waiting`, `drafting` or `failed` that are not list epics, and open dashboard [idea sessions](#idea-sessions-dashboard) but a repo session past its merge; jobs in `backlog`, listed on their idea's card (see below, and "Epics are off the board") | the idea session, or **Abandon**, on the card or in the idea's opened card; a `backlog` spec: human (**Approve**, or **Discard**) |
 | Prototype | open dashboard [idea sessions](#idea-sessions-dashboard) whose phase is `prototype` (spec 30) | human (**Approve** in the session, or **Abandon**) |
-| Approved | `approved` | runner |
 | Canary | `canary` | runner (to Building after a canary pass); human (discard) |
-| Building | `build`, `review`, `deploy`, `sre`, `approve`, `gate`, `blocked` | orchestrator / script; a `blocked` card: human (retry deploy, rework, or discard) |
-| Ready for review | `ready` | human (drag to Done, rework, or discard) |
+| Building | `approved`, `build`, `review`, `deploy`, `sre`, `approve`, `gate`, `blocked` | an `approved` card: runner; orchestrator / script; a `blocked` card: human (retry deploy, rework, or discard) |
+| Ready for review | `ready` | human (**Merge** or a drag to Done, rework, or discard) |
 | Done | `done` | nobody (terminal) |
 | (hidden) | `discarded` | nobody (terminal) |
 
 In Building, the card shows its sub-stage, its round and the reviewer chips; a `blocked` card also
-shows its flag and the **Retry deploy**, **Rework** and **Discard** buttons. Only Approved and Done
-accept drops, of a Ready for review card. A Canary card shows `canary running N of ~M min` with the
+shows its flag and the **Retry deploy**, **Rework** and **Discard** buttons. Only Building and Done
+accept drops, of a Ready for review card: Done merges it, Building opens it for a rework note. A Canary card shows `canary running N of ~M min` with the
 canary's phase while one runs, or, after a failure, red with the canary's error, its **Log** and **Run canary**,
 and a **Discard** button.
 
+**No Approved column (spec 40, U8).** The `approved` stage stays, as the queue; its cards are at the top of Building in
+queue order, each with an **Approved** chip (`data-approved`) and what it waits on (`data-wait`, below).
+
+**Columns that come and go (spec 39).** Ideas, Building, Ready for review and Done always show. The dashboard works out the
+other two from what it polls, and a column holding a card always shows:
+
+| Column | Shown while |
+| --- | --- |
+| Prototype | an open idea session's phase is `prototype` |
+| Canary | a job is in `canary`; or a deployable job (deploys on, not a bootstrap) is `approved` and the canary is due, running or failed |
+
+**Widths (spec 37).** An empty column but Ideas is a narrow strip (`data-strip`) with its name and count, and still takes
+drops; Done's keeps **Clear**, which also removes discarded jobs. The others share the window, none under 220 px; past that the board scrolls sideways.
+
+**Every column explains itself (spec 39).** An info button (`data-info`) beside its name opens a short text on hover, on
+focus and on a click or tap, and Escape closes it. The texts are in `lib/board.ts`, where a column cannot be added without one.
+
+**A card's main button (spec 40, U9 and U10).** A Ready for review card has **Open preview** (`data-launch`), the main one,
+and **Merge** (`data-merge`, the same `merge` as the drag). Without a preview to open, **Open PR** (`data-open-pr`) is there
+instead. Above them the card says whose move it is (`data-your-move`). A blocked card shows its flag's detail. A session in Prototype has **Open prototype** once there is one. When every review passed, the review chips are one,
+`all N reviews passed` (`data-reviews`); otherwise each role has its own.
+
 **No Backlog column (spec 22).** The `backlog` stage stays, as where an unapproved spec lives, but the board
 has no column for it. A spec in `backlog` is listed on its idea's card in Ideas (on the session card while its
-idea is in an open session), one row per spec (`data-spec="J-NNN"`) with **Approve** (`approve`, as the drag to
-Approved was) and **Edit** (the job's opened card, which edits `spec.md` as the Backlog card did). A spec whose idea
+idea is in an open session), one row per spec (`data-spec="J-NNN"`) with **Approve** (`approve`) and **Edit** (the job's opened card, which edits `spec.md` as the Backlog card did). A spec whose idea
 is not shown in Ideas (a `new-job`, an idea record that is gone, or one that is `done`, `failed` or `abandoned`) gets
 a card of its own in Ideas (`data-card="J-NNN"`), styled as a spec, with **Approve**, **Edit** and **Discard**. A
 refused approval stays on its spec's row (`data-refused`) until the next try succeeds, as well as in the large sticky
-toast. Approving moves the spec to Approved, and the runner takes it on to Canary or Building.
+toast. Approving moves the spec to Building as `approved`, and the runner takes it on.
 
 **Epics are off the board (spec 32).** A list epic (see [Ideas](#ideas), "Epics") has no card in Ideas: a `drafting`
 repo or epic idea is shown only on the [Epics page](#the-epics-page-spec-32). A repo session stays in Ideas while it is
@@ -75,7 +95,7 @@ started from a list epic (`from` set) stays in Ideas, its title prefixed with it
 flag`): the repo's name for a repo idea, the idea's text for an epic idea. A spec epic (an idea with 2+ specs) keeps
 its card in Ideas while it is in flight, and the Epics page lists it too.
 
-An Approved card says what it is waiting on (`data-wait`), using the rules `next` applies (see
+An `approved` card says what it is waiting on (`data-wait`), using the rules `next` applies (see
 [Canary](#canary)). The first rule that matches wins:
 0. `waiting: evaluating J-NNN` while an [evaluation](#the-factorys-evaluation-spec-36) runs and it, with the jobs in
    Building, fills every slot.
@@ -2503,7 +2523,7 @@ it waits for the write before it, then holds only its own job. Meanwhile any oth
 | `POST /api/sessions/<S>/close` `{ failed, reason? }` or `{ abandon: true }` | `idea-done [-Failed -Reason]`, or `idea-abandon` (only once there is an idea, and not when the idea is already `done` or `abandoned`, or no longer on the board because `purge` removed it: then any close only closes the session) | the session becomes `closed`; the default reason is "every spec rejected in session". `abandon` is the session card's **Abandon**, refused while a turn is running |
 | `POST /api/ideas/<I>/abandon` | `idea-abandon` | **Abandon** on an idea card |
 | `GET /api/ideas/<I>/product` | `product` | a list epic's features, `next` and Home, cached 60 s per idea (a GitHub read), and dropped by the two writes below; a refusal is `{ ok: false, message }`, which the epic's page shows |
-| `POST /api/ideas/<I>/implement` | `product`, then `clone-target` as `POST /api/sessions` | **Implement** on an epic's page: opens a feature session for `next` (`from`, `feature`, `home` for a repo idea's first feature), refused when there is no `next` or an open session already has that feature; answers the session id |
+| `POST /api/ideas/<I>/implement` | `product`, then `clone-target` as `POST /api/sessions` | **Implement** on an epic's page: opens a feature session (the dashboard goes to the board and opens it there, spec 37) for `next` (`from`, `feature`, `home` for a repo idea's first feature), refused when there is no `next` or an open session already has that feature; answers the session id |
 | `POST /api/ideas/<I>/dismiss` | `idea-done` | **Dismiss** on an epic's page; closes the idea's open repo session |
 
 Session reads use `/state/sessions/<S>/...`. An idea card opens its brief; with specs waiting for

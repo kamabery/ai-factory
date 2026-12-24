@@ -3,9 +3,10 @@ import { useState } from 'react'
 import { useCanaryDue, useData, useMerging } from '@/app/data'
 import { canaryProgress } from '@/components/CanaryBanner'
 import { useUi } from '@/app/ui'
+import { Button, LinkButton } from '@/components/ui/button'
 import { Spinner } from '@/components/ui/spinner'
 import { api, enc } from '@/lib/api'
-import { blockedFromDeploy, BUILDING, elapsed, leaf, preview, ROLES, usageLimited, waitReason } from '@/lib/board'
+import { blockedFromDeploy, BUILDING, elapsed, leaf, preview, reviewsPassed, ROLES, usageLimited, waitReason } from '@/lib/board'
 import { evalState } from '@/lib/evals'
 import { resetTime } from '@/lib/flags'
 import { cn } from '@/lib/cn'
@@ -25,7 +26,7 @@ export function ChipButton({ onClick, children, className, ...data }: { onClick:
 
 const stop = (e: MouseEvent) => e.stopPropagation()
 
-/** The job's preview: its state, and Launch / QA login / Tear down while it is up. */
+/** The job's preview: its state, and Launch / QA login / Tear down while it is up. A ready card opens it from ReadyBar. */
 function PreviewBar({ j, now }: { j: Job; now: number }) {
   const { toast } = useUi()
   const d = j.deploy
@@ -45,10 +46,35 @@ function PreviewBar({ j, now }: { j: Job; now: number }) {
   return (
     <div className="meta mt-1" data-preview-bar>
       <span className={cn('chip preview', status)} data-preview title={title}>preview: {label}</span>
-      {opens && url && <a className="chip action bg-surface-raised text-content" data-launch href={url} target="_blank" rel="noopener" draggable={false} onClick={stop}>Launch</a>}
+      {opens && url && j.stage !== 'ready' && <a className="chip action bg-surface-raised text-content" data-launch href={url} target="_blank" rel="noopener" draggable={false} onClick={stop}>Launch</a>}
       {opens && <ChipButton data-qa onClick={qaLogin}>QA login</ChipButton>}
       {(live || status === 'failed') && <ChipButton data-teardown onClick={tearDown}>Tear down</ChipButton>}
     </div>
+  )
+}
+
+/** A Ready for review card's two buttons (spec 40, U10): Open preview, or Open PR without one, and Merge. */
+function ReadyBar({ j, now, merging }: { j: Job; now: number; merging: boolean }) {
+  const { move } = useUi()
+  const [busy, setBusy] = useState(false)
+  if (j.stage !== 'ready' || usageLimited(j)) return null
+  const p = preview(j, now)
+  const url = j.deploy?.status && p.current && p.opens ? p.url : null
+  const merge = async (e: MouseEvent) => {
+    e.stopPropagation()
+    setBusy(true)
+    await move(j.id, 'done')
+    setBusy(false)
+  }
+  return (
+    <>
+      <div data-your-move className="mt-1 text-[12.5px] font-semibold text-brand">Your move: {url ? 'try it' : 'read the PR'}, then merge</div>
+      <div data-ready-bar className="mt-1.5 flex flex-wrap gap-2">
+        {url ? <LinkButton size="sm" data-launch href={url}>Open preview</LinkButton>
+          : j.pr?.url && <LinkButton size="sm" data-open-pr href={j.pr.url}>Open PR</LinkButton>}
+        <Button size="sm" variant="secondary" type="button" data-merge disabled={busy || merging} onClick={merge}>Merge</Button>
+      </div>
+    </>
   )
 }
 
@@ -104,7 +130,8 @@ export function JobCard({ j, now, onDragStart, onDragEnd }: {
   const isMoving = moving.has(j.id)
   const merging = useMerging(j.id)
   const draggable = j.stage === 'ready' && !isMoving && !merging
-  const reviews = j.reviews && ROLES.some((r) => j.reviews![r] && j.reviews![r] !== 'pending')
+  const passed = reviewsPassed(j)
+  const reviews = !passed && j.reviews && ROLES.some((r) => j.reviews![r] && j.reviews![r] !== 'pending')
   // Stacked on an unmerged job (contract, "Stacked jobs"): built on its branch, merged after it.
   const baseJob = j.base ? board.jobs.find((x) => x.id === j.base) : null
   // A job waiting in Canary after the canary failed shows red until a pass or a discard.
@@ -131,15 +158,21 @@ export function JobCard({ j, now, onDragStart, onDragEnd }: {
         )}
         {BUILDING.includes(j.stage) || j.stage === 'blocked'
           ? <span className="sub">{j.stage} r{j.round}{j.stage === 'deploy' && j.deploy ? ` · ${j.deploy.attempts}/5` : ''}</span>
-          : j.stage === 'approved' && <span className="sub" data-wait>{waitReason(j, board.jobs, canary, config.deploys, config.maxJobs)}</span>}
+          : j.stage === 'approved' && <>
+            <span className="chip kind font-semibold" data-approved>Approved</span>
+            <span className="sub" data-wait>{waitReason(j, board.jobs, canary, config.deploys, config.maxJobs)}</span>
+          </>}
         {j.flag && <span className="flag" data-flag title={j.flag.detail}>{j.flag.reason}</span>}
         {j.flag?.resetsAt && <span className="sub" data-resets>resets {resetTime(j.flag.resetsAt)}</span>}
+        {passed > 0 && <span className="chip PASS" data-reviews>all {passed} reviews passed</span>}
         {reviews && ROLES.map((r) => <span key={r} className={cn('chip', j.reviews![r])} data-review={r} title={r}>{r}:{j.reviews![r]}</span>)}
-        {j.sre && <span className={cn('chip', j.sre)} data-sre title="sre">sre:{j.sre}</span>}
+        {!passed && j.sre && <span className={cn('chip', j.sre)} data-sre title="sre">sre:{j.sre}</span>}
         {j.stage === 'done' && evalState(j) && <span className={j.eval?.status === 'failed' ? 'flag' : 'sub'} data-eval-state title={j.eval?.detail}>{evalState(j)}</span>}
         {j.costUsd != null && <span data-cost>${Number(j.costUsd).toFixed(2)}</span>}
       </div>
+      {j.stage === 'blocked' && j.flag?.detail && <p data-flag-detail className="my-1 line-clamp-4 text-[12.5px] break-words">{j.flag.detail}</p>}
       <PreviewBar j={j} now={now} />
+      <ReadyBar j={j} now={now} merging={!!merging} />
       <BlockedBar j={j} />
       <CanaryBar j={j} now={now} />
     </div>

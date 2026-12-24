@@ -13,7 +13,7 @@ describe('specs in backlog', () => {
     })
     const r = renderApp()
     const row = await find('[data-column="ideas"] [data-idea="I-1"] [data-spec="J-1"]')
-    expect(r.$$('[data-column]').map((c) => c.dataset.column)).toEqual(['ideas', 'prototype', 'approved', 'canary', 'building', 'ready', 'done'])
+    expect(r.$$('[data-column]').map((c) => c.dataset.column)).toEqual(['ideas', 'building', 'ready', 'done'])
     expect(row).toHaveTextContent('J-1 job J-1')
     expect(row.querySelector('[data-base-moved]')).toHaveTextContent('base moved: J-9 merged')
     expect(r.$('[data-idea="I-1"] [data-spec="J-2"]')).toBeNull()

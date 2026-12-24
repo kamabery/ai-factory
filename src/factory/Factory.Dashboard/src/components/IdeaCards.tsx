@@ -7,6 +7,7 @@ import { useData } from '@/app/data'
 import { featureLabel } from '@/lib/epics'
 import { RepoSteps } from './RepoActions'
 import { SpecRows } from './SpecRows'
+import { LinkButton } from './ui/button'
 
 /** An Ideas card's Abandon: the first click asks, a second within 4 s abandons (contract, "Ideas"). */
 function AbandonButton({ id }: { id: string }) {
@@ -74,6 +75,10 @@ export function SessionCard({ x }: { x: SessionSummary }) {
           : <WaitChip text={cardState(x)} running={x.status === 'running'} />}
         {x.status !== 'running' && <AbandonButton id={x.id} />}
       </div>
+      {/* The step's main button (spec 40, U9), once there is something to open. */}
+      {x.idea && x.phase?.name === 'prototype' && (x.phase.files ?? 0) > 0 && (
+        <LinkButton size="sm" className="mt-2 self-start" data-open-prototype={x.idea} href={`/api/ideas/${x.idea}/prototype/index.html`}>Open prototype</LinkButton>
+      )}
       <SpecRows idea={x.idea} />
     </div>
   )

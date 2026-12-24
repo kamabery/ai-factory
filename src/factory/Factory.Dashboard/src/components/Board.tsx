@@ -1,11 +1,12 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
-import type { DragEvent } from 'react'
+import type { CSSProperties, DragEvent } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
-import { keys, useData } from '@/app/data'
+import { keys, useCanaryDue, useData } from '@/app/data'
 import { useUi } from '@/app/ui'
 import { Button } from '@/components/ui/button'
+import { Info } from '@/components/ui/info'
 import { api } from '@/lib/api'
-import { COLUMNS, DROP_TARGETS, dropAction } from '@/lib/board'
+import { approvedFirst, COLUMNS, DROP_TARGETS, dropAction, shownColumns } from '@/lib/board'
 import { ideasColumn } from '@/lib/epics'
 import { cn } from '@/lib/cn'
 import type { Board as BoardData, Job } from '@/lib/types'
@@ -32,7 +33,8 @@ function useFlip(root: React.RefObject<HTMLElement | null>) {
 }
 
 export function Board() {
-  const { board, boardReadAt, sessions, config } = useData()
+  const { board, boardReadAt, sessions, config, canary } = useData()
+  const due = useCanaryDue()
   const { move, openModal, toast, refresh } = useUi()
   const qc = useQueryClient()
   const [tick, setTick] = useState(() => Date.now())
@@ -76,38 +78,59 @@ export function Board() {
   // A backlog spec is listed on its idea's card, or its session's; one whose idea is not shown has a card of its own.
   const listed = new Set([...inSession, ...shownIdeas.filter((i) => i.status !== 'failed').map((i) => i.id)])
   const loose = board.jobs.filter((j) => j.stage === 'backlog' && !(j.idea && listed.has(j.idea)))
+  const shown = shownColumns({ phases: sessions.map((x) => x.phase?.name), jobs: board.jobs, canary, due, deploys: config.deploys })
+  const columns = COLUMNS.filter((c) => shown.includes(c.key)).map((c) => {
+    const items = c.key === 'ideas'
+      ? [...shownSessions.map((x) => <SessionCard key={x.id} x={x} />),
+        ...shownIdeas.map((i) => <IdeaCard key={i.id} i={i} stage={board.jobs.find((j) => j.id === i.jobs?.[0])?.stage} />),
+        ...loose.map((j) => <SpecCard key={j.id} j={j} />)]
+      : c.key === 'prototype' ? sessions.filter((x) => x.phase?.name === 'prototype').map((x) => <SessionCard key={x.id} x={x} />)
+      : approvedFirst(board.jobs.filter((j) => c.stages!.includes(j.stage))).map((j) => (
+        <JobCard key={j.id} j={j} now={now} onDragStart={onDragStart} onDragEnd={() => setDragging(null)} />
+      ))
+    // An empty column is a strip, and the others take its room (spec 37). Ideas never is: New idea is there.
+    return { ...c, items, strip: !items.length && c.key !== 'ideas' }
+  })
+  // On a quiet board the cards stop growing at a readable width.
+  const widest = columns.some((c) => c.strip) ? '420px' : '1fr'
+  const cols = columns.map((c) => (c.strip ? '46px' : `minmax(220px,${widest})`)).join(' ')
+  // On Done's strip too: with nothing Done it still removes the discarded jobs, which have no column.
+  const clear = (
+    <Button id="purge-btn" variant="secondary" size="sm" onClick={purge}
+      title="Remove discarded and evaluated done cards, their folders and branches; done ones waiting for their evaluation stay">Clear</Button>
+  )
   return (
-    <main id="board" ref={root} className="grid grid-cols-[repeat(7,78vw)] items-start gap-3 overflow-x-auto p-4 md:grid-cols-[repeat(7,minmax(180px,1fr))]">
-      {COLUMNS.map((c) => {
-        const items = c.key === 'ideas'
-          ? [...shownSessions.map((x) => <SessionCard key={x.id} x={x} />),
-            ...shownIdeas.map((i) => <IdeaCard key={i.id} i={i} stage={board.jobs.find((j) => j.id === i.jobs?.[0])?.stage} />),
-            ...loose.map((j) => <SpecCard key={j.id} j={j} />)]
-          : c.key === 'prototype' ? sessions.filter((x) => x.phase?.name === 'prototype').map((x) => <SessionCard key={x.id} x={x} />)
-          : board.jobs.filter((j) => c.stages!.includes(j.stage)).map((j) => (
-            <JobCard key={j.id} j={j} now={now} onDragStart={onDragStart} onDragEnd={() => setDragging(null)} />
-          ))
+    <main id="board" ref={root} style={{ '--cols': cols } as CSSProperties}
+      className="grid grid-cols-1 items-stretch gap-2.5 overflow-x-auto p-4 md:grid-cols-(--cols)">
+      {columns.map(({ items, strip, ...c }) => {
         const lit = dragging && (DROP_TARGETS[dragging.stage] ?? []).includes(c.key)
         return (
-          <section key={c.key} data-column={c.key}
-            className={cn('flex min-h-[200px] flex-col rounded-surface border border-border-subtle bg-surface-sunken',
+          <section key={c.key} data-column={c.key} data-strip={strip ? '' : undefined}
+            className={cn('flex min-w-0 flex-col rounded-surface border border-border-subtle bg-surface-sunken', !strip && 'md:min-h-[200px]',
               lit && 'drop-ok outline-2 -outline-offset-2 outline-brand outline-dashed')}
             onDragOver={(e) => { if (dragging) e.preventDefault() }} onDrop={(e) => onDrop(c.key, e)}>
-            <h2 className="m-0 flex items-center justify-between px-3 py-2.5 text-[13px] font-semibold tracking-wide text-content-muted uppercase">
+            {strip ? (
+              <h2 className="m-0 flex items-center gap-2 px-3 py-2.5 text-sm font-semibold text-content-muted md:flex-col md:px-0 md:py-3">
+                <span className="font-normal">0</span>
+                <Info label={c.label} text={c.info} />
+                <span className="whitespace-nowrap max-md:-order-1 md:[writing-mode:vertical-rl]">{c.label}</span>
+                {c.key === 'done' && <span className="max-md:ml-auto md:[writing-mode:vertical-rl] md:[&>button]:px-1 md:[&>button]:py-2.5">{clear}</span>}
+              </h2>
+            ) : <>
+            <h2 className="m-0 flex min-h-11 items-center gap-1.5 px-3 py-2 text-sm font-semibold text-content">
               {c.label}
-              <span className="flex items-center gap-2">
-                {items.length}
-                {c.key === 'done' && (
-                  <Button id="purge-btn" variant="secondary" size="sm" className="normal-case" onClick={purge}
-                    title="Remove discarded and evaluated done cards, their folders and branches; done ones waiting for their evaluation stay">Clear</Button>
-                )}
+              <span className="font-normal text-content-muted">{items.length}</span>
+              <Info label={c.label} text={c.info} />
+              <span className="ml-auto flex items-center gap-2">
+                {c.key === 'done' && clear}
                 {c.key === 'ideas' && config.enabled && (
-                  <Button id="new-idea-btn" size="sm" className="normal-case" onClick={() => openModal('new-session', null)}
+                  <Button id="new-idea-btn" size="sm" onClick={() => openModal('new-session', null)}
                     title="Grill an idea with Claude, here">New idea</Button>
                 )}
               </span>
             </h2>
-            <div className="flex min-h-[120px] flex-1 flex-col gap-2 px-2 pb-2">{items}</div>
+            <div className="flex flex-1 flex-col gap-2 px-2 pb-2">{items}</div>
+            </>}
           </section>
         )
       })}

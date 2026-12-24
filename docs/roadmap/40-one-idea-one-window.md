@@ -1,6 +1,6 @@
 # 40: One idea, one card, one window
 
-**Status:** roadmap item, drafted 2026-12-23, not grilled, not started. **Branch:** `feature/40-one-idea-one-window`.
+**Status:** option A chosen; U8 to U10 on the board built 2026-12-23 (PR 1), the windows (PR 2) next. **Branch:** `feature/37-40-board-and-idea-window`.
 **Depends on:** 21 (the session stepper), 30 (the Prototype phase). Designed together with [37](37-board-ux.md), which
 redesigns the same window (see "With 37"). Proven on the local board first, then the cloud board (README, "Both boards
 at the end").
@@ -25,7 +25,25 @@ What the dashboard does today:
 **A bug in it.** The contract ("Dashboard API") says a card for an idea that a session created reopens the session panel.
 `IdeaCard` always opens `IdeaModal`. If this spec waits long, that can be fixed alone first.
 
-## Scope (proposed, to settle in the grill)
+## Decisions (Kurt, 2026-12-23, with 37 and 39)
+
+| # | Decision | Not chosen |
+| --- | --- | --- |
+| U1 | **The conversation ends when every spec is approved or rejected.** "Not yet" keeps it open; afterwards it can be read. | Never; when the human closes it |
+| U2 | **The card leaves Ideas once every spec is approved.** Each job links back to its idea's window. | It stays until its jobs are done |
+| U3 | **An idea with no session gets a way to start one,** which already knows the brief and specs. | Specs only |
+| U4 | **The job window is redesigned too,** to the same pattern. | The idea window only |
+| U5 | **39 is built with 37 and 40,** and shown in the same prototypes. | 39 on its own later |
+| U6 | **Judged at 1920 px wide, and at 1280 to 1500 px.** Phone width must still work, but does not decide. | 2560 px |
+| U7 | **Two PRs:** the board (37's layout and 39), then the windows (40 and 37's scrolling). | One PR |
+| U8 | **No Approved column.** The `approved` stage stays as the queue; the board shows its jobs at the top of Building, with an **Approved** chip and what they wait for. A Ready card dragged onto Building is sent back with a note, as onto Approved today. Measured: 96 of 122 stays in the column lasted under 30 s. | The column; showing it only while a job waits |
+| U9 | **Open prototype is the main button of the Prototype step,** in the action bar and on the card. Approve prototype is the secondary button beside it. | A small button inside the page |
+| U10 | **A Ready for review card has two buttons: Open preview, the main one, and Merge.** Dragging it to Done still merges. The job window keeps its Merge, Open preview and Open PR. A card without a preview has Open PR in its place. | Approving only by drag; Merge only in the window |
+| U11 | **Option A, board and windows** (`prototypes/37-40/option-a.html`). | B, whose move; C, fixed width and a full page |
+
+An open, idle session does not stop the host or a republish: `HostBusy` looks only for a running turn. So U1 needs no change there.
+
+## Scope
 
 - **One card.** An idea keeps one card and one id on it from the first message until its specs are approved. Which id,
   given that `I-NNN` exists only once the brief is confirmed, is a grill question.
@@ -36,22 +54,17 @@ What the dashboard does today:
 - **Ask for changes until a spec is approved.** "Not yet" does not end the conversation.
 - **One set of decisions,** with the same names and effects on the card and in the window.
 
-## Questions for the grill
+## Still open, to settle while building
 
-- When does a session close, if not when every spec is decided? The host's stop and the republish skill look at open
-  sessions, so sessions left open for days must not get in their way.
 - Is this a dashboard change only, or do sessions and ideas become one record in the contract? Proposed: keep both records
   and join them in the dashboard, unless reopening a session needs more.
-- Ideas with no session: `factory idea` in the CLI, and a job added with `new-job`. Do they get the window without a
-  chat, or a way to start one?
-- Does the card leave Ideas once every spec is approved, and where is the conversation read after that?
 - Epics: a feature session started from the Epics page, and an idea with several specs.
 
 ## With 37
 
 37 decides the layout (card width, one place to scroll, buttons in sight); this decides what is in the window and how it
 moves from phase to phase. The prototypes cover both, so Kurt picks once: 37's options for the session show this flow from
-first message to approved specs. Grill them together. One build or two is settled there.
+first message to approved specs. They were grilled together (the decisions above).
 
 ## Out of scope
 

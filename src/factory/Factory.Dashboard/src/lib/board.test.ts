@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import {
-  activeAgents, blockedFromDeploy, dropAction, duration, elapsed, leaf, preview, usageLimited, waitReason,
+  activeAgents, blockedFromDeploy, COLUMNS, dropAction, duration, elapsed, leaf, preview, reviewsPassed, shownColumns, usageLimited, waitReason,
 } from './board'
 import type { Canary, FactoryEvent, Job } from './types'
 
@@ -147,11 +147,55 @@ describe('the pipeline strip', () => {
   })
 })
 
+describe('the columns (specs 37, 39, 40)', () => {
+  const on = { phases: [], jobs: [] as Job[], canary: null, due: null, deploys: true }
+  const always = ['ideas', 'building', 'ready', 'done']
+
+  it('have no Approved: its stage is in Building, and every column explains itself', () => {
+    expect(COLUMNS.map((c) => c.key)).toEqual(['ideas', 'prototype', 'canary', 'building', 'ready', 'done'])
+    expect(COLUMNS.find((c) => c.key === 'building')!.stages).toContain('approved')
+    for (const c of COLUMNS) expect(c.info.length).toBeGreaterThan(30)
+  })
+
+  it('Prototype shows only while a session is in that phase', () => {
+    expect(shownColumns(on)).toEqual(always)
+    expect(shownColumns({ ...on, phases: ['brief', undefined] })).toEqual(always)
+    expect(shownColumns({ ...on, phases: ['prototype'] })).toEqual(['ideas', 'prototype', 'building', 'ready', 'done'])
+  })
+
+  it('Canary shows with a card in it, or ahead of time for a deployable approved job', () => {
+    const withCanary = ['ideas', 'canary', 'building', 'ready', 'done']
+    const queued = { ...on, jobs: [job('J-1', 'approved')] }
+    // A card in it is never hidden, whatever is known about the canary.
+    expect(shownColumns({ ...on, jobs: [job('J-1', 'canary')], deploys: undefined })).toEqual(withCanary)
+    expect(shownColumns(queued)).toEqual(always)
+    expect(shownColumns({ ...queued, due: { due: true } })).toEqual(withCanary)
+    expect(shownColumns({ ...queued, canary: { status: 'running' } as Canary })).toEqual(withCanary)
+    expect(shownColumns({ ...queued, canary: { status: 'failed' } as Canary })).toEqual(withCanary)
+    expect(shownColumns({ ...queued, canary: { status: 'pass' } as Canary, due: { due: false } })).toEqual(always)
+    // Neither a bootstrap nor deploys off needs a canary; nor does a due one with no job waiting.
+    expect(shownColumns({ ...on, jobs: [job('J-1', 'approved', 0, { kind: 'bootstrap' })], due: { due: true } })).toEqual(always)
+    expect(shownColumns({ ...queued, due: { due: true }, deploys: false })).toEqual(always)
+    expect(shownColumns({ ...on, due: { due: true } })).toEqual(always)
+  })
+})
+
+describe('the reviews', () => {
+  const pass = { security: 'PASS', code: 'PASS', ux: 'PASS', ui: 'PASS' }
+  it('count as one only when every one passed', () => {
+    expect(reviewsPassed(job('J-1', 'ready', 0, { reviews: pass }))).toBe(4)
+    expect(reviewsPassed(job('J-1', 'ready', 0, { reviews: pass, sre: 'PASS' }))).toBe(5)
+    expect(reviewsPassed(job('J-1', 'ready', 0, { reviews: pass, sre: 'CHANGES' }))).toBe(0)
+    expect(reviewsPassed(job('J-1', 'review', 0, { reviews: { ...pass, ui: 'pending' } }))).toBe(0)
+    expect(reviewsPassed(job('J-1', 'build'))).toBe(0)
+  })
+})
+
 describe('a drop on a column', () => {
-  it('is nothing on its own column, a rework note from Ready to Approved, else a move', () => {
+  it('is nothing on its own column, a rework note from Ready to Building, else a move', () => {
     expect(dropAction('ready', 'ready')).toBe('none')
     expect(dropAction('blocked', 'building')).toBe('none')
-    expect(dropAction('ready', 'approved')).toBe('rework')
+    expect(dropAction('ready', 'building')).toBe('rework')
     expect(dropAction('ready', 'done')).toBe('move')
   })
 })
