@@ -1,6 +1,6 @@
 # 42: The telemetry check works for an app whose main page is `/`
 
-**Status:** grilled 2026-12-24 (T1 to T4), building. **Branch:** `feature/42-telemetry-check-home-page`, here and in template-projects. **Depends on:** 26 (the telemetry proof), 27 (the miss read).
+**Status:** grilled (T1 to T4) and built 2026-12-24; not merged, no live proof yet. **Branch:** `feature/42-telemetry-check-home-page`, here and in template-projects. **Depends on:** 26 (the telemetry proof), 27 (the miss read).
 
 ## Why
 
