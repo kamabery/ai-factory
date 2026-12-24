@@ -123,11 +123,11 @@ public class ServerReadsTests : ServerTestBase
     [Fact]
     public void Sessions_lists_every_open_session_with_its_summary_fields_only()
     {
-        Files.Put(Path.Combine(Home, "sessions", "S-002", "session.json"), """{"id":"S-002","status":"idle","target":"a/b","text":"x","pending":{"id":"t"}}""");
+        Files.Put(Path.Combine(Home, "sessions", "S-002", "session.json"), """{"id":"S-002","status":"idle","target":"a/b","text":"x","pending":{"id":"t","name":"submit_prototype"}}""");
         Files.Put(Path.Combine(Home, "sessions", "S-001", "session.json"), """{"id":"S-001","status":"closed"}""");
         Files.Put(Path.Combine(Home, "sessions", "S-003", "chat.json"), "{}");
 
-        Assert.Equal("""[{"id":"S-002","target":"a/b","text":"x","status":"idle","idea":null,"bootstrap":null,"costUsd":null,"newTarget":null,"notices":null,"kind":null,"from":null,"feature":null,"phase":{"name":"brief"}}]""", Reads.Sessions().Body);
+        Assert.Equal("""[{"id":"S-002","target":"a/b","text":"x","status":"idle","idea":null,"bootstrap":null,"costUsd":null,"newTarget":null,"notices":null,"kind":null,"from":null,"feature":null,"pending":"submit_prototype","phase":{"name":"brief"}}]""", Reads.Sessions().Body);
     }
 
     [Fact]

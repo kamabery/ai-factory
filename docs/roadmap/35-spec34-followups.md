@@ -7,6 +7,8 @@ in Azure trusts HCP any more, so it no longer waits on HashiCorp.
 **Branch:** `feature/35-cloud-release` (the Docker decision and the probe's role change tracked files). **Depends on:** 34 (merged, PR #46), the last spec and
 the release image.
 
+33 (native app previews) runs before this one but is not part of it: it stays on the local board (Kurt, 2026-12-24).
+
 ## Why
 
 Spec 34 moved previews' Terraform off HCP. One thing could not finish with it (34, Progress, "Follow-ups"):

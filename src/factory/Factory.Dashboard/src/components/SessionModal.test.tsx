@@ -53,11 +53,12 @@ describe('an idea session', () => {
     const { $ } = renderApp()
     await openSession()
     await waitFor(() => expect($('[data-brief]')).toHaveTextContent('Tag books'))
-    fireEvent.click($('#s-correct')!)
-    expect($('#toast')).toHaveTextContent('Say what to correct')
-    fireEvent.change($('#s-correction')!, { target: { value: 'tags are per user' } })
-    fireEvent.click($('#s-correct')!)
-    fireEvent.click($('#s-confirm-brief')!)
+    fireEvent.click($('#s-send')!)   // nothing typed: nothing sent
+    expect($('#s-msg')).toHaveAttribute('placeholder', 'Say what is wrong or missing')
+    fireEvent.change($('#s-msg')!, { target: { value: 'tags are per user' } })
+    fireEvent.click($('#s-send')!)
+    expect($('#s-msg')).toHaveValue('')
+    fireEvent.click($('[data-bar] #s-confirm-brief')!)
     await waitFor(() => expect($('#toast')).toHaveTextContent('Brief saved as I-9'))
     expect(writes(calls).map((c) => [c.url, c.body])).toEqual([['/api/sessions/S-1/reply', { text: 'tags are per user' }], ['/api/sessions/S-1/brief', undefined]])
   })
@@ -69,7 +70,7 @@ describe('an idea session', () => {
     const { $ } = renderApp()
     await openSession()
     await waitFor(() => expect($('[data-brief]')).toHaveTextContent('Add a todo'))
-    expect($('[data-stepper]')).toHaveTextContent('Grill→Scaffold→Review→Merged')
+    expect($('[data-stepper]')).toHaveTextContent('GrillScaffoldReviewMerged')
     expect($('[data-waiting]')).toHaveTextContent('Confirm the product below.')
     fireEvent.click($('#s-confirm-brief')!)
     await waitFor(() => expect($('#toast')).toHaveTextContent('Product saved as I-9'))
@@ -182,7 +183,7 @@ describe('an idea session', () => {
     await openSession()
     await waitFor(() => expect($('[data-waiting]')).toHaveTextContent('J-1 is ready for review: merge the shelf scaffold.'))
     expect($('#s-boot-pr')).toHaveAttribute('href', 'https://gh/pr/4')
-    expect($('[data-stepper]')).toHaveTextContent('next PR sync')
+    expect($('[data-phase-info]')).toHaveTextContent('next PR sync')
     fireEvent.click($('#s-merge-boot')!)
     await waitFor(() => expect(writes(calls)).toEqual([{ method: 'POST', url: '/api/jobs/J-1/move', body: { to: 'done' } }]))
   })
@@ -229,12 +230,23 @@ describe('an idea session', () => {
     await waitFor(() => expect(r2.$('[data-act]')).toHaveTextContent('Claude is working…'))
     expect(r2.$('.msg.live')).toHaveTextContent('Thinking about it')
     expect(r2.$('#session-abandon-btn')).toBeNull()
+    expect(r2.$('#s-msg')).toBeDisabled()
     r2.unmount()
 
     session(() => ({ ...summary, status: 'closed' }))
     const r3 = renderApp()
     await openSession()
     await waitFor(() => expect(r3.$('[data-act]')).toHaveTextContent('This session is closed.'))
+    expect(r3.$('#s-msg')).toBeNull()
+  })
+
+  it('a running turn says what Claude is writing, how much and for how long', async () => {
+    const ts = new Date(Date.now() - 125_000).toISOString()
+    const stream = [{ type: 'start', ts }, { type: 'progress', doing: 'write_prototype', chars: 12_400 }].map((x) => JSON.stringify(x)).join('\n')
+    session(() => ({ ...summary, status: 'running' }), { 'GET /state/sessions/S-1/stream.jsonl': stream })
+    const { $ } = renderApp()
+    await openSession()
+    await waitFor(() => expect($('[data-working]')).toHaveTextContent(/Claude is writing the prototype: 12 KB so far.*2m \d+s/))
   })
 
   it('Close session closes it as failed, and Abandon abandons it', async () => {
@@ -367,8 +379,7 @@ describe('New idea', () => {
   })
 })
 
-// Spec 30: the prototype opens in a window of its own, from Open prototype beside Abandon in the modal (as a job's Open
-// preview); Approve or Change.
+// Spec 30: the prototype opens in a window of its own. Spec 40, U9: Open prototype is the bar's main button.
 describe('a prototype', () => {
   const shown = { ...summary, idea: 'I-9', pending: { id: 'p', name: 'submit_prototype', input: { summary: 'A loans list and a lend form.' } } }
   const withPhase = { 'GET /api/sessions/S-1': { ...summary, idea: 'I-9', phase: { name: 'prototype', files: 3 } } }
@@ -383,20 +394,19 @@ describe('a prototype', () => {
     expect(link).toHaveAttribute('rel', 'noopener noreferrer')
     expect($('iframe')).toBeNull()
     expect($('[data-prototype-summary]')).toHaveTextContent('A loans list and a lend form.')
+    expect($('#s-approve-prototype')).not.toHaveClass('bg-brand')
     fireEvent.click($('#s-approve-prototype')!)
     await waitFor(() => expect($('#toast')).toHaveTextContent('Prototype approved'))
     expect(writes(calls).map((c) => c.url)).toEqual(['/api/sessions/S-1/prototype/approve'])
   })
 
-  it('Change sends what to change, and needs words', async () => {
+  it('a message sends what to change', async () => {
     const calls = session(() => shown, withPhase)
     const { $ } = renderApp()
     await openSession()
-    await find('#s-change-prototype')
-    fireEvent.click($('#s-change-prototype')!)
-    expect($('#toast')).toHaveTextContent('Say what to change')
-    fireEvent.change($('#s-prototype-change')!, { target: { value: 'a bigger table' } })
-    fireEvent.click($('#s-change-prototype')!)
+    await waitFor(() => expect($('#s-msg')).toHaveAttribute('placeholder', 'Say what should change'))
+    fireEvent.change($('#s-msg')!, { target: { value: 'a bigger table' } })
+    fireEvent.click($('#s-send')!)
     await waitFor(() => expect(writes(calls)).toEqual([{ method: 'POST', url: '/api/sessions/S-1/reply', body: { text: 'a bigger table' } }]))
   })
 
@@ -418,7 +428,47 @@ describe('a prototype', () => {
     expect($('[data-open-prototype]')).toBeNull()
   })
 
-  it('puts Open prototype on the card, as its main button, and beside Abandon in the modal', async () => {
+  it('approves a submitted prototype from its card, without opening the window', async () => {
+    let pending: string | null = 'submit_prototype'
+    const now = () => ({ ...summary, idea: 'I-9', pending, phase: { name: 'prototype', files: 3 } })
+    const calls = session(() => shown, { 'GET /api/sessions': () => [now()], 'POST /api/sessions/S-1/prototype/approve': () => { pending = null; return { ok: true, message: 'prototype approved' } } })
+    const { $ } = renderApp()
+    const button = await find('[data-session="S-1"] [data-approve-prototype]')
+    expect(button).toHaveTextContent('Approve prototype')
+    expect(button).not.toHaveClass('bg-brand')
+    fireEvent.click(button)
+    await waitFor(() => expect($('#toast')).toHaveTextContent('Prototype approved'))
+    expect(writes(calls).map((c) => c.url)).toEqual(['/api/sessions/S-1/prototype/approve'])
+    expect($('#modal')).toBeNull()
+    // Approved, or never submitted: it can be opened, not approved.
+    await waitFor(() => expect($('[data-approve-prototype]')).toBeNull())
+    expect($('[data-session="S-1"] [data-open-prototype]')).toBeInTheDocument()
+  })
+
+  it('a refused approval on the card says why', async () => {
+    session(() => shown, { 'GET /api/sessions': [{ ...summary, idea: 'I-9', pending: 'submit_prototype', phase: { name: 'prototype', files: 3 } }],
+      'POST /api/sessions/S-1/prototype/approve': { ok: false, message: 'a turn is running' } })
+    const { $ } = renderApp()
+    fireEvent.click(await find('[data-approve-prototype]'))
+    await waitFor(() => expect($('#toast')).toHaveTextContent('a turn is running'))
+    expect($('[data-approve-prototype]')).toBeEnabled()
+  })
+
+  it('hides Open prototype, on the card and in the window, while Claude changes it', async () => {
+    let status = 'running'
+    const now = () => ({ ...summary, idea: 'I-9', status, phase: { name: 'prototype', files: 3 } })
+    session(() => now(), { 'GET /api/sessions': () => [now()], 'GET /api/sessions/S-1': () => now() })
+    const { $, $$ } = renderApp()
+    await openSession()
+    await find('[data-working]')
+    await waitFor(() => expect($('#session-abandon-btn')).toBeNull())
+    expect($$('[data-open-prototype]')).toHaveLength(0)
+    status = 'idle'
+    await waitFor(() => expect($$('[data-open-prototype]')).toHaveLength(2), { timeout: 4000 })
+    expect($('#modal [data-bar]')).toContainElement($('#prototype-btn'))
+  })
+
+  it('puts Open prototype on the card, as its main button, and first in the bar of the modal', async () => {
     session(() => ({ ...summary, idea: 'I-9' }), { ...withPhase, 'GET /api/sessions': [{ ...summary, idea: 'I-9', phase: { name: 'prototype', files: 3 } }] })
     const { $ } = renderApp()
     expect(await find('[data-column="prototype"] [data-session]')).toBeInTheDocument()
@@ -427,8 +477,8 @@ describe('a prototype', () => {
     expect(onCard).toHaveClass('bg-brand')
     await openSession()
     const link = await find('#modal #prototype-btn')
-    expect(link.parentElement).toContainElement($('#session-abandon-btn'))
+    expect($('#modal [data-bar]')).toContainElement(link)
     expect(link).toHaveTextContent('Open prototype')
-    expect($('#modal [data-act] [data-open-prototype]')).toBeNull()
+    expect(link).toHaveClass('bg-brand')
   })
 })

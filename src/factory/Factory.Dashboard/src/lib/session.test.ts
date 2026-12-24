@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { cardState, phaseSteps, waitingText, type Phase } from './session'
+import { cardState, doing, phaseSteps, sessionLog, waitingText, type Phase } from './session'
 
 const scaffold = (stage: string): Phase => ({ name: 'scaffold', job: 'J-2', stage, pr: null })
 
@@ -18,7 +18,7 @@ describe('the session stepper', () => {
   it('says in plain text what each phase waits on', () => {
     const s = { status: 'idle', target: 'sim/shelf', newTarget: true }
     expect(waitingText({ name: 'brief' }, { ...s, pending: { name: 'submit_brief' } })).toBe('Confirm the brief below. Confirming it also approves the bootstrap job that creates the repo.')
-    expect(waitingText({ name: 'brief' }, s)).toBe('Answer Claude below: it grills you, then proposes a brief.')
+    expect(waitingText({ name: 'brief' }, s)).toBe('Answer Claude: it grills you, then proposes a brief.')
     expect(waitingText(scaffold('build'), s)).toBe('J-2 is scaffolding shelf (building). Nothing to do until it is ready for review.')
     expect(waitingText(scaffold('review'), s)).toBe('J-2 is scaffolding shelf (in review). Nothing to do until it is ready for review.')
     expect(waitingText(scaffold('ready'), s)).toBe('J-2 is ready for review: merge the shelf scaffold. Claude then writes the specs, with no click.')
@@ -77,10 +77,43 @@ describe('a session with a prototype', () => {
   })
   it('says what the prototype waits on', () => {
     expect(waitingText({ name: 'prototype', files: 2 }, { ...s, pending: { name: 'submit_prototype' } }))
-      .toBe('Open the prototype (beside Abandon): approve it, or say what to change.')
+      .toBe('Open the prototype: approve it, or say what to change.')
     expect(waitingText({ name: 'prototype', files: 0 }, { ...s, status: 'running' })).toBe('Claude is designing the prototype.')
-    expect(waitingText({ name: 'prototype', files: 0 }, s)).toBe('Answer Claude below: it designs the screens, then opens them in a window of their own.')
+    expect(waitingText({ name: 'prototype', files: 0 }, s)).toBe('Answer Claude: it designs the screens, then opens them in a window of their own.')
     expect(cardState({ status: 'idle', phase: { name: 'prototype', files: 2 } })).toBe('your turn')
     expect(cardState({ status: 'running', phase: { name: 'prototype', files: 0 } })).toBe('designing the prototype')
+  })
+})
+
+describe('what the conversation leaves out', () => {
+  it('is what the tools tell the model, and a question round with no questions', () => {
+    const use = (id: string, name: string, input: object) => ({ role: 'assistant', content: [{ type: 'tool_use', id, name, input }] })
+    const result = (id: string, content: string) => ({ role: 'user', content: [{ type: 'tool_result', tool_use_id: id, content }] })
+    const log = sessionLog({ text: 'A todo app', status: 'idle' }, [
+      { role: 'user', content: 'prompt' } as never,
+      use('q1', 'ask_questions', { questions: [{ question: 'Who uses it?' }] }) as never,
+      result('q1', 'Shown to the human. Your turn is over: stop now, say nothing more and call no other tool.') as never,
+      use('q2', 'ask_questions', { questions: [] }) as never,
+      result('q1', 'Who uses it?\n→ Me') as never,
+      use('p', 'submit_product', { markdown: '# P' }) as never,
+      result('q2', 'your turn ended with submit_product: stop now and wait for the human\'s answer') as never,
+    ], [])
+    expect(log.map((e) => [e.kind, e.text])).toEqual([
+      ['you', 'A todo app'], ['tool', '? Who uses it?'], ['you', 'Who uses it?\n→ Me'], ['tool', '▸ proposed the product'],
+    ])
+  })
+})
+
+describe('what Claude is doing', () => {
+  const p = (d: string, chars = 0) => ({ type: 'progress', doing: d, chars })
+  it('is the last thing it started and has not finished', () => {
+    expect(doing([])).toBe('Claude is working')
+    expect(doing([{ type: 'start' }, p('thinking')])).toBe('Claude is thinking')
+    expect(doing([p('write_prototype', 400)])).toBe('Claude is writing the prototype')
+    expect(doing([p('write_prototype', 24_300)])).toBe('Claude is writing the prototype: 24 KB so far')
+    expect(doing([p('write_prototype', 24_300), { type: 'tool', name: 'write_prototype' }])).toBe('Claude is working')
+    expect(doing([p('thinking'), { type: 'text', text: 'Hello' }])).toBe('Claude is working')
+    expect(doing([p('submit_specs', 2_000)])).toBe('Claude is writing the specs: 2 KB so far')
+    expect(doing([p('read_file')])).toBe('Claude is using read_file')
   })
 })

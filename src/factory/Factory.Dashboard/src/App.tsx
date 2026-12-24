@@ -7,6 +7,7 @@ import { Header } from '@/components/Header'
 import { Lessons } from '@/components/Lessons'
 import { Modal } from '@/components/Modal'
 import { Pipeline } from '@/components/Pipeline'
+import { EpicMoves } from '@/components/EpicMoves'
 import { SessionNotices } from '@/components/SessionNotices'
 import { Toast } from '@/components/Toast'
 
@@ -23,6 +24,7 @@ export function App() {
       <Modal />
       <Toast />
       <SessionNotices />
+      <EpicMoves />
     </>
   )
 }

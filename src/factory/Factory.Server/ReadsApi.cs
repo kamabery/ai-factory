@@ -85,6 +85,7 @@ public sealed partial class ReadsApi(IFactoryCalls factory, IFactoryPaths paths,
         var item = new JsonObject();
         foreach (var k in (string[])["id", "target", "text", "status", "idea", "bootstrap", "costUsd", "newTarget", "notices", "kind", "from", "feature"])
             item[k] = s[k]?.DeepClone();
+        item["pending"] = BoardFile.Str(s["pending"], "name");
         item["phase"] = SessionPhase.Of(s, jobs, prototypes.Waiting(s, ideas));
         return item;
     }

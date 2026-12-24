@@ -134,6 +134,8 @@ export type Phase = {
 }
 
 export type SessionSummary = {
+  /** The UI tool that waits for the human. */
+  pending?: string | null
   id: string
   target?: string
   text: string

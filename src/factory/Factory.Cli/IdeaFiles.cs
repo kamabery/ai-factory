@@ -38,7 +38,7 @@ public sealed class IdeaFiles(IFactoryPaths paths, IFileStore files)
 
     public void ResetStream(string session) => files.WriteAtomic(Path.Combine(Dir(session), "stream.jsonl"), []);
 
-    /// <summary>One stream.jsonl line: text, tool, end or error.</summary>
+    /// <summary>One stream.jsonl line: start, progress, text, tool, end or error.</summary>
     public void Stream(string session, JsonObject line) =>
         files.AppendText(Path.Combine(Dir(session), "stream.jsonl"), line.ToJsonString(Compact) + "\n");
 

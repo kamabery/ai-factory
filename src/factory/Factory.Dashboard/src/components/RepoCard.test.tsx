@@ -2,7 +2,7 @@ import { fireEvent, waitFor } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { fakeServer, find, job, renderApp, writes } from '@/test/server'
 
-afterEach(() => vi.unstubAllGlobals())
+afterEach(() => { vi.unstubAllGlobals(); history.replaceState(null, '', '/') })
 
 const product = (next: number | null, ideas: (string | null)[] = [null, null]) => ({
   features: [
@@ -60,6 +60,84 @@ describe('the repo card', () => {
     await find('[data-column="ideas"]')
     await waitFor(() => expect(r.$('[data-session="S-1"]')).toBeNull())
     expect(r.$('[data-idea="I-1"]')).toBeNull()
+  })
+
+  // Spec 40: Kurt approved taskgantt's prototype, its last setup step, and its card was gone without a word.
+  const moving = (b = board(), other: object[] = []) => {
+    let phase: object = { name: 'prototype', files: 3 }
+    const state = { ideas: b.ideas }
+    fakeServer({
+      'GET /api/sessions': () => [repoSession(phase), ...other],
+      'GET /state/board.json': () => ({ ...b, ideas: state.ideas }),
+      'GET /api/ideas/I-1/product': product(1),
+    }, b)
+    return { finish: () => { phase = { name: 'merged' } }, state }
+  }
+
+  it('leaving the board for Epics takes the human there and says so', async () => {
+    const { finish } = moving()
+    const r = renderApp()
+    await find('[data-column="prototype"] [data-session="S-1"]')
+    expect(r.$('#toast')).toHaveTextContent(/^$/)
+    finish()
+    await waitFor(() => expect(r.$('#epics [data-epic="I-1"]')).toBeInTheDocument(), { timeout: 4000 })
+    expect(location.hash).toBe('#epics')
+    expect(r.$('#toast')).toHaveTextContent('todo is on the Epics page now. Implement its first feature there.')
+    expect(r.$('#toast')).toHaveAttribute('data-sticky')
+    // Once: going back to the board stays there.
+    fireEvent.click(await find('[data-view="board"]'))
+    await new Promise((done) => setTimeout(done, 1800))
+    expect(location.hash).toBe('')
+  })
+
+  it('leaving the board while another card is open only says so', async () => {
+    const { finish } = moving(board(), [{ id: 'S-2', text: 'Something else', target: 'sim/x', status: 'idle', phase: { name: 'brief' } }])
+    const r = renderApp()
+    fireEvent.click(await find('[data-session="S-2"]'))
+    await find('#modal')
+    finish()
+    await waitFor(() => expect(r.$('#toast')).toHaveTextContent('todo is on the Epics page now'), { timeout: 4000 })
+    expect(location.hash).toBe('')
+    expect(r.$('#modal')).toBeInTheDocument()
+  })
+
+  it('a brief confirmed as an epic is announced too; epics there at load are not, nor after an outage', async () => {
+    const b = board()
+    const { finish, state } = moving(b)
+    finish()
+    const r = renderApp()
+    await waitFor(() => expect(r.$('[data-view="epics"]')).toHaveTextContent('Epics (1)'))
+    const before = state.ideas
+    state.ideas = []
+    await waitFor(() => expect(r.$('[data-view="epics"]')).toHaveTextContent(/^Epics$/), { timeout: 4000 })
+    state.ideas = before
+    await waitFor(() => expect(r.$('[data-view="epics"]')).toHaveTextContent('Epics (1)'), { timeout: 4000 })
+    expect(location.hash).toBe('')
+    state.ideas = [...before, { id: 'I-9', text: 'Sharing', status: 'drafting', target: 'sim/todo', kind: 'epic', features: [], jobs: [] }]
+    await waitFor(() => expect(r.$('#toast')).toHaveTextContent('Sharing is on the Epics page now'), { timeout: 4000 })
+    expect(location.hash).toBe('#epics')
+  })
+
+  it('a failed read of the sessions announces nothing', async () => {
+    let down = false
+    fakeServer({ 'GET /api/sessions': () => (down ? '' : [repoSession({ name: 'prototype', files: 3 })]), 'GET /api/ideas/I-1/product': product(1) }, board())
+    const r = renderApp()
+    await find('[data-column="prototype"] [data-session="S-1"]')
+    down = true
+    await waitFor(() => expect(r.$('[data-session="S-1"]')).toBeNull(), { timeout: 4000 })
+    expect(r.$('#toast')).toHaveTextContent(/^$/)
+    expect(location.hash).toBe('')
+  })
+
+  it('opens its approved prototype from the Epics page', async () => {
+    const b = board()
+    Object.assign(b.ideas[0], { prototype: 'approved' })
+    fakeServer({ 'GET /api/ideas/I-1/product': product(1) }, b)
+    renderApp()
+    fireEvent.click(await find('[data-view="epics"]'))
+    const open = await find('[data-epic="I-1"] [data-open-prototype]')
+    expect(open).toHaveTextContent('Open prototype')
+    expect(open).toHaveAttribute('href', '/api/ideas/I-1/prototype/index.html')
   })
 
   it('on the Epics table offers Implement first feature, which opens the feature session', async () => {

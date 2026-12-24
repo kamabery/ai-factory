@@ -93,6 +93,9 @@ test.describe.serial('factory dashboard', () => {
     // The merge starts no spec turn: the repo is Merged, and offers its first feature, read from docs/PRODUCT.md on main.
     await expect.poll(() => job(boot).stage).toBe('done');
     await expect(modal(page).locator('[data-step="merged"]')).toHaveAttribute('data-state', 'now');
+    // Spec 40: its card has left the board, so the page behind the window is Epics now, and a toast says so.
+    await expect(page).toHaveURL(/#epics$/);
+    await expect(page.locator('#toast')).toContainText('shelf is on the Epics page now');
     const implement = modal(page).locator('[data-implement]');
     await expect(implement).toHaveText('Implement first feature');
     await expect(modal(page).locator('[data-next-feature]')).toHaveText('Shelve a book');

@@ -77,7 +77,8 @@ focus and on a click or tap, and Escape closes it. The texts are in `lib/board.t
 
 **A card's main button (spec 40, U9 and U10).** A Ready for review card has **Open preview** (`data-launch`), the main one,
 and **Merge** (`data-merge`, the same `merge` as the drag). Without a preview to open, **Open PR** (`data-open-pr`) is there
-instead. Above them the card says whose move it is (`data-your-move`). A blocked card shows its flag's detail. A session in Prototype has **Open prototype** once there is one. When every review passed, the review chips are one,
+instead. Above them the card says whose move it is (`data-your-move`). A blocked card shows its flag's detail. A session in Prototype has **Open prototype** once there is one and no turn is changing it, and beside it **Approve
+prototype** (`data-approve-prototype`, as in the window) while `submit_prototype` waits for the human. When every review passed, the review chips are one,
 `all N reviews passed` (`data-reviews`); otherwise each role has its own.
 
 **No Backlog column (spec 22).** The `backlog` stage stays, as where an unapproved spec lives, but the board
@@ -94,6 +95,11 @@ work in flight (its phase short of `merged`) and leaves when the bootstrap merge
 started from a list epic (`from` set) stays in Ideas, its title prefixed with its epic's name (`flagboard · Toggle a
 flag`): the repo's name for a repo idea, the idea's text for an epic idea. A spec epic (an idea with 2+ specs) keeps
 its card in Ideas while it is in flight, and the Epics page lists it too.
+
+**The move is shown (spec 40).** When a list epic leaves the board for the Epics page (a new repo's last setup step, the
+merge of its scaffold or the approval of its prototype; or a brief confirmed as an epic), the dashboard goes to the Epics
+page and a toast that stays names the epic and what to do there. Only from the board, and not while another card's window
+is open: then the toast alone says it. Epics already there when the page loads are not announced.
 
 An `approved` card says what it is waiting on (`data-wait`), using the rules `next` applies (see
 [Canary](#canary)). The first rule that matches wins:
@@ -691,7 +697,9 @@ prompt on stdin (never on the command line, where a `claude.cmd` shim would hand
 user content `chat.json` gained since the last assistant message: an answer to a pending UI tool reads
 `The human answered <tool>: <answer>`, other text is sent as is, and with nothing new (a retry) it is
 `Continue.`. The turn appends streamed text to `stream.jsonl`, which is truncated when a turn starts,
-and each tool call as a `tool` line. When `claude` exits, it appends the turn's messages to `chat.json`
+and each tool call as a `tool` line once it is whole. A long call (a prototype is one of tens of KB) is silent until
+then, so the turn first appends `start`, and a `progress` line when Claude starts to think or to write a call and at each
+further 1,000 characters of it; the window shows what it is doing, how much it has written and for how long. When `claude` exits, it appends the turn's messages to `chat.json`
 in the Messages API's shape (tool names without their `mcp__factory__` prefix), adds the result's
 `total_cost_usd` to `session.json`, and releases the lock. A result with `is_error`, or a `claude` that
 exits without one, leaves the session in `error` with the reason. The system prompt is assembled at
@@ -731,7 +739,8 @@ sessions/<S>/session.json = { "id": "S-001", "target": "owner/name" | null, "tex
   "specsStarted": "<ts>" | null,
   "notices": { "scaffold-ready": "<ts>", "specs-ready": "<ts>" },
   "createdAt": "..." }
-stream.jsonl lines: { "type": "text", "text" } · { "type": "tool", "name", "summary" } · { "type": "end" } · { "type": "error", "message" }
+stream.jsonl lines: { "type": "start", "ts" } · { "type": "progress", "doing": "thinking" | "<tool>", "chars" }
+                  · { "type": "text", "text" } · { "type": "tool", "name", "summary" } · { "type": "end" } · { "type": "error", "message" }
 human.jsonl lines: { "ts", "kind": "idea", "text", "target", "newTarget" }
                  · { "ts", "kind": "answer", "text", "asked": { "name", "input" } } · { "ts", "kind": "message", "text" }
 ```
@@ -759,8 +768,8 @@ has merged), and closing the session deletes the clone.
 
 1. The model grills (`ask_questions`) and, for a new target, calls `propose_scaffold`. The human
    confirms or edits the form.
-2. The model calls `submit_brief`. The panel shows it with **Confirm** and **Correct**. Correct
-   sends the human's words back as the tool result.
+2. The model calls `submit_brief`. The panel shows it with **Confirm**. A message
+   instead is a correction, sent back as the tool result.
 3. Confirm runs `new-idea` (with `-Scaffold` for a new target, `-Base` for a session with a base)
    and writes `ideas/<I>/brief.md`.
    - **Existing target:** the turn continues to the specs.
@@ -2511,7 +2520,7 @@ it waits for the write before it, then holds only its own job. Meanwhile any oth
 | `GET /api/evals` | (read-only) | every `evals/<id>.json`, newest job first; the markdown is at `/state/evals/<id>.md` |
 | `PUT /api/evals/<id>/feedback` (text/markdown) | `feedback` | the feedback is at `/state/evals/<id>.feedback.md` |
 | `GET /api/ideate/config` | (read-only) | `{ enabled, model, owner, templatesRepo, deploys, maxJobs, mode, provider }`; `enabled` means the mode can run idea turns (always locally; cloud mode needs `FACTORY_FOUNDRY_RESOURCE`) (see [Idea sessions](#idea-sessions-dashboard)); `mode` and `provider` are the [run mode](#run-mode-and-providers) and its provider, shown in the dashboard header; `owner` is `GITHUB_OWNER`; `templatesRepo` is `FACTORY_TEMPLATES_REPO`; `deploys` means deploys are on (`FACTORY_DEPLOYS`; Approved cards' wait reasons); no key is ever returned |
-| `GET /api/sessions` | (read-only) | every session that is not `closed`: `{ id, target, text, status, idea, bootstrap, costUsd, newTarget, notices, phase, kind, from, feature }` |
+| `GET /api/sessions` | (read-only) | every session that is not `closed`: `{ id, target, text, status, idea, bootstrap, costUsd, newTarget, notices, phase, kind, from, feature, pending }`; `pending` is the name of the UI tool that waits for the human, or null |
 | `GET /api/sessions/<S>` | (read-only) | that session's summary, the same shape, `closed` or not: the panel's stepper reads it |
 | `GET /api/repos` | `list-repos` | the JSON array, for the New idea picker |
 | `POST /api/sessions` `{ target, text, base? }` or `{ new: true, text }` | `check-target` (not for `new`, which needs `GITHUB_OWNER`), then `clone-target [-Base]` | allocates `S-NNN`, writes `session.json` (with `base`) and the first message, which tells the model the clone is the base's unmerged branch, and starts a turn. The panel's **Base** list is `main` plus every job on the target that is not `done` or `discarded` and has a PR |
@@ -2525,6 +2534,13 @@ it waits for the write before it, then holds only its own job. Meanwhile any oth
 | `GET /api/ideas/<I>/product` | `product` | a list epic's features, `next` and Home, cached 60 s per idea (a GitHub read), and dropped by the two writes below; a refusal is `{ ok: false, message }`, which the epic's page shows |
 | `POST /api/ideas/<I>/implement` | `product`, then `clone-target` as `POST /api/sessions` | **Implement** on an epic's page: opens a feature session (the dashboard goes to the board and opens it there, spec 37) for `next` (`from`, `feature`, `home` for a repo idea's first feature), refused when there is no `next` or an open session already has that feature; answers the session id |
 | `POST /api/ideas/<I>/dismiss` | `idea-done` | **Dismiss** on an epic's page; closes the idea's open repo session |
+
+**The session window (specs 37 and 40).** On the left is what the phase asks for: the questions, the scaffold form, the
+brief or product, the prototype's summary, or the specs. Its buttons are in a bar under it (`data-bar`), always in sight.
+On the right is the conversation (`data-log`) with one message box under it (`#s-msg`), which answers in the human's own
+words whatever is pending: a correction to the brief, a change to the prototype or a spec. Each side scrolls on its own, up
+and down only; on a phone they are one page with one scroll. In the prototype phase **Open prototype** is the bar's main
+button; it is hidden there and on the card while a turn runs, since it would open the version being changed. The conversation leaves out what the tools tell the model (`Shown to the human...`, `your turn ended with...`).
 
 Session reads use `/state/sessions/<S>/...`. An idea card opens its brief; with specs waiting for
 approval it opens on the first of them, one tab each, with **Approve** and **Edit** for the one shown, and the Brief tab is
@@ -2582,7 +2598,7 @@ is in flight or `failed`; otherwise it is closed. A spec whose job `purge` remov
   heading row has the epic's name (the repo's for a repo idea, the idea's text otherwise), its id and target, how many of
   its features or specs are done, and the actions the repo card had while a list epic is `drafting` (see [Idea
   sessions](#idea-sessions-dashboard), "New repo and its features"): **Implement \<heading\>**, the open feature session,
-  and **Dismiss**. When `product` refuses, it shows the refusal. **Show closed** (off by default) adds the closed epics
+  and **Dismiss**. An epic whose prototype is approved has **Open prototype** too (`data-open-prototype`). When `product` refuses, it shows the refusal. **Show closed** (off by default) adds the closed epics
   still on the board.
 - **A list epic's rows** are its features in order (`data-feature="<k>"`): the heading, a link to the feature's page; its
   state; and its specs, each opening its job, with its PR. The states: `not started`; `next` (the one Implement

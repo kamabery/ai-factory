@@ -54,6 +54,13 @@ export function ideasColumn(board: Board, sessions: SessionSummary[]) {
   }
 }
 
+/**
+ * The list epics that have left the board for the Epics page: an epic idea has no card from its start, and a repo's leaves
+ * when its session says merged. A repo with no session to say so is not counted: a failed read looks the same.
+ */
+export const offTheBoard = (board: Board, sessions: SessionSummary[]): Idea[] =>
+  board.ideas.filter((i) => i.status === 'drafting' && (i.kind === 'epic' || (i.kind === 'repo' && sessions.some((x) => x.idea === i.id && x.phase?.name === 'merged'))))
+
 /** The open epics, or with `closed` the closed ones still on the board. A repo short of its merge is neither: it is in Ideas. */
 export const epics = (board: Board, closed: boolean): Idea[] =>
   board.ideas.filter((i) => {

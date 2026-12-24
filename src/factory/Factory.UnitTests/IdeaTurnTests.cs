@@ -91,6 +91,7 @@ public class IdeaTurnTests : CommandTestBase, IDisposable
         Assert.Equal(("idle", null, "c-123", 0.75, "claude-opus-5-5"), ((string?)s["status"], (string?)s["error"], (string?)s["claudeSession"], (double)s["costUsd"]!, (string?)s["model"]));
         Assert.Equal("Hello", (string)Chat()[1]!["content"]![0]!["text"]!);
         Assert.EndsWith("""{"type":"end"}""" + "\n", Files.Text(SessionFile("stream.jsonl")));
+        Assert.StartsWith("""{"type":"start","ts":""", Files.Text(SessionFile("stream.jsonl")));
     }
 
     [Fact]

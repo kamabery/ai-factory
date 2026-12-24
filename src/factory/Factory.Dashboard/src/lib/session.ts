@@ -38,17 +38,17 @@ export function waitingText(phase: Phase, s: Waiting): string {
   switch (phase.name) {
     case 'grill':
       if (s.pending?.name === 'submit_product') return 'Confirm the product below. Confirming it also approves the bootstrap job that creates the repo, with it as docs/PRODUCT.md.'
-      return s.status === 'running' ? 'Claude is working.' : 'Answer Claude below: it grills you on the app, then proposes its product: purpose, users, Home and features.'
+      return s.status === 'running' ? 'Claude is working.' : 'Answer Claude: it grills you on the app, then proposes its product: purpose, users, Home and features.'
     case 'review':
       return `${phase.job} is ready for review: merge the ${repo} scaffold. Then start its features one at a time, on the Epics page.`
     case 'merged':
       return `The ${repo} scaffold is merged. Start its features one at a time with Implement, on the Epics page.`
     case 'prototype':
-      if (s.pending?.name === 'submit_prototype') return 'Open the prototype (beside Abandon): approve it, or say what to change.'
-      return s.status === 'running' ? 'Claude is designing the prototype.' : 'Answer Claude below: it designs the screens, then opens them in a window of their own.'
+      if (s.pending?.name === 'submit_prototype') return 'Open the prototype: approve it, or say what to change.'
+      return s.status === 'running' ? 'Claude is designing the prototype.' : 'Answer Claude: it designs the screens, then opens them in a window of their own.'
     case 'brief':
       if (s.pending?.name === 'submit_brief') return 'Confirm the brief below. Confirming it also approves the bootstrap job that creates the repo.'
-      return s.status === 'running' ? 'Claude is working.' : 'Answer Claude below: it grills you, then proposes a brief.'
+      return s.status === 'running' ? 'Claude is working.' : 'Answer Claude: it grills you, then proposes a brief.'
     case 'scaffold':
       if (phase.stage === 'ready') return `${phase.job} is ready for review: merge the ${repo} scaffold. Claude then writes the specs, with no click.`
       if (phase.stage === 'backlog') return `${phase.job} was not approved: its approval was refused. Approve it on its row in Ideas once that is fixed.`
@@ -88,6 +88,9 @@ export function noticeText(kind: string, x: Pick<SessionSummary, 'phase' | 'boot
 /** The tools whose answer is the human's, shown as the human's message. */
 const UI_TOOLS = ['ask_questions', 'propose_scaffold', 'submit_brief', 'submit_product', 'submit_prototype']
 
+/** What a tool answers the model while the human has not (IdeaTools.Shown, and a call after the turn's end): not the human's words. */
+const TOLD_THE_MODEL = /^(Shown to the human\.|your turn ended with )/
+
 export const money = (v: number | undefined | null) => `$${Number(v ?? 0).toFixed(Number(v ?? 0) < 1 ? 3 : 2)}`
 
 export type ToolUse = { name?: string; input?: Record<string, unknown> }
@@ -115,11 +118,25 @@ export type ChatBlock = {
   tool_use_id?: string; content?: unknown; is_error?: boolean
 }
 export type ChatMessage = { role: string; content: string | ChatBlock[] }
-export type StreamEvent = { type?: string; text?: string; name?: string; summary?: string }
+export type StreamEvent = { type?: string; text?: string; name?: string; summary?: string; ts?: string; doing?: string; chars?: number }
 export type LogEntry = { kind: 'you' | 'claude' | 'tool'; text: string; live?: boolean }
 
 export const parseStream = (text: string): StreamEvent[] =>
   text.split('\n').filter(Boolean).flatMap((l) => { try { return [JSON.parse(l)] } catch { return [] } })
+
+const WRITES: Record<string, string> = {
+  ask_questions: 'its questions', propose_scaffold: 'the scaffold', submit_brief: 'the brief', submit_product: 'the product',
+  submit_specs: 'the specs', revise_spec: 'a spec', write_prototype: 'the prototype', submit_prototype: 'the prototype\'s summary',
+}
+
+/** What a running turn is doing: the last thing Claude started and has not finished, and how much of it is written. */
+export function doing(stream: StreamEvent[]): string {
+  const last = stream.filter((e) => e.type !== 'start').at(-1)
+  if (last?.type !== 'progress' || !last.doing) return 'Claude is working'
+  if (last.doing === 'thinking') return 'Claude is thinking'
+  const size = (last.chars ?? 0) >= 1000 ? `: ${Math.round(last.chars! / 1000)} KB so far` : ''
+  return WRITES[last.doing] ? `Claude is writing ${WRITES[last.doing]}${size}` : `Claude is using ${last.doing}${size}`
+}
 
 /** The session log: chat.json, then (while a turn runs) the turn so far from stream.jsonl. */
 export function sessionLog(s: { text: string; status: string; idea?: string | null }, chat: ChatMessage[], stream: StreamEvent[]): LogEntry[] {
@@ -131,6 +148,7 @@ export function sessionLog(s: { text: string; status: string; idea?: string | nu
     for (const b of blocks) {
       const tool = names[String(b.tool_use_id)]
       if (m.role === 'user') {
+        if (b.type === 'tool_result' && TOLD_THE_MODEL.test(String(b.content))) continue
         // The first message is the prompt the model got; the human typed the session's text.
         if (b.type === 'text') out.push({ kind: 'you', text: mi === 0 ? s.text : String(b.text) })
         else if (b.type === 'tool_result' && (tool === 'submit_brief' || tool === 'submit_product') && /^The human confirmed/.test(String(b.content)))
@@ -140,7 +158,8 @@ export function sessionLog(s: { text: string; status: string; idea?: string | nu
         else if (b.type === 'tool_result' && UI_TOOLS.includes(String(tool))) out.push({ kind: 'you', text: String(b.content) })
         else if (b.type === 'tool_result' && b.is_error) out.push({ kind: 'tool', text: `  ↳ ${resultText(b.content)}` })
       } else if (b.type === 'text' && b.text) out.push({ kind: 'claude', text: b.text })
-      else if (b.type === 'tool_use') out.push({ kind: 'tool', text: toolLine(b) })
+      // The model may end its turn with a round of no questions.
+      else if (b.type === 'tool_use' && !(b.name === 'ask_questions' && !(b.input?.questions as unknown[] | undefined)?.length)) out.push({ kind: 'tool', text: toolLine(b) })
     }
   })
   if (s.status === 'running') {

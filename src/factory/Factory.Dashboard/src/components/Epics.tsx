@@ -12,7 +12,7 @@ import { stageText } from '@/lib/session'
 import type { Idea, Product, Result } from '@/lib/types'
 import { Empty } from './Evals'
 import { productKey, productQuery, RepoActions } from './RepoActions'
-import { Button } from './ui/button'
+import { Button, LinkButton } from './ui/button'
 import { control } from './ui/control'
 
 const asProduct = (p: Product | Result | undefined): Product | null => (p && 'features' in p ? p : null)
@@ -122,6 +122,9 @@ function EpicGroup({ i }: { i: Idea }) {
               <div className="text-content-muted">{[i.id, i.target, p && `${p.done} of ${p.total} done`].filter(Boolean).join(' · ')}</div>
               {refused && !acts && <div data-product-error className="text-intent-danger">{refused.replace(/^product refused: /, '')}</div>}
             </div>
+            {i.prototype === 'approved' && (
+              <LinkButton size="sm" variant="secondary" className="md:ml-auto" data-open-prototype={i.id} href={`/api/ideas/${i.id}/prototype/index.html`}>Open prototype</LinkButton>
+            )}
             {acts && <div className="-mt-2 w-full md:w-72"><RepoActions idea={i.id} /></div>}
           </div>
         </th>

@@ -1,8 +1,8 @@
-# 33: Previewing a Blazor MAUI Hybrid app, on an emulator, with no app store
+# 33: Previewing a Blazor MAUI Hybrid app, on an emulator and on a phone, with no app store
 
-**Status:** **pulled from the roadmap (Kurt, 2026-12-15), unscheduled.** Drafted 2026-12-09, not grilled, not started. **Branch:** `feature/33-maui-previews`.
-**Depends on:** 32 (run order to settle in the grill: before or after the first MAUI epic's features). Proven on the
-local board.
+**Status:** **scheduled after 40 and before 35 (Kurt, 2026-12-24).** Drafted 2026-12-09, pulled 2026-12-15, not grilled, not started. **Branch:** `feature/33-maui-previews`.
+**Depends on:** 40. Local board only, most likely (Kurt, 2026-12-24): it needs an emulator, which the cloud board's
+Container Apps jobs do not have.
 
 ## Why
 
@@ -13,20 +13,42 @@ nothing runs it. Kurt plans a Blazor MAUI Hybrid epic (2026-12-09) and wants its
 on an emulator, and to skip the app stores entirely (sideloaded builds only). The canary has no `blazor-maui` case
 yet, so the epic's bootstrap is also the first real run of that scaffold.
 
+## Asked for (Kurt, 2026-12-24)
+
+- The emulator runs beside the local board; the cloud board may never have this.
+- **Kurt can install a job's app directly on his phone,** skipping the Play Store.
+
+## What is there today (checked 2026-12-24)
+
+- **This machine** has the `android` workload, the Android SDK (platform 34, `adb`, the emulator) and the `maui-windows`
+  workload. The emulator says it can use Windows' own virtualization (WHPX), so Hyper-V and WSL can probably stay on. **Missing:** the `maui-android` workload, a system image and a virtual
+  device; nothing has been started yet.
+- **Android's rules on apps from outside the store** ([FAQ](https://developer.android.com/developer-verification/guides/faq)).
+  Google is starting to require apps on certified devices to come from a verified developer: from 2026-09-30 in Brazil, Indonesia,
+  Singapore and Thailand, and elsewhere from 2027. An install with `adb` is exempt. An `.apk` opened on the phone will need either a one-time setup
+  on it (developer mode, then a day's wait) or a verified developer; a free limited account covers up to 20 devices.
+  Check again in the grill.
+
 ## Scope (to settle in the grill)
 
-- **Which platforms.** This machine has the `maui-windows` workload only. Windows desktop is the cheap first target;
-  Android needs the Android workload, SDK and an emulator (Hyper-V / WHPX here, or KVM on a Linux runner). iOS needs
-  a Mac and Apple signing, so it is out unless the grill says otherwise.
-- **Where the emulator runs.** On this machine, beside the local board (free, Windows only, one at a time), or on a
-  GitHub-hosted runner in the target's deploy workflow (Actions minutes, Linux + KVM for Android). The cloud board's
-  Linux runner cannot build the Windows head.
+- **How it gets onto the phone.** Proposed: `adb install` from this machine, over USB or wireless debugging, behind an
+  **Install on my phone** action on the Ready for review card, since the board runs here and `adb` is exempt from the rules above. The alternative is a
+  link or QR code to the `.apk`, which works away from this machine but meets those rules.
+- **One signing key, kept.** Android installs an update over an app only when both are signed with the same key, so the
+  builds need one stable key in the factory's secret store. Also to settle: whether a job's preview build installs beside the
+  accepted app (its own application id) or replaces it.
+- **Which API the phone's app talks to.** A job's build points at its `j<NNN>` preview, which is deleted after the merge. The app
+  Kurt keeps needs a lasting one, and nothing in the factory deploys prod.
+- **Which platforms.** Android, for the emulator and the phone. Whether Windows desktop is proven too is a grill question.
+  iOS needs a Mac and Apple signing, so it is out unless the grill says otherwise.
+- **Where the emulator runs.** On this machine, beside the local board (Kurt, 2026-12-24): free, one at a time. To settle:
+  what a MAUI job does on a board with no emulator. Proposed: it skips the native run and says so loudly, as 35 proposes for gates that need Docker.
 - **What a preview is for the native app.** A sideloadable artifact per job (an unpackaged Windows build or a
   self-signed MSIX, an `.apk`), attached to the job's PR or the preview, pointed at the job's `j<NNN>` API; and a
   scripted run on the emulator: launch, sign in against the previews' External tenant, read one page, screenshots.
 - **Who checks it.** The approver and the SRE stage read the native run's screenshots and log, as they read the web
   preview's; the telemetry proof (step 7b) may need a native read too (the app's requests carry the trace).
 - **No stores.** Nothing publishes to the Microsoft Store, Google Play or the App Store; signing is self-signed or
-  none. Settle how a human installs the artifact (Windows Developer Mode for an MSIX, `adb install` for an `.apk`).
+  none. Settle how a human installs the artifact (Windows Developer Mode for an MSIX; the phone is above).
 - **The canary.** A `blazor-maui` scaffold case, so template changes are proven before a MAUI job runs.
 - **Contract first:** "Deploy" (a native preview step), the deploy workflow's outputs, and the approver's inputs.

@@ -28,7 +28,8 @@ export function Modal() {
       onClick={(e) => { if (e.target === e.currentTarget && e.detail <= 1) closeModal() }}>
       {open && (
         <section id="modal" role="dialog" aria-modal="true" aria-label="Details"
-          className="flex h-[95vh] w-[min(1200px,95vw)] flex-col overflow-hidden rounded-surface border border-border-subtle bg-surface-raised text-content shadow-overlay md:h-[90vh]">
+          className={cn('flex h-[95vh] flex-col overflow-hidden rounded-surface border border-border-subtle bg-surface-raised text-content shadow-overlay',
+            open.kind === 'session' ? 'w-[min(1480px,95vw)] md:h-[92vh]' : 'w-[min(1200px,95vw)] md:h-[90vh]')}>
           {open.kind === 'job' && <JobModal key={key} id={open.id!} focusRework={!!open.focusRework} />}
           {open.kind === 'idea' && <IdeaModal key={key} id={open.id!} />}
           {open.kind === 'session' && <SessionModal key={key} id={open.id!} />}
@@ -76,6 +77,29 @@ export function Tabs({ tabs, tab, onTab }: { tabs: string[]; tab: string; onTab:
         </button>
       ))}
     </nav>
+  )
+}
+
+/**
+ * A window in two (spec 37, option A): `main`, and `side` to its right. Each scrolls on its own; on a phone they are one
+ * page with one scroll.
+ */
+export function Split({ main, side }: { main: ReactNode; side: ReactNode }) {
+  return (
+    <div id="m-body" className="min-h-0 flex-1 max-md:overflow-y-auto md:grid md:grid-cols-[minmax(0,1fr)_minmax(320px,400px)]">
+      <div className="flex min-h-0 min-w-0 flex-col" data-act>{main}</div>
+      <aside className="flex min-h-0 min-w-0 flex-col border-border-subtle bg-surface-sunken max-md:border-t md:border-l">{side}</aside>
+    </div>
+  )
+}
+
+/** What one side of a Split shows: the part that scrolls, and its buttons in a bar that stays in sight. */
+export function Pane({ children, bar }: { children: ReactNode; bar?: ReactNode }) {
+  return (
+    <>
+      <div data-doc className="min-h-0 flex-1 px-5 py-4 break-words md:overflow-y-auto">{children}</div>
+      {bar && <div data-bar className="flex flex-wrap items-center gap-2 border-t border-border-subtle bg-surface-raised px-5 py-3 max-md:sticky max-md:bottom-0">{bar}</div>}
+    </>
   )
 }
 
