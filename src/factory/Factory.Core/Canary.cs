@@ -4,53 +4,42 @@ namespace Factory.Core;
 
 public static class Canary
 {
-    /// <summary>
-    /// <c>Pass</c> or <c>Failed</c> when canary.json records that for the current fingerprint, else <c>None</c>
-    /// (never run, run for other inputs, or still running). The fingerprint is only computed when there is a record.
-    /// </summary>
-    public static CanaryState State(JsonObject? canary, Func<string> fingerprint)
-    {
-        if (canary is null || !PsJsonReader.Is(PsJsonReader.Str(canary["fingerprint"]), fingerprint())) return CanaryState.None;
-        var status = PsJsonReader.Str(canary["status"]);
-        return PsJsonReader.Is(status, "pass") ? CanaryState.Pass : PsJsonReader.Is(status, "failed") ? CanaryState.Failed : CanaryState.None;
-    }
+    /// <summary>The names of the three inputs in canary.json (contract, "Canary", "Inputs").</summary>
+    public const string Infra = "infra", Templates = "templates", Deploy = "deploy";
 
-    private static readonly (string Group, string Label)[] Groups =
-        [("deploy", "deploy code"), ("templates", "templates"), ("settings", "canary settings")];
+    private static string Since(JsonObject? canary, string what) =>
+        Passes(canary).FirstOrDefault() is { } last ? $"{what} changed since pass #{PsJsonReader.Int(last["n"])}" : "no canary has passed yet";
 
-    /// <summary>Why a canary is due, against the newest pass in <c>passes</c> (contract, "Canary", "Why it is due").</summary>
-    public static IReadOnlyList<string> Reasons(JsonObject? canary, IReadOnlyDictionary<string, string> inputs, string version)
-    {
-        if (Passes(canary).FirstOrDefault() is not { } last)
-            return canary is not null && PsJsonReader.Is(PsJsonReader.Str(canary["status"]), "pass")
-                ? [$"inputs changed since pass #{PsJsonReader.Int(canary["n"])}"]
-                : ["no pass on record"];
-        var n = PsJsonReader.Int(last["n"]);
-        var was = last["inputs"] as JsonObject;
-        var reasons = new List<string>();
-        foreach (var (group, label) in Groups)
-        {
-            if (PsJsonReader.Is(PsJsonReader.Str(was?[group]), inputs.GetValueOrDefault(group))) continue;
-            var old = PsJsonReader.Str(last["version"]);
-            reasons.Add(group == "deploy" && !string.IsNullOrEmpty(old) && !string.IsNullOrEmpty(version) && !PsJsonReader.Is(old, version)
-                ? $"factory {old} → {version}"
-                : $"{label} changed since pass #{n}");
-        }
-        return reasons;
-    }
+    /// <summary>Whether the newest pass was run with this group of inputs (contract, "Canary", "Inputs").</summary>
+    public static bool Proven(JsonObject? canary, string group, IReadOnlyDictionary<string, string> inputs) =>
+        Passes(canary).FirstOrDefault()?["inputs"] is JsonObject was && inputs.TryGetValue(group, out var now) && PsJsonReader.Is(PsJsonReader.Str(was[group]), now);
+
+    /// <summary>Why a job's deploy runs a canary first (contract, "When one runs", case 1), or null when it does not.</summary>
+    public static string? BeforeDeploy(JsonObject? canary, IReadOnlyDictionary<string, string> inputs, Func<bool> firstDeploy) =>
+        !Proven(canary, Infra, inputs) && firstDeploy() ? $"a new app's first deploy, and {Since(canary, "the templates' infrastructure")}" : null;
 
     /// <summary>
-    /// Due: deploys on, nothing running, and no pass recorded for the current fingerprint (a failed or retry record
-    /// for it is due too). The fingerprint is computed only when that could change the answer.
+    /// Why a failed attempt runs a canary (contract, "When one runs", case 2), or null when it is the job's own to fix.
+    /// <paramref name="provenCode"/> is the deploy code each job on the board last deployed with.
     /// </summary>
-    public static bool Due(JsonObject? canary, Func<string> fingerprint, bool deploysOn)
+    public static string? AfterFailure(JsonObject? canary, IReadOnlyDictionary<string, string> inputs, IEnumerable<string?> provenCode, Func<bool> usesTemplates)
     {
-        if (!deploysOn) return false;
-        if (canary is null) return true;
-        var status = PsJsonReader.Str(canary["status"]);
-        if (PsJsonReader.Is(status, "running")) return false;
-        return !(PsJsonReader.Is(status, "pass") && PsJsonReader.Is(PsJsonReader.Str(canary["fingerprint"]), fingerprint()));
+        if (!Proven(canary, Deploy, inputs) && !provenCode.Any(c => PsJsonReader.Is(c, inputs.GetValueOrDefault(Deploy))))
+            return "its deploy failed, and the factory's deploy code changed since a deploy last worked";
+        return !Proven(canary, Templates, inputs) && usesTemplates() ? $"its deploy failed, and {Since(canary, "the templates it uses")}" : null;
     }
+
+    /// <summary>Why a canary is due (contract, "Canary", "Why it is due").</summary>
+    public static IReadOnlyList<string> Reasons(JsonObject? canary, IReadOnlyDictionary<string, string> inputs) =>
+        Proven(canary, Infra, inputs) ? []
+        : Passes(canary).FirstOrDefault() is null ? ["no pass on record"] : [Since(canary, "the templates' infrastructure")];
+
+    /// <summary>
+    /// Due: deploys on, nothing running, and the templates' infrastructure not proven. The inputs are read only when that could
+    /// change the answer.
+    /// </summary>
+    public static bool Due(JsonObject? canary, Func<IReadOnlyDictionary<string, string>> inputs, bool deploysOn) =>
+        deploysOn && !PsJsonReader.Is(PsJsonReader.Str(canary?["status"]), "running") && (canary is null || !Proven(canary, Infra, inputs()));
 
     /// <summary>The median of the recorded passes' durations in whole minutes, or 15 with fewer than three.</summary>
     public static int TypicalMinutes(JsonObject? canary)

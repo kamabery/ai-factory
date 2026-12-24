@@ -1,4 +1,4 @@
-using System.Globalization;
+using System.IO.Compression;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json.Nodes;
@@ -10,48 +10,57 @@ using Factory.Store.Abstractions;
 namespace Factory.Store;
 
 /// <summary>
-/// The canary's state and fingerprint (contract, "Canary"): what the deploy path depends on, hashed, so a change to any
-/// of it makes deployable jobs wait for a fresh canary pass.
+/// The canary's inputs (contract, "Canary", "Inputs"): what the deploy path depends on, hashed, so a deploy can tell
+/// whether a canary would prove anything new.
 /// </summary>
 public sealed partial class CanaryCheck(IFactoryPaths paths, IFileStore files, IDotEnv dotEnv) : ICanary
 {
-    // Sort-Object compares strings in the current culture, ignoring case.
-    private static readonly StringComparer PsOrder = StringComparer.Create(CultureInfo.CurrentCulture, ignoreCase: true);
+    public bool RetryQueued() =>
+        files.ReadText(Path.Combine(paths.Home, "canary.json")) is { } text && PsJsonReader.Is(PsJsonReader.Str(JsonNode.Parse(text)?["status"]), "retry");
 
-    public CanaryState State()
+    public string Fingerprint() => "sha256:" + Sha(string.Join("\n", Inputs().Select(i => $"{i.Key} {i.Value}")));
+
+    public IReadOnlyDictionary<string, string> Inputs()
     {
-        var text = files.ReadText(Path.Combine(paths.Home, "canary.json"));
-        return Canary.State(text is null ? null : JsonNode.Parse(text) as JsonObject, Fingerprint);
+        var pack = PackLines();
+        return new Dictionary<string, string>
+        {
+            [Canary.Infra] = Sha(string.Join("\n", pack.Where(e => IsInfra(e.Name)).Select(e => e.Line))),
+            [Canary.Templates] = Sha(string.Join("\n", pack.Select(e => e.Line))),
+            [Canary.Deploy] = Sha(string.Join("\n", DeployLines())),
+        };
     }
-
-    public string Fingerprint() => "sha256:" + Sha(string.Join("\n", Groups().SelectMany(g => g.Lines)));
-
-    public IReadOnlyDictionary<string, string> Inputs() => Groups().ToDictionary(g => g.Name, g => Sha(string.Join("\n", g.Lines)));
 
     public string Version => PackageVersion;
 
-    /// <summary>The fingerprint's lines in their three groups, in order (contract, "Canary", "Why it is due").</summary>
-    private List<(string Name, List<string> Lines)> Groups()
+    private IEnumerable<string> DeployLines()
     {
-        var deploy = new List<string>();
         // A tool install has no sources: the package version stands for its deploy code (contract, "Canary").
-        if (paths.IsToolInstall) deploy.Add($"factory {PackageVersion}");
-        else
-        {
-            // factory/scripts -> factory -> the factory's own checkout, where the deploy code's sources are.
-            var root = Path.GetFullPath(Path.Combine(paths.ScriptsDir, "..", ".."));
-            foreach (var f in DeployCode)
-                deploy.Add($"{f} {HashLf(Path.Combine(root, f))}");
-        }
-        var t = paths.TemplatesRoot;
-        var inputs = files.Files(Path.Combine(t, "IaC")).Where(f => !DotTerraform().IsMatch(f.Path)).Select(f => f.Path).ToList();
-        if (files.Stat(Path.Combine(t, "base-project", ".github", "workflows", "deploy.yml")) is { } deployYml) inputs.Add(deployYml.Path);
-        var nupkg = Path.Combine(t, "artifacts", "nupkg");
-        inputs.AddRange(files.Files(nupkg).Where(f => Path.GetDirectoryName(f.Path) == Path.GetFullPath(nupkg) && f.Path.EndsWith(".nupkg", StringComparison.OrdinalIgnoreCase)).Select(f => f.Path));
-        var templates = inputs.OrderBy(p => p, PsOrder).Select(p => $"{Path.GetRelativePath(t, p).Replace('\\', '/')} {Hash(p)}").ToList();
-        List<string> settings = [$"canary {Repo()} {PsJson.WriteCompact(Options())}"];
-        return [("deploy", deploy), ("templates", templates), ("settings", settings)];
+        if (paths.IsToolInstall) return [$"factory {PackageVersion}"];
+        // factory/scripts -> factory -> the factory's own checkout, where the deploy code's sources are.
+        var root = Path.GetFullPath(Path.Combine(paths.ScriptsDir, "..", ".."));
+        return DeployCode.Select(f => $"{f} {HashLf(Path.Combine(root, f))}");
     }
+
+    /// <summary>The template packs' entries by content, sorted: a .nupkg holds its build times, so the file itself says nothing.</summary>
+    private List<(string Name, string Line)> PackLines()
+    {
+        var nupkg = Path.GetFullPath(Path.Combine(paths.TemplatesRoot, "artifacts", "nupkg"));
+        var lines = new List<(string Name, string Line)>();
+        foreach (var pack in files.Files(nupkg).Where(f => Path.GetDirectoryName(f.Path) == nupkg && f.Path.EndsWith(".nupkg", StringComparison.OrdinalIgnoreCase)))
+        {
+            using var zip = new ZipArchive(new MemoryStream(files.ReadBytes(pack.Path)!), ZipArchiveMode.Read);
+            foreach (var e in zip.Entries.Where(e => !NuGetsOwn().IsMatch(e.FullName)))
+            {
+                using var content = e.Open();
+                lines.Add((e.FullName, $"{e.FullName} {Convert.ToHexString(SHA256.HashData(content))}"));
+            }
+        }
+        return [.. lines.OrderBy(l => l.Line, StringComparer.Ordinal)];
+    }
+
+    /// <summary>What a deploy runs on (contract, "Canary", "Inputs"): not documentation, not tests.</summary>
+    private static bool IsInfra(string entry) => InfraPath().IsMatch(entry) && !NotInfra().IsMatch(entry);
 
     private static string Sha(string text) => Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(text))).ToLowerInvariant();
 
@@ -73,9 +82,6 @@ public sealed partial class CanaryCheck(IFactoryPaths paths, IFileStore files, I
         var text = Encoding.UTF8.GetString(files.ReadBytes(path) ?? throw new FactoryException($"Cannot find path '{path}' because it does not exist."));
         return Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(text.Replace("\r\n", "\n"))));
     }
-
-    private string Hash(string path) =>
-        Convert.ToHexString(SHA256.HashData(files.ReadBytes(path) ?? throw new FactoryException($"Cannot find path '{path}' because it does not exist.")));
 
     public string Repo() =>
         dotEnv.Get("FACTORY_CANARY_REPO")
@@ -102,5 +108,10 @@ public sealed partial class CanaryCheck(IFactoryPaths paths, IFileStore files, I
         return sc;
     }
 
-    [GeneratedRegex(@"[\\/]\.terraform[\\/]", RegexOptions.IgnoreCase)] private static partial Regex DotTerraform();
+    // Written new by each pack, or by each build.
+    [GeneratedRegex(@"^(_rels/|package/|\[Content_Types\]\.xml$|[^/]+\.nuspec$)|\.pdb$", RegexOptions.IgnoreCase)] private static partial Regex NuGetsOwn();
+
+    [GeneratedRegex(@"(^|/)(IaC/|\.github/(workflows|scripts)/|Dockerfile$)")] private static partial Regex InfraPath();
+
+    [GeneratedRegex(@"\.(md|tftest\.hcl|test\.sh)$", RegexOptions.IgnoreCase)] private static partial Regex NotInfra();
 }

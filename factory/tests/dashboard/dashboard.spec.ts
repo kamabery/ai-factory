@@ -707,7 +707,7 @@ test.describe.serial('factory dashboard', () => {
     await page.goto('/');
     const banner = page.locator('#canary');
     await expect(banner).toBeVisible();
-    await expect(banner).toContainText('Deployable jobs are waiting');
+    await expect(banner).toContainText('The deploy canary failed');
     await expect(banner).toContainText('executable file not found');
     await expect(banner.locator('a[data-canary-log]')).toHaveAttribute('href', '/state/canary-4.log');
 
@@ -748,7 +748,7 @@ test.describe.serial('factory dashboard', () => {
     }
   });
 
-  test('a canary that passed but could not be torn down says so, and does not say jobs are waiting', async ({ page }) => {
+  test('a canary that passed but could not be torn down says so, and not that it failed', async ({ page }) => {
     await page.route('**/state/canary.json', (r) => r.fulfill({ body: JSON.stringify({
       fingerprint: 'sha256:00', status: 'pass', error: null, log: 'canary-6.log', n: 6,
       teardown: { status: 'failed', error: 'destroy run ended errored: 404', startedAt: '2026-11-06T17:00:00Z', failures: 2 },
@@ -758,7 +758,7 @@ test.describe.serial('factory dashboard', () => {
     await expect(banner).toBeVisible();
     await expect(banner).toContainText('could not be torn down');
     await expect(banner).toContainText('destroy run ended errored: 404');
-    await expect(banner).not.toContainText('Deployable jobs are waiting');
+    await expect(banner).not.toContainText('canary failed');
     await expect(banner.locator('a[data-canary-log]')).toHaveAttribute('href', '/state/canary-6.log');
   });
 
@@ -799,69 +799,53 @@ test.describe.serial('factory dashboard', () => {
     const wait = (id: string) => card(page, id).locator('[data-wait]');
 
     await page.goto('/');
-    for (const id of ['J-201', 'J-202', 'J-203']) await expect(wait(id)).toHaveText('waiting: deploy canary');
-
-    // Only canary.json changes: the cards follow it. A bootstrap never deploys, so it is not held.
-    canary = { ...canary, status: 'failed', error: 'boom', finishedAt: at(5) };
-    await expect(wait('J-201')).toHaveText('held: deploy canary failed');
-    await expect(wait('J-202')).toHaveText('held: deploy canary failed');
-    await expect(wait('J-203')).toHaveText('next');
-
-    canary = { ...canary, status: 'pass', error: null };
-    await expect(wait('J-201')).toHaveText('next');
-    await expect(wait('J-202')).toHaveText('after J-201');
-    await expect(wait('J-203')).toHaveText('after J-202');
+    // No job waits for a canary (spec 41), whatever it is doing.
+    for (const status of ['running', 'failed', 'pass']) {
+      canary = { ...canary, status };
+      await expect(wait('J-201')).toHaveText('next');
+      await expect(wait('J-202')).toHaveText('after J-201');
+      await expect(wait('J-203')).toHaveText('after J-202');
+    }
 
     jobs = [j('J-200', 'build', 0), ...jobs];
     for (const id of ['J-201', 'J-202', 'J-203']) await expect(wait(id)).toHaveText('waiting: J-200 is building');
     await expect(card(page, 'J-200').locator('[data-wait]')).toHaveCount(0);
   });
 
-  test('a job waiting in Canary follows the canary: running, then Building after a pass; red with Run canary after a failure', { tag: '@smoke' }, async ({ page }) => {
-    // Served by the test, not the Simulator: this dashboard runs with deploys off, so its watchdog's runner would take
-    // a Canary job straight to Build.
+  test('a job whose deploy runs the canary shows it in Building, and after a failure is blocked with its log', { tag: '@smoke' }, async ({ page }) => {
     const at = (m: number) => new Date(Date.now() - m * 60_000).toISOString();
     const j = (id: string, stage: string, extra = {}) => ({
       id, stage, round: 1, title: `job ${id}`, target: 'sim/sandbox', createdAt: at(9), approvedAt: at(9), updatedAt: at(9), history: [], ...extra,
     });
-    let jobs = [j('J-401', 'canary'), j('J-402', 'canary')];
+    let jobs = [j('J-401', 'deploy', { deploy: { env: 'j401', status: 'canary', canaryFor: 'deploy', attempts: 0 } })];
     let canary: object = { fingerprint: 'sha256:02', status: 'running', error: null, log: 'canary-7.log', startedAt: at(3), n: 7,
+      job: 'J-401', why: "a new app's first deploy, and the templates' infrastructure changed since pass #6",
       version: '0.4.2', phase: 'deploy', deploy: { done: 1, total: 3 }, run: 'https://github.com/sim/factory-canary/actions/runs/7' };
     await page.route('**/api/ideate/config', (r) => r.fulfill({ json: { enabled: false, deploys: true } }));
-    await page.route('**/api/canary', (r) => r.request().method() === 'GET'
-      ? r.fulfill({ json: { due: false, reasons: [], typicalMinutes: 12 } })
-      : r.fulfill({ json: { ok: true, message: 'canary started' } }));
+    await page.route('**/api/canary', (r) => r.fulfill({ json: { due: false, reasons: [], typicalMinutes: 12 } }));
     await page.route('**/state/board.json', (r) => r.fulfill({ body: JSON.stringify({ jobs, ideas: [] }) }));
     await page.route('**/state/events.jsonl', (r) => r.fulfill({ body: '' }));
     await page.route('**/state/canary.json', (r) => r.fulfill({ body: JSON.stringify(canary) }));
 
     await page.goto('/');
-    const canaryCol = column(page, 'canary');
-    const c1 = canaryCol.locator('[data-card="J-401"]');
-    await expect(c1.locator('[data-canary-wait]')).toHaveText('canary running · deploying 2/3 · 3 of ~12 min');
-    await expect(canaryCol.locator('[data-card="J-402"]')).toBeVisible();
+    const c = column(page, 'building').locator('[data-card="J-401"]');
+    await expect(c.locator('[data-canary-bar]')).toContainText('deploying 2/3 · 3 of ~12 min');
+    await expect(c.locator('[data-canary-why]')).toContainText("the templates' infrastructure changed");
+    await expect(column(page, 'canary')).toHaveCount(0);
     const banner = page.locator('#canary');
     await expect(banner).toContainText('Deploy canary (0.4.2) · deploying 2/3');
-    await expect(banner.locator('[data-canary-waiting]')).toHaveText('waiting in Canary: J-401, J-402');
+    await expect(banner).toContainText('for J-401');
     await expect(banner.locator('a[data-canary-run]')).toHaveAttribute('href', 'https://github.com/sim/factory-canary/actions/runs/7');
 
-    // A failure: both stay in Canary, red, each with the error, Log, Run canary and Discard.
     canary = { ...canary, status: 'failed', error: 'Error: exec: "az": executable file not found', finishedAt: at(0) };
-    await expect(c1).toHaveAttribute('data-red', '1');
-    await expect(c1.locator('[data-canary-failed]')).toContainText('executable file not found');
-    await expect(c1.locator('a[data-canary-log]')).toHaveAttribute('href', '/state/canary-7.log');
-    await expect(c1.locator('[data-discard]')).toBeVisible();
-    const answer = page.waitForResponse((r) => r.url().endsWith('/api/canary') && r.request().method() === 'POST');
-    await c1.locator('[data-run-canary]').click();
-    expect((await (await answer).json()).ok).toBe(true);
-
-    // A pass: the runner takes the queue's head to Build, and the other waits in Approved order behind it.
-    canary = { ...canary, status: 'pass', error: null, phase: null };
-    jobs = [j('J-401', 'build'), j('J-402', 'canary')];
-    await expect(column(page, 'building').locator('[data-card="J-401"]')).toBeVisible();
-    await expect(canaryCol.locator('[data-card="J-401"]')).toHaveCount(0);
-    await expect(canaryCol.locator('[data-card="J-402"]')).not.toHaveAttribute('data-red', '1');
-    await expect(banner).toBeHidden();
+    jobs = [j('J-401', 'blocked', { deploy: { env: 'j401', status: null, attempts: 0 },
+      flag: { reason: 'canary-failed', detail: 'Error: exec: "az": executable file not found', log: 'canary-7.log' },
+      history: [{ ts: at(0), from: 'deploy', to: 'blocked', by: 'orchestrator' }] })];
+    await expect(c.locator('[data-flag]')).toHaveText('canary-failed');
+    await expect(c.locator('[data-flag-detail]')).toContainText('executable file not found');
+    await expect(c.locator('a[data-canary-log]')).toHaveAttribute('href', '/state/canary-7.log');
+    await expect(c.locator('[data-redeploy]')).toHaveText('Retry deploy');
+    await expect(c.locator('[data-canary-bar]')).toHaveCount(0);
   });
 
   test('a blocked card waits in Building with its flag and Retry deploy, Rework and Discard, and does not hold the queue', async ({ page }) => {

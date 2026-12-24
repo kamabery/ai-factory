@@ -86,9 +86,9 @@ text (the first one's specs carry the Home decision). **Dismiss** stops offering
 `factory idea <owner/name> --feature <k>`.
 
 **Approved** is a FIFO queue. Jobs build one at a time, or as many at once as `FACTORY_MAX_JOBS` in `.env` says (each uses the
-model's rate limit), each in its own temp clone that is deleted when the job is done or discarded. With previews on, a job that would deploy while the current templates and deploy code have no
-**canary** pass waits in the **Canary** column first: the canary deploys a throwaway scaffold the way a preview would,
-so a broken template fails there, not in your job ([docs/DEPLOY.md](docs/DEPLOY.md), "The canary"). A "canary due"
+model's rate limit), each in its own temp clone that is deleted when the job is done or discarded. With previews on, a new
+app's first deploy after a change to the templates' infrastructure runs a **canary** first: a throwaway scaffold deployed the way a
+preview is, so a broken template fails there, not in your app ([docs/DEPLOY.md](docs/DEPLOY.md), "The canary"). A "canary due"
 chip in the header says when that will happen, and why. A building card's pipeline strip lights up as each agent runs:
 1. **builder:** implements the spec on branch `factory/<id>`.
 2. **security, code, UX and UI reviewers:** in parallel. Any `CHANGES` sends the job back to the builder for round 2.

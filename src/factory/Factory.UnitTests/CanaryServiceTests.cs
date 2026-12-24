@@ -211,22 +211,73 @@ public class CanaryServiceTests : CommandTestBase
     }
 
     [Fact]
-    public void A_run_first_moves_every_deployable_approved_job_to_canary_and_an_up_to_date_one_moves_none()
+    public void A_run_leaves_the_approved_jobs_where_they_are()
     {
-        var session = FakeSession.With(Jobs.New("J-001", "approved"), Jobs.New("J-002", "approved"), Jobs.New("J-003", "approved"), Jobs.New("J-004", "backlog"));
-        session.Job("J-003")["kind"] = "bootstrap";
+        var session = FakeSession.With(Jobs.New("J-001", "approved"));
 
         Sut.Run(session, false, false);
 
-        Assert.Equal(["canary", "canary", "approved", "backlog"], new[] { "J-001", "J-002", "J-003", "J-004" }.Select(id => (string?)session.Job(id)["stage"]));
-        var moves = session.Events.Where(e => (string?)e["kind"] == "stage").ToList();
-        Assert.Equal(["J-001 approved canary runner", "J-002 approved canary runner"],
-            moves.Select(e => $"{(string?)e["job"]} {(string?)e["from"]} {(string?)e["to"]} {(string?)e["by"]}"));
-        Assert.True(session.Saves >= 1);
+        Assert.Equal("approved", (string?)session.Job("J-001")["stage"]);
+        Assert.True(Canary.ContainsKey("job"));
+        Assert.Null(Canary["job"]);
+    }
 
-        var again = FakeSession.With(Jobs.New("J-005", "approved"));
-        Assert.Equal("canary: up to date", Sut.Run(again, false, false));
-        Assert.Equal("approved", (string?)again.Job("J-005")["stage"]);
+    private const string Why = "a new app's first deploy, and no canary has passed yet";
+
+    [Fact]
+    public void A_canary_for_a_job_runs_once_and_names_the_job_and_why()
+    {
+        _canary.Inputs().Returns(Inputs);
+
+        Assert.Equal(new CanaryVerdict(true, null, "canary-1.log"), Sut.ForJob(_session, "J-001", Why));
+
+        Assert.Equal(("pass", "J-001", Why), ((string?)Canary["status"], (string?)Canary["job"], (string?)Canary["why"]));
+        _launcher.Received(1).StartDetached(Arg.Is<IReadOnlyList<string>>(a => a.SequenceEqual(new[] { "canary-destroy" })));
+    }
+
+    [Fact]
+    public void A_canary_for_a_job_answers_its_failure_or_its_refusal_instead_of_throwing()
+    {
+        _deploy.Smoke(Arg.Any<JsonObject?>(), Arg.Any<List<string>>()).Returns("smoke: no answer");
+        Assert.Equal(new CanaryVerdict(false, "smoke: no answer", "canary-1.log"), Sut.ForJob(_session, "J-001", Why));
+
+        Files.Remove(CanaryJson);
+        _canary.Options().Throws(new FactoryException("canary refused: no ids"));
+        Assert.Equal(new CanaryVerdict(false, "canary refused: no ids"), Sut.ForJob(_session, "J-001", Why));
+    }
+
+    [Theory]
+    [InlineData("pass", true)]
+    [InlineData("failed", false)]
+    public void A_job_that_needs_a_canary_while_one_runs_takes_that_runs_result(string status, bool ok)
+    {
+        _canary.Inputs().Returns(Inputs);
+        var inputs = """{"deploy":"d","templates":"t","varset":"v","settings":"s"}""";
+        Files.Put(CanaryJson, $$"""{"status":"running","n":7,"log":"canary-7.log","inputs":{{inputs}} }""");
+        _lock.TryTake(out Arg.Any<bool>()).Returns((IDisposable?)null);
+        _pause.Meanwhile = () => Files.Put(CanaryJson, $$"""{"status":"{{status}}","error":{{(ok ? "null" : "\"boom\"")}},"n":7,"log":"canary-7.log","inputs":{{inputs}},"teardown":{"status":"destroying","startedAt":"2026-11-10T12:00:00.000Z"} }""");
+
+        Assert.Equal(new CanaryVerdict(ok, ok ? null : "boom", "canary-7.log"), Sut.ForJob(_session, "J-002", Why));
+        _deploy.DidNotReceiveWithAnyArgs().DeployRun(default!, default!, default!, default, default, default, default);
+    }
+
+    [Fact]
+    public void A_running_canary_whose_process_died_is_run_again()
+    {
+        Files.Put(CanaryJson, """{"status":"running","n":7,"log":"canary-7.log"}""");
+
+        Assert.Equal(new CanaryVerdict(true, null, "canary-8.log"), Sut.ForJob(_session, "J-001", Why));
+    }
+
+    [Fact]
+    public void A_failure_from_before_the_wait_is_not_the_answer()
+    {
+        // Retry deploy while the failed canary's teardown still holds the lock: a new run, not the old failure.
+        Files.Put(CanaryJson, """{"status":"failed","error":"old","n":7,"log":"canary-7.log","inputs":{}}""");
+        var tries = 0;
+        _lock.TryTake(out Arg.Any<bool>()).Returns(_ => ++tries == 1 ? null : _held);
+
+        Assert.Equal(new CanaryVerdict(true, null, "canary-8.log"), Sut.ForJob(_session, "J-001", Why));
     }
 
     [Fact]
@@ -244,11 +295,10 @@ public class CanaryServiceTests : CommandTestBase
     [Fact]
     public void Due_reports_whether_a_canary_is_due_why_and_how_long_one_takes()
     {
-        _canary.Inputs().Returns(Inputs);
-        _canary.Version.Returns("0.4.2");
+        _canary.Inputs().Returns(new Dictionary<string, string> { ["infra"] = "i" });
         Record("pass", 3, 1);
 
-        Assert.Equal("""{"due":true,"reasons":["factory 0.4.1 → 0.4.2"],"typicalMinutes":15}""", Sut.Due().ToJsonString(new System.Text.Json.JsonSerializerOptions { Encoder = System.Text.Encodings.Web.JavaScriptEncoder.UnsafeRelaxedJsonEscaping }));
+        Assert.Equal("""{"due":true,"reasons":["the templates' infrastructure changed since pass #3"],"typicalMinutes":15}""", Sut.Due().ToJsonString(new System.Text.Json.JsonSerializerOptions { Encoder = System.Text.Encodings.Web.JavaScriptEncoder.UnsafeRelaxedJsonEscaping }));
 
         DotEnv.Get("FACTORY_DEPLOYS").Returns((string?)null);
         Assert.Equal("""{"due":false,"reasons":[],"typicalMinutes":15}""", Sut.Due().ToJsonString());

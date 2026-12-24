@@ -365,14 +365,17 @@ public class GitCommandsTests : CommandTestBase
     public void Next_prints_the_queues_head_or_canary_or_nothing()
     {
         var canary = Substitute.For<ICanary>();
-        canary.State().Returns(CanaryState.None);
         var sut = new NextCommand(DotEnv, canary, Clock);
         var s = FakeSession.With(Jobs.New("J-001", "approved"));
 
         Assert.Equal(["J-001"], sut.Run(Args("next"), s).Out);
 
         DotEnv.Get("FACTORY_DEPLOYS").Returns("on");
-        Assert.Empty(sut.Run(Args("next"), s).Out);
+        Assert.Equal(["J-001"], sut.Run(Args("next", "-NeedsCanary"), s).Out);
+        canary.RetryQueued().Returns(true);
+        Assert.Equal(["J-001"], sut.Run(Args("next"), s).Out);
         Assert.Equal(["canary"], sut.Run(Args("next", "-NeedsCanary"), s).Out);
+        DotEnv.Get("FACTORY_DEPLOYS").Returns("off");
+        Assert.Equal(["J-001"], sut.Run(Args("next", "-NeedsCanary"), s).Out);
     }
 }

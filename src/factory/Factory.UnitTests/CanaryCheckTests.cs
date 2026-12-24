@@ -25,11 +25,7 @@ public class CanaryCheckTests
         paths.ScriptsDir.Returns(Scripts);
         paths.TemplatesRoot.Returns(Templates);
         foreach (var f in DeployCode) _files.Put(Path.Combine(Root, "repo", f), f + "\r\nline 2\r\n");
-        _files.Put(Path.Combine(Templates, "IaC", "main.tf"), "m");
-        _files.Put(Path.Combine(Templates, "IaC", "envs", "a.tfvars"), "a");
-        _files.Put(Path.Combine(Templates, "IaC", ".terraform", "x"), "skipped");
-        _files.Put(Path.Combine(Templates, "base-project", ".github", "workflows", "deploy.yml"), "d");
-        _files.Put(Path.Combine(Templates, "artifacts", "nupkg", "T.1.0.0.nupkg"), "n");
+        PutPack(Pack, 2026);
         _files.Put(Path.Combine(Templates, "artifacts", "nupkg", "sub", "skipped.nupkg"), "x");
         _env.Get(Arg.Any<string>()).Returns((string?)null);
         _env.Get("GITHUB_OWNER").Returns("me");
@@ -46,31 +42,73 @@ public class CanaryCheckTests
         "src/factory/Factory.Store/PreviewState.cs", "src/factory/Factory.Store/GitHubClient.cs", "src/factory/Factory.Store/ToolRunner.cs",
     ];
 
+    // A template pack as dotnet pack makes one: the templates' files, and NuGet's own metadata, new with each build.
+    private static readonly Dictionary<string, string> Pack = new()
+    {
+        ["content/app/IaC/main.tf"] = "m", ["content/app/IaC/envs/ephemeral.tfvars"] = "e", ["content/app/.github/workflows/deploy.yml"] = "w",
+        ["content/app/.github/scripts/x.sh"] = "x", ["content/app/src/Api/Dockerfile"] = "f",
+        ["content/app/src/Api/Program.cs"] = "p", ["content/app/IaC/README.md"] = "r", ["content/app/IaC/tests/a.tftest.hcl"] = "t",
+        ["content/app/.github/scripts/x.test.sh"] = "s", ["content/app/.github/dependabot.yml"] = "b",
+    };
+
+    private void PutPack(Dictionary<string, string> entries, int year)
+    {
+        using var ms = new MemoryStream();
+        using (var zip = new System.IO.Compression.ZipArchive(ms, System.IO.Compression.ZipArchiveMode.Create, leaveOpen: true))
+            foreach (var (name, text) in entries.Concat(new Dictionary<string, string>
+                     { ["_rels/.rels"] = $"{year}", ["T.nuspec"] = $"{year}", ["[Content_Types].xml"] = $"{year}", [$"package/{year}.psmdcp"] = "x", ["tools/a.pdb"] = $"{year}" }))
+            {
+                var e = zip.CreateEntry(name);
+                e.LastWriteTime = new DateTimeOffset(year, 1, 1, 0, 0, 0, TimeSpan.Zero);
+                using var w = new StreamWriter(e.Open());
+                w.Write(text);
+            }
+        _files.WriteAtomic(Path.Combine(Templates, "artifacts", "nupkg", "T.1.0.0.nupkg"), ms.ToArray());
+    }
+
     private static string H(string s) => Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(s)));
 
     [Fact]
-    public void Fingerprints_the_deploy_code_with_LF_endings_templates_and_canary_settings()
+    public void A_rebuilt_pack_with_nothing_changed_has_the_same_inputs()
     {
-        var lines = string.Join("\n", DeployCode.Select(f => $"{f} {H(f + "\nline 2\n")}").Concat([
-            $"artifacts/nupkg/T.1.0.0.nupkg {H("n")}", $"base-project/.github/workflows/deploy.yml {H("d")}",
-            $"IaC/envs/a.tfvars {H("a")}", $"IaC/main.tf {H("m")}",
-            """canary me/factory-canary {"name":"canary","resource":"Item","db":"postgres","ui":"react","events":false,"auth":true,"entra":{"entra_external_tenant_id":"t","entra_external_subdomain":"s","entra_external_user_flow_id":"f"}}"""]));
+        var before = _sut.Inputs();
+        var fingerprint = _sut.Fingerprint();
 
-        Assert.Equal("sha256:" + H(lines).ToLowerInvariant(), _sut.Fingerprint());
+        PutPack(Pack, 2027);
+
+        Assert.Equal(["infra", "templates", "deploy"], before.Keys);
+        Assert.Equal(before, _sut.Inputs());
+        Assert.Equal(fingerprint, _sut.Fingerprint());
+        Assert.StartsWith("sha256:", fingerprint);
+    }
+
+    [Theory]
+    [InlineData("content/app/IaC/main.tf", true)]
+    [InlineData("content/app/IaC/envs/ephemeral.tfvars", true)]
+    [InlineData("content/app/.github/workflows/deploy.yml", true)]
+    [InlineData("content/app/.github/scripts/x.sh", true)]
+    [InlineData("content/app/src/Api/Dockerfile", true)]
+    [InlineData("content/app/src/Api/Program.cs", false)]
+    [InlineData("content/app/IaC/README.md", false)]
+    [InlineData("content/app/IaC/tests/a.tftest.hcl", false)]
+    [InlineData("content/app/.github/scripts/x.test.sh", false)]
+    [InlineData("content/app/.github/dependabot.yml", false)]
+    public void A_changed_template_file_changes_templates_and_only_infrastructure_changes_infra(string entry, bool infra)
+    {
+        var before = _sut.Inputs();
+
+        PutPack(new(Pack) { [entry] = "changed" }, 2026);
+
+        var after = _sut.Inputs();
+        Assert.Equal(infra, before["infra"] != after["infra"]);
+        Assert.NotEqual(before["templates"], after["templates"]);
+        Assert.Equal(before["deploy"], after["deploy"]);
     }
 
     [Fact]
-    public void Inputs_hash_each_of_the_fingerprints_three_groups_of_lines()
+    public void Deploy_is_the_deploy_codes_files_with_LF_endings()
     {
-        var deploy = string.Join("\n", DeployCode.Select(f => $"{f} {H(f + "\nline 2\n")}"));
-        var templates = string.Join("\n", $"artifacts/nupkg/T.1.0.0.nupkg {H("n")}", $"base-project/.github/workflows/deploy.yml {H("d")}",
-            $"IaC/envs/a.tfvars {H("a")}", $"IaC/main.tf {H("m")}");
-        var settings = """canary me/factory-canary {"name":"canary","resource":"Item","db":"postgres","ui":"react","events":false,"auth":true,"entra":{"entra_external_tenant_id":"t","entra_external_subdomain":"s","entra_external_user_flow_id":"f"}}""";
-
-        var inputs = _sut.Inputs();
-
-        Assert.Equal(["deploy", "templates", "settings"], inputs.Keys);
-        Assert.Equal([H(deploy), H(templates), H(settings)], inputs.Values.Select(v => v.ToUpperInvariant()));
+        Assert.Equal(H(string.Join("\n", DeployCode.Select(f => $"{f} {H(f + "\nline 2\n")}"))), _sut.Inputs()["deploy"].ToUpperInvariant());
     }
 
     [Fact]
@@ -81,47 +119,40 @@ public class CanaryCheckTests
         Assert.Equal(CanaryCheck.PackageVersion, _sut.Version);
     }
 
-    [Fact]
-    public void State_reads_canary_json_and_computes_the_fingerprint_only_when_there_is_one()
+    [Theory]
+    [InlineData(null, false)]
+    [InlineData("""{"status":"failed"}""", false)]
+    [InlineData("""{"status":"retry"}""", true)]
+    public void A_retry_is_queued_while_canary_json_says_so(string? json, bool queued)
     {
-        Assert.Equal(CanaryState.None, _sut.State());
+        if (json is not null) _files.Put(Path.Combine(Home, "canary.json"), json);
 
-        _files.Put(Path.Combine(Home, "canary.json"), $$"""{"fingerprint":"{{_sut.Fingerprint()}}","status":"pass"}""");
-        Assert.Equal(CanaryState.Pass, _sut.State());
-        _files.Put(Path.Combine(Home, "canary.json"), """{"fingerprint":"sha256:old","status":"pass"}""");
-        Assert.Equal(CanaryState.None, _sut.State());
+        Assert.Equal(queued, _sut.RetryQueued());
     }
 
     [Fact]
     public void Refuses_without_a_canary_repo_a_bad_scaffold_or_sign_in_ids()
     {
         _env.Get("GITHUB_OWNER").Returns((string?)null);
-        Assert.Equal("canary refused: set FACTORY_CANARY_REPO (or GITHUB_OWNER) in .env", Assert.Throws<FactoryException>(_sut.Fingerprint).Message);
+        Assert.Equal("canary refused: set FACTORY_CANARY_REPO (or GITHUB_OWNER) in .env", Assert.Throws<FactoryException>(_sut.Repo).Message);
 
         _env.Get("FACTORY_CANARY_REPO").Returns("o/c");
         _env.Get("FACTORY_ENTRA_SUBDOMAIN").Returns((string?)null);
-        Assert.StartsWith("canary refused: the canary scaffold has auth, and .env lacks", Assert.Throws<FactoryException>(_sut.Fingerprint).Message);
+        Assert.StartsWith("canary refused: the canary scaffold has auth, and .env lacks", Assert.Throws<FactoryException>(_sut.Options).Message);
 
         _env.Get("FACTORY_CANARY_SCAFFOLD").Returns("""{"name":"X"}""");
-        Assert.StartsWith("canary refused: FACTORY_CANARY_SCAFFOLD: scaffold name 'X'", Assert.Throws<FactoryException>(_sut.Fingerprint).Message);
+        Assert.StartsWith("canary refused: FACTORY_CANARY_SCAFFOLD: scaffold name 'X'", Assert.Throws<FactoryException>(_sut.Options).Message);
 
         _env.Get("FACTORY_CANARY_SCAFFOLD").Returns("""{"name":"x","resource":"X","db":"sqlite","ui":"none"}""");
-        Assert.StartsWith("sha256:", _sut.Fingerprint());
+        Assert.Equal("x", (string?)_sut.Options()["name"]);
     }
 
     [Fact]
-    public void A_tool_install_has_no_sources_so_its_package_version_stands_for_the_deploy_code()
+    public void A_tool_install_needs_none_of_the_deploy_codes_sources()
     {
         _paths.IsToolInstall.Returns(true);
         foreach (var f in DeployCode) _files.Remove(Path.Combine(Root, "repo", f));
-        var version = typeof(CanaryCheck).Assembly
-            .GetCustomAttributes(typeof(System.Reflection.AssemblyInformationalVersionAttribute), false)
-            .Cast<System.Reflection.AssemblyInformationalVersionAttribute>().Single().InformationalVersion.Split('+')[0];
-        var lines = string.Join("\n", new[] { $"factory {version}",
-            $"artifacts/nupkg/T.1.0.0.nupkg {H("n")}", $"base-project/.github/workflows/deploy.yml {H("d")}",
-            $"IaC/envs/a.tfvars {H("a")}", $"IaC/main.tf {H("m")}",
-            """canary me/factory-canary {"name":"canary","resource":"Item","db":"postgres","ui":"react","events":false,"auth":true,"entra":{"entra_external_tenant_id":"t","entra_external_subdomain":"s","entra_external_user_flow_id":"f"}}""" });
 
-        Assert.Equal("sha256:" + H(lines).ToLowerInvariant(), _sut.Fingerprint());
+        Assert.StartsWith("sha256:", _sut.Fingerprint());
     }
 }

@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest'
 import {
-  activeAgents, blockedFromDeploy, COLUMNS, dropAction, duration, elapsed, leaf, preview, reviewsPassed, shownColumns, usageLimited, waitReason,
+  activeAgents, approvedFirst, blockedFromDeploy, COLUMNS, dropAction, duration, elapsed, leaf, preview, reviewsPassed, shownColumns, usageLimited, waitReason,
 } from './board'
-import type { Canary, FactoryEvent, Job } from './types'
+import type { FactoryEvent, Job } from './types'
 
 const at = (m: number) => new Date(Date.UTC(2026, 9, 26, 12, m)).toISOString()
 const job = (id: string, stage: string, m = 0, extra: Partial<Job> = {}): Job =>
@@ -46,45 +46,42 @@ describe('durations', () => {
 })
 
 describe('what an Approved card waits on', () => {
-  const canary = (status: string): Canary => ({ status })
-
   it('a building job holds the queue, and a blocked one does not', () => {
     const jobs = [job('J-200', 'build'), job('J-201', 'approved', 1), job('J-199', 'blocked')]
-    expect(waitReason(jobs[1], jobs, null, true)).toBe('waiting: J-200 is building')
-    expect(waitReason(jobs[1], jobs.filter((x) => x.id !== 'J-200'), null, true)).toBe('next')
+    expect(waitReason(jobs[1], jobs)).toBe('waiting: J-200 is building')
+    expect(waitReason(jobs[1], jobs.filter((x) => x.id !== 'J-200'))).toBe('next')
   })
 
   it('with two slots a job waits only while both are taken, and names them', () => {
     const jobs = [job('J-200', 'build'), job('J-201', 'approved', 1), job('J-202', 'deploy')]
-    expect(waitReason(jobs[1], jobs, null, true, 2)).toBe('waiting: J-200, J-202 are building')
-    expect(waitReason(jobs[1], jobs.slice(0, 2), null, true, 2)).toBe('next')
+    expect(waitReason(jobs[1], jobs, 2)).toBe('waiting: J-200, J-202 are building')
+    expect(waitReason(jobs[1], jobs.slice(0, 2), 2)).toBe('next')
   })
 
   it('an evaluation that fills the last slot is what an approved job waits for', () => {
     const jobs = [job('J-100', 'done', 0, { eval: { status: 'running' } }), job('J-201', 'approved', 1), job('J-202', 'build')]
-    expect(waitReason(jobs[1], jobs.slice(0, 2), null, true)).toBe('waiting: evaluating J-100')
-    expect(waitReason(jobs[1], jobs, null, true, 3)).toBe('next')
-    expect(waitReason(jobs[1], jobs, null, true, 2)).toBe('waiting: evaluating J-100')
+    expect(waitReason(jobs[1], jobs.slice(0, 2))).toBe('waiting: evaluating J-100')
+    expect(waitReason(jobs[1], jobs, 3)).toBe('next')
+    expect(waitReason(jobs[1], jobs, 2)).toBe('waiting: evaluating J-100')
   })
 
-  it('a running canary holds every job; a failed one holds deployable jobs only while deploys are on', () => {
-    const jobs = [job('J-201', 'approved', 1), job('J-202', 'approved', 2), job('J-203', 'approved', 3, { kind: 'bootstrap' })]
-    expect(waitReason(jobs[0], jobs, canary('running'), true)).toBe('waiting: deploy canary')
-    expect(waitReason(jobs[0], jobs, canary('failed'), true)).toBe('held: deploy canary failed')
-    expect(waitReason(jobs[2], jobs, canary('failed'), true)).toBe('next')
-    expect(waitReason(jobs[1], jobs, canary('failed'), false)).toBe('after J-201')
+  it('a deployable job waits for no canary, and one left in canary is in the queue too', () => {
+    const jobs = [job('J-201', 'canary', 1), job('J-202', 'approved', 2)]
+    expect(waitReason(jobs[0], jobs)).toBe('next')
+    expect(waitReason(jobs[1], jobs)).toBe('after J-201')
+    expect(approvedFirst([job('J-1', 'build'), jobs[1], jobs[0]]).map((j) => j.id)).toEqual(['J-201', 'J-202', 'J-1'])
   })
 
   it('a usage limit anywhere holds the queue', () => {
     const jobs = [job('J-340', 'blocked', 1, { flag: { reason: 'usage-limit' } }), job('J-342', 'approved', 3)]
-    expect(waitReason(jobs[1], jobs, null, true)).toBe('held: usage limit on J-340')
+    expect(waitReason(jobs[1], jobs)).toBe('held: usage limit on J-340')
   })
 
   it('the queue is approvedAt order, then id', () => {
     const jobs = [job('J-202', 'approved', 2), job('J-201', 'approved', 1), job('J-203', 'approved', 2)]
-    expect(waitReason(jobs[1], jobs, canary('pass'), true)).toBe('next')
-    expect(waitReason(jobs[0], jobs, canary('pass'), true)).toBe('after J-201')
-    expect(waitReason(jobs[2], jobs, canary('pass'), true)).toBe('after J-202')
+    expect(waitReason(jobs[1], jobs)).toBe('next')
+    expect(waitReason(jobs[0], jobs)).toBe('after J-201')
+    expect(waitReason(jobs[2], jobs)).toBe('after J-202')
   })
 })
 
@@ -148,35 +145,18 @@ describe('the pipeline strip', () => {
 })
 
 describe('the columns (specs 37, 39, 40)', () => {
-  const on = { phases: [], jobs: [] as Job[], canary: null, due: null, deploys: true }
   const always = ['ideas', 'building', 'ready', 'done']
 
-  it('have no Approved: its stage is in Building, and every column explains itself', () => {
-    expect(COLUMNS.map((c) => c.key)).toEqual(['ideas', 'prototype', 'canary', 'building', 'ready', 'done'])
-    expect(COLUMNS.find((c) => c.key === 'building')!.stages).toContain('approved')
+  it('have no Approved and no Canary: their stages are in Building, and every column explains itself', () => {
+    expect(COLUMNS.map((c) => c.key)).toEqual(['ideas', 'prototype', 'building', 'ready', 'done'])
+    expect(COLUMNS.find((c) => c.key === 'building')!.stages).toEqual(expect.arrayContaining(['approved', 'canary']))
     for (const c of COLUMNS) expect(c.info.length).toBeGreaterThan(30)
   })
 
   it('Prototype shows only while a session is in that phase', () => {
-    expect(shownColumns(on)).toEqual(always)
-    expect(shownColumns({ ...on, phases: ['brief', undefined] })).toEqual(always)
-    expect(shownColumns({ ...on, phases: ['prototype'] })).toEqual(['ideas', 'prototype', 'building', 'ready', 'done'])
-  })
-
-  it('Canary shows with a card in it, or ahead of time for a deployable approved job', () => {
-    const withCanary = ['ideas', 'canary', 'building', 'ready', 'done']
-    const queued = { ...on, jobs: [job('J-1', 'approved')] }
-    // A card in it is never hidden, whatever is known about the canary.
-    expect(shownColumns({ ...on, jobs: [job('J-1', 'canary')], deploys: undefined })).toEqual(withCanary)
-    expect(shownColumns(queued)).toEqual(always)
-    expect(shownColumns({ ...queued, due: { due: true } })).toEqual(withCanary)
-    expect(shownColumns({ ...queued, canary: { status: 'running' } as Canary })).toEqual(withCanary)
-    expect(shownColumns({ ...queued, canary: { status: 'failed' } as Canary })).toEqual(withCanary)
-    expect(shownColumns({ ...queued, canary: { status: 'pass' } as Canary, due: { due: false } })).toEqual(always)
-    // Neither a bootstrap nor deploys off needs a canary; nor does a due one with no job waiting.
-    expect(shownColumns({ ...on, jobs: [job('J-1', 'approved', 0, { kind: 'bootstrap' })], due: { due: true } })).toEqual(always)
-    expect(shownColumns({ ...queued, due: { due: true }, deploys: false })).toEqual(always)
-    expect(shownColumns({ ...on, due: { due: true } })).toEqual(always)
+    expect(shownColumns([])).toEqual(always)
+    expect(shownColumns(['brief', undefined])).toEqual(always)
+    expect(shownColumns(['prototype'])).toEqual(['ideas', 'prototype', 'building', 'ready', 'done'])
   })
 })
 

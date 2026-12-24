@@ -14,6 +14,12 @@ public interface ICanaryService
     /// </summary>
     string Run(IBoardSession session, bool force, bool full);
 
+    /// <summary>
+    /// The canary a job's deploy needs (contract, "Canary", "When one runs"): one run, or the result of the run another job
+    /// started for the same inputs. A canary that fails or is refused is an answer here, not an exception.
+    /// </summary>
+    Core.CanaryVerdict ForJob(IBoardSession session, string job, string why);
+
     /// <summary><c>canary-destroy</c>: j000 down, pass or fail, and the outcome under <c>teardown</c>; prints its status.</summary>
     IReadOnlyList<string> Teardown(IBoardSession session);
 

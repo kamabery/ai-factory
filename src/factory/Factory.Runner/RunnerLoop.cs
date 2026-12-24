@@ -67,8 +67,7 @@ public sealed partial class RunnerLoop(
 
             if (stop is null && running.Count < slots)
             {
-                // A deployable job waits for a canary pass on the current deploy inputs (contract, "Canary"). One run per
-                // drain: a failure leaves those jobs in Approved for the human.
+                // A failed canary the human queued again runs here on the cloud board (contract, "Canary"), once per drain.
                 var id = (canaryRan ? factory.Run("next") : factory.Run("next", "-NeedsCanary")).Out;
                 if (id == "canary")
                 {

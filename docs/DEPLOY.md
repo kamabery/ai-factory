@@ -206,7 +206,7 @@ Log Analytics cost next to nothing idle already. Azure starts a stopped server a
   failed canary or a failed attempt. A teardown (Tear down, a merge or discard, `sweep`, the canary's own) wakes it
   too, so a preview left half-destroyed can still be cleaned up after Sleep.
 - **The guard.** **Sleep** is refused while anything uses the server, and the refusal names it (`platform busy:
-  J-039's preview is up`): a canary running or tearing down, a job in Canary or deploy, or a preview `waking`,
+  J-039's preview is up`): a canary running or tearing down, a job in deploy, or a preview `waking`,
   `applying`, `up` or `destroying`. Tear previews down first. Nothing sleeps it by itself yet; that is a follow-up.
 - **Setup.** `factory platform` finds the server by `FACTORY_PLATFORM_SERVER_ID`, which `factory previews-env` writes
   (run it again after the spec 24 apply). Without it, deploys and canaries work as before and nothing wakes the server.
@@ -275,31 +275,34 @@ recreate what is gone on the next deploy of that preview; that has not been trie
 
 ## The canary
 
-Before the first deployable job after a change to the deploy machinery, the factory runs a **canary**: it scaffolds
-`kamabery/factory-canary` from the current templates, deploys it to the reserved preview `j000` the way a job's
-preview deploys, smoke-tests it, signs in, proves its telemetry and tears it down. A broken template or deploy change fails there, in about
-15 minutes and no tokens, instead of in a real job ([TERMINOLOGY.md](TERMINOLOGY.md), "Canary", has its limits).
+A **canary** scaffolds `kamabery/factory-canary` from the current templates, deploys it to the reserved preview `j000` the way a job's
+preview deploys, smoke-tests it, signs in, proves its telemetry and tears it down, in about 15 minutes and no tokens
+([TERMINOLOGY.md](TERMINOLOGY.md), "Canary", has its limits). Every job proves itself on its own preview, so a canary runs only when
+it can tell more than that (spec 41). No job waits for one before it builds.
 
-When it runs:
-
-| | |
+| A job's deploy | Canary? |
 | --- | --- |
-| Deploys off | never |
-| Run mode, or which board | no difference: it runs no LLM |
-| A bootstrap job | never waits: a bootstrap does not deploy |
-| How often | once per fingerprint: the first deployable job after a change waits, and any taken meanwhile wait on the same run |
-| The fingerprint | the deploy code (in a tool install, the package version), which affects every target's previews; the templates (`IaC/`, `deploy.yml`, the template pack), which mostly affect targets scaffolded after the change, since a target deploys its own committed copy; and the canary's own settings |
+| An existing app, whatever it changes, a new Azure resource included | none: its own preview is the proof |
+| A new app's first deploy, the templates' infrastructure as at the last pass | none |
+| A new app's first deploy, the templates' infrastructure changed since the last pass | just before the deploy |
+| Failed, and the factory's deploy code changed since a deploy last worked | after the failure, before the agent tries again |
+| Failed, the templates changed since the last pass, and the job uses them (an app's first deploy, or a diff in `IaC/` or `.github/`) | after the failure, before the agent tries again |
+| Any other failure | none: the devops agent works on it |
+
+The templates' infrastructure is what a deploy runs on: `IaC/`, the workflows and their scripts, and the Dockerfiles, by content,
+without Markdown and tests. Rebuilding the template pack with nothing changed counts as no change.
 
 On the board:
-- **The "canary due" chip** in the header says a canary will run before the next deployable job, and why:
-  `templates changed since pass #32`, `factory 0.4.1 → 0.4.2`, or `no pass on record`, with the typical duration (the
-  median of the last passes, or ~15 min). It goes when a canary starts.
-- **The Canary column** holds the jobs waiting for it. While it runs, their cards and the top banner show its phase
-  (scaffold, deploying 1/3 to 3/3, smoke, sign-in, proving telemetry, tearing down), the minutes so far of the typical, and a link to the
-  deploy's Actions run. A pass moves them to Building in board order.
-- **A red Canary card** means the canary failed: the card and the banner show its error and its log
-  (`canary-<n>.log`). Fix the cause, then **Run canary** (`factory canary -Force`; on the Azure board the dashboard
-  runs `canary -Retry` as a runner execution). Discard takes a job out of Canary.
+- **The "canary due" chip** in the header says the next new app's first deploy will run one, and why: `the templates'
+  infrastructure changed since pass #32`, or `no pass on record`, with the typical duration (the median of the last passes, or ~15 min).
+- **A Canary chip** on a card in Building says its deploy runs one, with the phase (scaffold, deploying 1/3 to 3/3, smoke, sign-in, proving
+  telemetry), the minutes so far of the typical, and why. The banner has a link to the deploy's Actions run. A second job that needs a
+  canary meanwhile takes that run's result.
+- **A card blocked `canary-failed`** means the canary failed, so the fault is the factory's or Azure's and no attempt was used. The card has
+  its error and its log (`canary-<n>.log`). Fix the cause, then **Retry deploy**.
+- **Run canary** on the banner after a failure runs one by itself (`factory canary -Force`; on the Azure board the dashboard runs
+  `canary -Retry` as a runner execution). Run `factory canary -Force` too after changing the preview settings in `.env`, and
+  `factory canary -Full` after changing template IaC: only that proves a from-scratch stack.
 
 ## The telemetry proof
 

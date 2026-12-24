@@ -9,10 +9,10 @@ test.describe('a deployed board', { tag: '@cloud' }, () => {
     await page.goto('/');
     await expect(page.locator('#mode')).toHaveText(header);
     await expect(page.locator('[data-column="done"]')).toBeVisible();
-    // Prototype and Canary come and go with the cards that need them (spec 39).
+    // Prototype comes and goes with the sessions that need it (spec 39).
     const columns = await page.locator('[data-column]').evaluateAll((cs) => cs.map((c) => (c as HTMLElement).dataset.column));
-    expect(columns.filter((c) => c !== 'prototype' && c !== 'canary')).toEqual(['ideas', 'building', 'ready', 'done']);
-    expect(['ideas', 'prototype', 'canary', 'building', 'ready', 'done'].filter((c) => columns.includes(c))).toEqual(columns);
+    expect(columns.filter((c) => c !== 'prototype')).toEqual(['ideas', 'building', 'ready', 'done']);
+    expect(['ideas', 'prototype', 'building', 'ready', 'done'].filter((c) => columns.includes(c))).toEqual(columns);
   });
 
   test('its API answers: the board, the idea config, and why a canary is due', async ({ page }) => {

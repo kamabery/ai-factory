@@ -1,6 +1,6 @@
 # 41: A canary only when it can tell us something
 
-**Status:** grilled 2026-12-24 (C1-C8), not built. **Branch:** `feature/41-canary-when-needed`, on top of
+**Status:** grilled and built 2026-12-24 (C1-C8), not pushed; the proof on the local board is left. **Branch:** `feature/41-canary-when-needed`, on top of
 `feature/40-idea-and-job-windows`. **Depends on:** the board of 37 and 39 (PR #67) and the windows built so far.
 
 ## Why

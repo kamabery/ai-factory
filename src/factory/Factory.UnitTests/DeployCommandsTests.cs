@@ -20,6 +20,9 @@ public class DeployCommandsTests : CommandTestBase
     private readonly IPlatform _platform = Substitute.For<IPlatform>();
     private readonly FakePause _pause;
     private readonly IGitClient _git = Substitute.For<IGitClient>();
+    private readonly ICanary _canary = Substitute.For<ICanary>();
+    private readonly ICanaryService _canaryRun = Substitute.For<ICanaryService>();
+    private readonly IGitHub _github = Substitute.For<IGitHub>();
 
     private static readonly JsonObject Urls = new() { ["frontend"] = "https://web", ["api"] = "https://api", ["health"] = "https://web/api/health" };
 
@@ -31,7 +34,19 @@ public class DeployCommandsTests : CommandTestBase
         _platform.Configured.Returns(true);
         _platform.Status().Returns("awake");
         Diff("src/Api/NotesController.cs", "README.md");
+        _canary.Inputs().Returns(new Dictionary<string, string> { ["infra"] = "i", ["templates"] = "t", ["deploy"] = "d" });
+        LastPass("i", "t", "d");
+        Deployed(3);
+        _canaryRun.ForJob(default!, default!, default!).ReturnsForAnyArgs(new CanaryVerdict(true, null, "canary-9.log"));
     }
+
+    /// <summary>What the last canary that passed was run with.</summary>
+    private void LastPass(string infra, string templates, string deploy) => Files.Put(Path.Combine(Home, "canary.json"),
+        $$$"""{"status":"pass","n":8,"passes":[{"n":8,"inputs":{"infra":"{{{infra}}}","templates":"{{{templates}}}","deploy":"{{{deploy}}}"}}]}""");
+
+    /// <summary>How many successful runs GitHub has of the app's deploy.yml.</summary>
+    private void Deployed(int runs) => _github.Send(HttpMethod.Get, "/repos/o/todo/actions/workflows/deploy.yml/runs?status=success&per_page=1")
+        .Returns(new GitHubResponse(200, new JsonObject { ["total_count"] = runs }, null));
 
     /// <summary>The job's changes, as <c>git diff --name-only factory/base...HEAD</c> lists them.</summary>
     private void Diff(params string[] paths)
@@ -40,7 +55,7 @@ public class DeployCommandsTests : CommandTestBase
         _git.Run(Arg.Any<string>(), Arg.Is<string[]>(a => a.Contains("diff"))).Returns(new GitResult(0, string.Join("\n", paths)));
     }
 
-    private DeployCommand Deploy => new(_deploy, _platform, Paths, Files, DotEnv, _git, _pause, Options.Create(_o), Clock);
+    private DeployCommand Deploy => new(_deploy, _platform, _canary, _canaryRun, _github, Paths, Files, DotEnv, _git, _pause, Options.Create(_o), Clock);
 
     private static FakeSession InDeploy(JsonObject? deploy = null) =>
         FakeSession.With(Jobs.New("J-001", "deploy", target: "o/todo").With("deploy", deploy));
@@ -62,7 +77,7 @@ public class DeployCommandsTests : CommandTestBase
         Assert.Equal(["frontend: https://web", "api: https://api"], r.Out);
         var j = s.Job("J-001");
         Assert.Equal("sre", (string?)j["stage"]);
-        Assert.Equal("""{"env":"j001","status":"up","attempts":1,"sha":"sha-1","run":"https://gh/runs/1","urls":{"frontend":"https://web","api":"https://api","health":"https://web/api/health"},"appliedAt":"2026-11-10T12:00:00.000Z","destroyAt":"2026-11-11T12:00:00Z","round":1}""",
+        Assert.Equal("""{"env":"j001","status":"up","attempts":1,"sha":"sha-1","run":"https://gh/runs/1","urls":{"frontend":"https://web","api":"https://api","health":"https://web/api/health"},"appliedAt":"2026-11-10T12:00:00.000Z","destroyAt":"2026-11-11T12:00:00Z","round":1,"code":"d"}""",
             j["deploy"]!.ToJsonString());
         Assert.Equal(["deploy", "stage"], s.Kinds);
         Assert.Equal("up https://web", (string?)s.Events[0]["detail"]);
@@ -338,6 +353,167 @@ public class DeployCommandsTests : CommandTestBase
         Assert.Equal([$"skipped: {Verdicts.NothingToDeploy}"], r.Out);
         Assert.Equal(("approve", "down"), ((string?)s.Job("J-001")["stage"], (string?)s.Job("J-001")["deploy"]!["status"]));
         Assert.Equal(["stage", "note"], s.Kinds);
+        _deploy.DidNotReceiveWithAnyArgs().Attempt(default!, default!, default, default);
+    }
+
+    // --- deploy: the canary (contract, "Canary", "When one runs") ------------------------------------
+
+    private DeployAttempt Passed() => new(true, "sha-1", "r", Urls.DeepClone().AsObject(), "t", "", TelemetryOutcome.Pass);
+
+    [Theory]
+    [InlineData("i", 0)]    // a new app on proven infrastructure
+    [InlineData("old", 3)]  // an existing app, whatever it changes
+    public void Most_deploys_start_without_a_canary(string infra, int runs)
+    {
+        Diff("IaC/servicebus.tf");
+        LastPass(infra, "old", "old");
+        Deployed(runs);
+        Attempt(Passed());
+
+        Deploy.Run(Args("deploy", "J-001"), InDeploy());
+
+        _canaryRun.DidNotReceiveWithAnyArgs().ForJob(default!, default!, default!);
+    }
+
+    [Theory]
+    [InlineData(200)]
+    [InlineData(404)]
+    public void A_new_apps_first_deploy_on_changed_infrastructure_runs_a_canary_then_the_attempt(int status)
+    {
+        LastPass("old", "t", "d");
+        _github.Send(default!, default!).ReturnsForAnyArgs(new GitHubResponse(status, new JsonObject { ["total_count"] = 0 }, null));
+        var s = InDeploy();
+        (string?, string?, int)? during = null;
+        _canaryRun.ForJob(default!, default!, default!).ReturnsForAnyArgs(_ =>
+        {
+            var d = JsonNode.Parse(s.Saved!)!["jobs"]![0]!["deploy"]!;
+            during = ((string?)d["status"], (string?)d["canaryFor"], (int)d["attempts"]!);
+            return new CanaryVerdict(true, null, "canary-9.log");
+        });
+        Attempt(Passed());
+
+        Deploy.Run(Args("deploy", "J-001"), s);
+
+        Assert.Equal(("canary", "deploy", 0), during);
+        _canaryRun.Received(1).ForJob(s, "J-001", "a new app's first deploy, and the templates' infrastructure changed since pass #8");
+        var after = s.Job("J-001");
+        Assert.Equal(("sre", "up", 1, false), ((string?)after["stage"], (string?)after["deploy"]!["status"], (int)after["deploy"]!["attempts"]!, after["deploy"]!.AsObject().ContainsKey("canaryFor")));
+    }
+
+    [Fact]
+    public void A_GitHub_that_cannot_say_whether_it_is_the_first_deploy_starts_no_canary()
+    {
+        LastPass("old", "t", "d");
+        _github.Send(default!, default!).ReturnsForAnyArgs(new GitHubResponse(0, null, null));
+        Attempt(Passed());
+
+        Deploy.Run(Args("deploy", "J-001"), InDeploy());
+
+        _canaryRun.DidNotReceiveWithAnyArgs().ForJob(default!, default!, default!);
+    }
+
+    [Fact]
+    public void A_canary_that_fails_before_the_deploy_blocks_the_job_and_uses_no_attempt()
+    {
+        LastPass("old", "t", "d");
+        Deployed(0);
+        _canaryRun.ForJob(default!, default!, default!).ReturnsForAnyArgs(new CanaryVerdict(false, "Error: exec: az not found", "canary-9.log"));
+        var s = InDeploy();
+
+        var e = Assert.Throws<FactoryException>(() => Deploy.Run(Args("deploy", "J-001"), s));
+
+        Assert.Equal("deploy stopped, as the canary failed: this is the factory's fault, not the job's: Error: exec: az not found; see canary-9.log, then run: factory redeploy J-001", e.Message);
+        var j = s.Job("J-001");
+        Assert.Equal(("blocked", "canary-failed", "Error: exec: az not found", "canary-9.log", 0),
+            ((string?)j["stage"], (string?)j["flag"]!["reason"], (string?)j["flag"]!["detail"], (string?)j["flag"]!["log"], (int)j["deploy"]!["attempts"]!));
+        Assert.Null(j["deploy"]!["status"]);
+        Assert.Equal("canary-9.log", (string?)JsonNode.Parse(s.Saved!)!["jobs"]![0]!["flag"]!["log"]);
+        _deploy.DidNotReceiveWithAnyArgs().Attempt(default!, default!, default, default);
+
+        new RedeployCommand(Clock).Run(Args("redeploy", "J-001"), s);
+        Assert.Equal("approved", (string?)s.Job("J-001")["stage"]);
+    }
+
+    [Fact]
+    public void A_deploy_that_died_in_the_canary_before_it_runs_the_canary_again_and_counts_one_attempt()
+    {
+        LastPass("old", "t", "d");
+        Deployed(0);
+        var s = InDeploy(new JsonObject { ["env"] = "j001", ["status"] = "canary", ["canaryFor"] = "deploy", ["attempts"] = 0 });
+        Attempt(Passed());
+
+        Deploy.Run(Args("deploy", "J-001"), s);
+
+        _canaryRun.ReceivedWithAnyArgs(1).ForJob(default!, default!, default!);
+        Assert.Equal(1, (int)s.Job("J-001")["deploy"]!["attempts"]!);
+        _deploy.Received(1).Attempt(s, Arg.Any<Job>(), false, null);
+    }
+
+    [Theory]
+    [InlineData("t", "old", "src/x.cs", 3, "its deploy failed, and the factory's deploy code changed since a deploy last worked")]
+    [InlineData("old", "d", "IaC/main.tf", 3, "its deploy failed, and the templates it uses changed since pass #8")]
+    [InlineData("old", "d", ".github/workflows/deploy.yml", 3, "its deploy failed, and the templates it uses changed since pass #8")]
+    [InlineData("old", "d", "src/x.cs", 0, "its deploy failed, and the templates it uses changed since pass #8")]
+    [InlineData("old", "d", "src/x.cs", 3, null)]
+    [InlineData("t", "d", "IaC/main.tf", 0, null)]
+    public void A_failure_runs_a_canary_only_when_it_may_be_the_factorys(string templates, string deploy, string changed, int runs, string? why)
+    {
+        LastPass("i", templates, deploy);
+        Diff(changed);
+        Deployed(runs);
+        Attempt(Failed("Error: boom"));
+        var s = InDeploy();
+
+        var e = Assert.Throws<FactoryException>(() => Deploy.Run(Args("deploy", "J-001"), s));
+
+        // The canary passed (or none was needed), so the failure is the job's, as before.
+        Assert.StartsWith("deploy attempt 1 failed: Error: boom", e.Message);
+        var j = s.Job("J-001");
+        Assert.Equal(("deploy", "failed", 1), ((string?)j["stage"], (string?)j["deploy"]!["status"], (int)j["deploy"]!["attempts"]!));
+        Assert.Equal("failed", (string?)JsonNode.Parse(s.Saved!)!["jobs"]![0]!["deploy"]!["status"]);
+        if (why is null) _canaryRun.DidNotReceiveWithAnyArgs().ForJob(default!, default!, default!);
+        else _canaryRun.Received(1).ForJob(s, "J-001", why);
+    }
+
+    [Fact]
+    public void A_failure_whose_canary_fails_too_gives_the_attempt_back_and_blocks_the_job()
+    {
+        LastPass("i", "t", "old");
+        Attempt(Failed("Error: boom"));
+        _canaryRun.ForJob(default!, default!, default!).ReturnsForAnyArgs(new CanaryVerdict(false, "Error: exec: az not found", "canary-9.log"));
+        var s = InDeploy(new JsonObject { ["env"] = "j001", ["status"] = "failed", ["attempts"] = 4 });
+
+        Assert.Throws<FactoryException>(() => Deploy.Run(Args("deploy", "J-001"), s));
+
+        var j = s.Job("J-001");
+        Assert.Equal(("blocked", "canary-failed", 4, "failed"), ((string?)j["stage"], (string?)j["flag"]!["reason"], (int)j["deploy"]!["attempts"]!, (string?)j["deploy"]!["status"]));
+    }
+
+    [Fact]
+    public void The_deploy_code_a_job_deployed_with_is_proven_for_the_next()
+    {
+        LastPass("i", "t", "old");
+        Attempt(Passed());
+        var s = FakeSession.With(Jobs.New("J-001", "deploy", target: "o/todo"), Jobs.New("J-002", "deploy", target: "o/todo"));
+        Deploy.Run(Args("deploy", "J-001"), s);
+        Attempt(Failed("Error: boom"));
+
+        Assert.Throws<FactoryException>(() => Deploy.Run(Args("deploy", "J-002"), s));
+
+        _canaryRun.DidNotReceiveWithAnyArgs().ForJob(default!, default!, default!);
+    }
+
+    [Fact]
+    public void A_deploy_that_died_in_the_canary_after_a_failure_runs_it_again_and_deploys_nothing()
+    {
+        LastPass("i", "t", "old");
+        Files.Put(JobFile("J-001", "deploy-2.log"), "## GitHub\nError: boom");
+        var s = InDeploy(new JsonObject { ["env"] = "j001", ["status"] = "canary", ["canaryFor"] = "failure", ["attempts"] = 2 });
+
+        var e = Assert.Throws<FactoryException>(() => Deploy.Run(Args("deploy", "J-001"), s));
+
+        Assert.Equal("deploy attempt 2 failed: Error: boom; see deploy-2.log (factory deploy-log J-001)", e.Message);
+        _canaryRun.ReceivedWithAnyArgs(1).ForJob(default!, default!, default!);
         _deploy.DidNotReceiveWithAnyArgs().Attempt(default!, default!, default, default);
     }
 

@@ -14,7 +14,7 @@ namespace Factory.Cli;
 /// build checks 1 to 3 (scope, base moved, template provenance) and prints the stage the job lands in.
 /// </summary>
 public sealed partial class SetStageCommand(
-    IFactoryPaths paths, IFileStore files, IGitClient git, IDotEnv dotEnv, ICanary canary, ITemplateProvenance provenance,
+    IFactoryPaths paths, IFileStore files, IGitClient git, IDotEnv dotEnv, ITemplateProvenance provenance,
     TimeProvider clock) : ICommand
 {
     private static readonly string[] Resumable = [Stages.Build, Stages.Review, Stages.Deploy, Stages.Sre, Stages.Approve];
@@ -33,10 +33,10 @@ public sealed partial class SetStageCommand(
         // factory.ps1's messages name the move as its switch clause spells it: "approved->build", "approved->$to".
         void RequireNext(string move)
         {
-            if (!Queue.IsNext(board, j, deploysOn, canary.State, MaxJobs.Of(dotEnv))) throw new FactoryException($"{move} refused: {j.Id} is not next in the queue, or a job is already building");
+            if (!Queue.IsNext(board, j, MaxJobs.Of(dotEnv))) throw new FactoryException($"{move} refused: {j.Id} is not next in the queue, or a job is already building");
         }
 
-        // A job waiting in Canary leaves it as one in Approved does, once a canary has passed (contract, "Canary").
+        // A job an older factory left in Canary leaves it as one in Approved does (spec 41).
         var queued = PsJsonReader.In(from, Stages.Approved, Stages.Canary);
         if (queued && PsJsonReader.Truthy(j.Node["resumeSession"]) && PsJsonReader.In(to, Resumable))
         {

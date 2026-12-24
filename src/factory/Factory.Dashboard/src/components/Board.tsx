@@ -1,7 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import type { CSSProperties, DragEvent } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
-import { keys, useCanaryDue, useData } from '@/app/data'
+import { keys, useData } from '@/app/data'
 import { useUi } from '@/app/ui'
 import { Button } from '@/components/ui/button'
 import { Info } from '@/components/ui/info'
@@ -33,8 +33,7 @@ function useFlip(root: React.RefObject<HTMLElement | null>) {
 }
 
 export function Board() {
-  const { board, boardReadAt, sessions, config, canary } = useData()
-  const due = useCanaryDue()
+  const { board, boardReadAt, sessions, config } = useData()
   const { move, openModal, toast, refresh } = useUi()
   const qc = useQueryClient()
   const [tick, setTick] = useState(() => Date.now())
@@ -78,7 +77,7 @@ export function Board() {
   // A backlog spec is listed on its idea's card, or its session's; one whose idea is not shown has a card of its own.
   const listed = new Set([...inSession, ...shownIdeas.filter((i) => i.status !== 'failed').map((i) => i.id)])
   const loose = board.jobs.filter((j) => j.stage === 'backlog' && !(j.idea && listed.has(j.idea)))
-  const shown = shownColumns({ phases: sessions.map((x) => x.phase?.name), jobs: board.jobs, canary, due, deploys: config.deploys })
+  const shown = shownColumns(sessions.map((x) => x.phase?.name))
   const columns = COLUMNS.filter((c) => shown.includes(c.key)).map((c) => {
     const items = c.key === 'ideas'
       ? [...shownSessions.map((x) => <SessionCard key={x.id} x={x} />),

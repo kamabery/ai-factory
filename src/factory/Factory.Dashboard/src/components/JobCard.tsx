@@ -6,7 +6,7 @@ import { useUi } from '@/app/ui'
 import { Button, LinkButton } from '@/components/ui/button'
 import { Spinner } from '@/components/ui/spinner'
 import { api, enc } from '@/lib/api'
-import { blockedFromDeploy, BUILDING, elapsed, leaf, preview, reviewsPassed, ROLES, usageLimited, waitReason } from '@/lib/board'
+import { blockedFromDeploy, BUILDING, elapsed, leaf, preview, queued, reviewsPassed, ROLES, usageLimited, waitReason } from '@/lib/board'
 import { evalState } from '@/lib/evals'
 import { resetTime } from '@/lib/flags'
 import { cn } from '@/lib/cn'
@@ -30,7 +30,7 @@ const stop = (e: MouseEvent) => e.stopPropagation()
 function PreviewBar({ j, now }: { j: Job; now: number }) {
   const { toast } = useUi()
   const d = j.deploy
-  if (!d?.status) return null
+  if (!d?.status || d.status === 'canary') return null
   const { status, label, url, live, opens, current } = preview(j, now)
   if (!current) return null
   const title = label === 'destroy failed' ? d.destroyError : d.destroyAt ? `auto-destroys ${new Date(d.destroyAt).toLocaleString()}` : undefined
@@ -92,40 +92,36 @@ function BlockedBar({ j }: { j: Job }) {
   return (
     <div className="meta mt-1" data-blocked-bar>
       {usageLimited(j) ? resume : blockedFromDeploy(j) && <ChipButton data-redeploy onClick={() => post('redeploy', 'retrying deploy')}>Retry deploy</ChipButton>}
+      {j.flag?.log && <a data-canary-log href={`/state/${j.flag.log}`} target="_blank" rel="noopener" draggable={false} onClick={stop} className="chip action bg-surface-raised text-content">Log</a>}
       <ChipButton data-rework onClick={() => openModal('job', j.id, { focusRework: true })}>Rework</ChipButton>
       <ChipButton data-discard onClick={() => move(j.id, 'discarded')}>Discard</ChipButton>
     </div>
   )
 }
 
-/** A Canary card (contract, "Board columns and stages"): the running canary, or its failure with Run canary and Discard. */
+/** A card whose deploy runs the canary (contract, "Canary", "When one runs"): its progress, and why it runs. */
 function CanaryBar({ j, now }: { j: Job; now: number }) {
   const { canary: c } = useData()
   const due = useCanaryDue()
-  const { toast, move } = useUi()
-  if (j.stage !== 'canary') return null
-  if (c?.status === 'failed') {
-    const run = async () => {
-      const r = await api('POST', '/api/canary', {})
-      toast(r.message, !r.ok)
-    }
-    return (
-      <div className="meta mt-1" data-canary-bar>
-        <span className="sub break-words text-intent-danger" data-canary-failed>canary failed: <code>{c.error}</code></span>
-        {c.log && <a data-canary-log href={`/state/${c.log}`} target="_blank" rel="noopener" draggable={false} onClick={stop} className="chip action bg-surface-raised text-content">Log</a>}
-        <ChipButton data-run-canary onClick={run}>Run canary</ChipButton>
-        <ChipButton data-discard onClick={() => move(j.id, 'discarded')}>Discard</ChipButton>
+  if (j.stage !== 'deploy' || j.deploy?.status !== 'canary') return null
+  const running = c?.status === 'running'
+  // Another job's canary: its result is this job's too.
+  const why = !running ? null : c.job === j.id ? c.why : `waiting for ${c.job ? `${c.job}'s` : 'the running'} canary`
+  return (
+    <div className="mt-1" data-canary-bar>
+      <div className="meta">
+        <span className="chip kind font-semibold">Canary</span>
+        <span className="sub">{running ? canaryProgress(c, now, due?.typicalMinutes ?? 15) : 'starting'}</span>
       </div>
-    )
-  }
-  const text = c?.status === 'running' ? `canary running · ${canaryProgress(c, now, due?.typicalMinutes ?? 15)}` : 'waiting for the deploy canary'
-  return <div className="meta mt-1" data-canary-bar><span className="sub" data-canary-wait>{text}</span></div>
+      {why && <div className="sub mt-1 break-words" data-canary-why>{why}</div>}
+    </div>
+  )
 }
 
 export function JobCard({ j, now, onDragStart, onDragEnd }: {
   j: Job; now: number; onDragStart: (j: Job, e: DragEvent) => void; onDragEnd: () => void
 }) {
-  const { board, canary, config } = useData()
+  const { board, config } = useData()
   const { open, openModal, moving } = useUi()
   const isMoving = moving.has(j.id)
   const merging = useMerging(j.id)
@@ -134,11 +130,9 @@ export function JobCard({ j, now, onDragStart, onDragEnd }: {
   const reviews = !passed && j.reviews && ROLES.some((r) => j.reviews![r] && j.reviews![r] !== 'pending')
   // Stacked on an unmerged job (contract, "Stacked jobs"): built on its branch, merged after it.
   const baseJob = j.base ? board.jobs.find((x) => x.id === j.base) : null
-  // A job waiting in Canary after the canary failed shows red until a pass or a discard.
-  const red = j.stage === 'canary' && canary?.status === 'failed'
   return (
-    <div className={cn('card', open?.id === j.id && 'selected', red && 'border-intent-danger')} data-card={j.id} data-stage={j.stage}
-      data-red={red ? '1' : undefined} draggable={draggable}
+    <div className={cn('card', open?.id === j.id && 'selected')} data-card={j.id} data-stage={j.stage}
+      draggable={draggable}
       onDragStart={(e) => onDragStart(j, e)} onDragEnd={onDragEnd}
       // The rest of a double-click on Approve lands on whatever the closed modal uncovered.
       onClick={(e) => { if (e.detail <= 1) openModal('job', j.id) }}>
@@ -158,9 +152,9 @@ export function JobCard({ j, now, onDragStart, onDragEnd }: {
         )}
         {BUILDING.includes(j.stage) || j.stage === 'blocked'
           ? <span className="sub">{j.stage} r{j.round}{j.stage === 'deploy' && j.deploy ? ` · ${j.deploy.attempts}/5` : ''}</span>
-          : j.stage === 'approved' && <>
+          : queued(j) && <>
             <span className="chip kind font-semibold" data-approved>Approved</span>
-            <span className="sub" data-wait>{waitReason(j, board.jobs, canary, config.deploys, config.maxJobs)}</span>
+            <span className="sub" data-wait>{waitReason(j, board.jobs, config.maxJobs)}</span>
           </>}
         {j.flag && <span className="flag" data-flag title={j.flag.detail}>{j.flag.reason}</span>}
         {j.flag?.resetsAt && <span className="sub" data-resets>resets {resetTime(j.flag.resetsAt)}</span>}

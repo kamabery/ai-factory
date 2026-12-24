@@ -1,5 +1,6 @@
 using System.Text.Json.Nodes;
 using Factory.Cli;
+using Microsoft.Extensions.DependencyInjection;
 
 namespace Factory.IntegrationTests;
 
@@ -25,6 +26,14 @@ public sealed class CliDeployTests(GitHubStub gh) : IDisposable
 
     private (int Code, string Out, string Err) Run(params string[] args)
     {
+        var stdout = new StringWriter { NewLine = "\n" };
+        var stderr = new StringWriter { NewLine = "\n" };
+        var code = CliHost.Run(args, Env(), _dir.Path, stdout, stderr);
+        return (code, stdout.ToString(), stderr.ToString());
+    }
+
+    private Dictionary<string, string?> Env()
+    {
         var envFile = _dir["deploy.env"];
         File.WriteAllLines(envFile, File.ReadAllLines(gh.EnvFile(_dir)).Concat([
             "FACTORY_DEPLOYS=on", "TF_STATE_ACCOUNT=sttf", "AZURE_APPLY_CLIENT_ID=apply", "TF_PLATFORM={ id = 1 }", "TF_DEPLOYER_OBJECT_ID=dep", "AZURE_GH_CLIENT_ID=gh-app",
@@ -39,10 +48,16 @@ public sealed class CliDeployTests(GitHubStub gh) : IDisposable
         };
         if (_rest is not null) env["FACTORY_AZ_CMD"] = Fakes.Command("tool", "--rest", _rest, "--state-dir", gh.StateDir, "--");
         if (_telemetrySeconds is not null) env["FACTORY_TELEMETRY_SECONDS"] = _telemetrySeconds;
-        var stdout = new StringWriter { NewLine = "\n" };
-        var stderr = new StringWriter { NewLine = "\n" };
-        var code = CliHost.Run(args, env, _dir.Path, stdout, stderr);
-        return (code, stdout.ToString(), stderr.ToString());
+        return env;
+    }
+
+    /// <summary>A canary that passed with what this machine has now, so no deploy here needs one (spec 41).</summary>
+    private void CanaryPassed()
+    {
+        using var sp = Composition.Build(new ServiceCollection().AddFactoryCli(new CliEnvironment(Env(), _dir.Path, "\n", _dir["appdata"], Path.GetTempPath(), AppContext.BaseDirectory)));
+        var inputs = sp.GetRequiredService<Factory.Store.Abstractions.ICanary>().Inputs().Select(i => KeyValuePair.Create(i.Key, (JsonNode?)i.Value));
+        File.WriteAllText(Path.Combine(Home, "canary.json"),
+            new JsonObject { ["status"] = "pass", ["n"] = 1, ["passes"] = new JsonArray(new JsonObject { ["n"] = 1, ["inputs"] = new JsonObject([.. inputs]) }) }.ToJsonString());
     }
 
     private JsonObject Job => JsonNode.Parse(File.ReadAllText(Path.Combine(Home, "board.json")))!["jobs"]![0]!.AsObject();
@@ -55,7 +70,7 @@ public sealed class CliDeployTests(GitHubStub gh) : IDisposable
     /// A job in deploy, its work dir cloned by checkout with one commit on the branch (plus <paramref name="file"/>), and
     /// with <paramref name="infra"/> an <c>IaC/</c> folder: something to preview (contract, "Nothing to preview").
     /// </summary>
-    private void InDeploy(string? file = null, bool infra = true, bool migrated = true)
+    private void InDeploy(string? file = null, bool infra = true, bool migrated = true, bool canary = true)
     {
         gh.NewRemote(_repo, _dir);
         Directory.CreateDirectory(Path.Combine(Home, "jobs", "J-001"));
@@ -69,6 +84,7 @@ public sealed class CliDeployTests(GitHubStub gh) : IDisposable
                 ["flag"] = null, ["history"] = new JsonArray(),
             }),
         }.ToJsonString());
+        if (canary) CanaryPassed();
         Assert.Equal(0, Run("checkout", "J-001").Code);
         File.WriteAllText(Path.Combine(Wt, file ?? "feature.txt"), "work\n");
         if (infra)
@@ -139,6 +155,28 @@ public sealed class CliDeployTests(GitHubStub gh) : IDisposable
 
         // No apply reached it, so there is nothing to destroy (J-018).
         Assert.Equal((0, "down\n", ""), Run("destroy", "J-001"));
+    }
+
+    // Spec 41. The canary itself is refused here (no External ID settings), which stops the job as its failure would.
+    [Fact]
+    public void A_new_apps_first_deploy_with_no_canary_passed_stops_at_the_canary_and_an_app_that_deployed_before_does_not()
+    {
+        InDeploy(canary: false);
+
+        var (code, _, err) = Run("deploy", "J-001");
+
+        Assert.Equal(1, code);
+        Assert.StartsWith("factory: deploy stopped, as the canary failed", err);
+        Assert.Equal(("blocked", "canary-failed", 0), ((string?)Job["stage"], (string?)Job["flag"]!["reason"], (int)Job["deploy"]!["attempts"]!));
+        Assert.Equal("", Git(Wt, "ls-remote", "origin", "factory/J-001"));
+
+        File.WriteAllText(Path.Combine(gh.GitBase, _repo.Replace('/', Path.DirectorySeparatorChar) + ".deployed"), "");
+        Assert.Equal(0, Run("redeploy", "J-001").Code);
+        Assert.Equal("J-001\n", Run("next").Out);
+        Assert.Equal(0, Run("set-stage", "J-001", "deploy", "-By", "runner").Code);
+
+        Assert.Equal(0, Run("deploy", "J-001").Code);
+        Assert.Equal(("up", 1), ((string?)Job["deploy"]!["status"], (int)Job["deploy"]!["attempts"]!));
     }
 
     // Spec 34: refused before a push or an attempt, naming the fix.

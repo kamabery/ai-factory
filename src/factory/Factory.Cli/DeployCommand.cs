@@ -13,8 +13,9 @@ namespace Factory.Cli;
 /// <c>deploy &lt;id&gt;</c> (contract, "Deploy"): one attempt at the job's preview. A pass moves the job to approve; a failure
 /// writes deploy-&lt;a&gt;.log, exits 1 and leaves the job in deploy, or on the fifth attempt blocks it deploy-failed. A
 /// missing GitHub App permission gives the attempt back and blocks it github-permission. A bootstrap never deploys.
+/// A canary runs first, or after a failure, only when it can tell whose fault a failure is (contract, "Canary", "When one runs").
 /// </summary>
-public sealed class DeployCommand(IDeployService deploy, IPlatform platform, IFactoryPaths paths, IFileStore files, IDotEnv dotEnv, IGitClient git,
+public sealed class DeployCommand(IDeployService deploy, IPlatform platform, ICanary canary, ICanaryService canaryRun, IGitHub github, IFactoryPaths paths, IFileStore files, IDotEnv dotEnv, IGitClient git,
     IPause pause, IOptions<DeployOptions> options, TimeProvider clock) : ICommand
 {
     public string Name => "deploy";
@@ -44,6 +45,11 @@ public sealed class DeployCommand(IDeployService deploy, IPlatform platform, IFa
         }
         j = WaitDestroy(session, j);
         var d = Preview.Record(j);
+        // What a pass of this attempt proves, read before it starts.
+        var inputs = canary.Inputs();
+        // Died in the canary after a failed attempt (case 2): only that canary is left of it to run.
+        if (PsJsonReader.Is(PsJsonReader.Str(d["status"]), "canary") && PsJsonReader.Is(PsJsonReader.Str(d["canaryFor"]), "failure"))
+            throw Failed(session, j, inputs, FirstError.Of(files.ReadText(LogPath(id, PsJsonReader.Int(d["attempts"]))) ?? ""));
         // Still applying: the last attempt's process died before it recorded a result (J-019: the devops agent's shell
         // call ended at 20 minutes, against a run of up to an hour). This resumes that attempt, not a new one.
         var resume = PsJsonReader.Is(PsJsonReader.Str(d["status"]), "applying");
@@ -53,6 +59,14 @@ public sealed class DeployCommand(IDeployService deploy, IPlatform platform, IFa
         var since = PsJsonReader.Is(PsJsonReader.Str(d["status"]), "up") && PsJsonReader.Str(d["sha"]) is { Length: > 0 } sha ? sha : null;
         if (!died && PsJsonReader.Int(d["attempts"]) >= Preview.MaxAttempts)
             throw new FactoryException($"deploy refused: {j.Id} has used its {Preview.MaxAttempts} attempts");
+        if (!died && Canary.BeforeDeploy(LastCanary(), inputs, () => FirstDeploy(j)) is { } unproven)
+        {
+            var before = PsJsonReader.Is(PsJsonReader.Str(d["status"]), "canary") ? null : d["status"]?.DeepClone();
+            var verdict = RunCanary(session, id, "deploy", unproven, before);
+            j = session.Board.Job(id);
+            d = j.Node["deploy"]!.AsObject();
+            if (!verdict.Ok) throw CanaryFailed(session, j, verdict);
+        }
         if (!died) d["attempts"] = PsJsonReader.Int(d["attempts"]) + 1;
         d["round"] = j.Round;
         var attempt = PsJsonReader.Int(d["attempts"]);
@@ -69,6 +83,7 @@ public sealed class DeployCommand(IDeployService deploy, IPlatform platform, IFa
         {
             d["status"] = "up";
             d["appliedAt"] = Iso.Format(clock.GetUtcNow());
+            d["code"] = inputs.GetValueOrDefault(Canary.Deploy);
             session.Save();
             var frontend = PsJsonReader.Str(res.Urls?["frontend"]);
             var api = PsJsonReader.Str(res.Urls?["api"]);
@@ -84,7 +99,7 @@ public sealed class DeployCommand(IDeployService deploy, IPlatform platform, IFa
 
         d["status"] = "failed";
         session.Save();
-        var log = Path.Combine(paths.JobDir(j.Id), $"deploy-{attempt}.log");
+        var log = LogPath(id, attempt);
         files.EnsureDirectory(Path.GetDirectoryName(log)!);
         files.WriteAtomic(log, new UTF8Encoding(false).GetBytes(res.Log + Environment.NewLine));
         var first = FirstError.Of(res.Log);
@@ -97,9 +112,73 @@ public sealed class DeployCommand(IDeployService deploy, IPlatform platform, IFa
             BoardMoves.Move(session, j, Transitions.EscalationStage(j, deploysOn), "orchestrator", clock, "github-permission", needs);
             throw new FactoryException($"deploy refused by GitHub: {needs}; then run: factory redeploy {j.Id}");
         }
-        if (attempt >= Preview.MaxAttempts) BoardMoves.Move(session, j, Transitions.EscalationStage(j, deploysOn), "orchestrator", clock, "deploy-failed", first);
-        throw new FactoryException($"deploy attempt {attempt} failed: {first}; see deploy-{attempt}.log (factory deploy-log {j.Id})");
+        throw Failed(session, j, inputs, first);
     }
+
+    private string LogPath(string id, int attempt) => Path.Combine(paths.JobDir(id), $"deploy-{attempt}.log");
+
+    /// <summary>
+    /// A failed attempt's end: when it may be the factory's fault, a canary says so (contract, "When one runs", case 2); else,
+    /// or once the canary passed, it is the job's, which the fifth attempt blocks.
+    /// </summary>
+    private FactoryException Failed(IBoardSession session, Job j, IReadOnlyDictionary<string, string> inputs, string first)
+    {
+        var id = j.Id;
+        var codes = session.Board.Jobs().Select(x => PsJsonReader.Str((x.Node["deploy"] as JsonObject)?["code"]));
+        if (Canary.AfterFailure(LastCanary(), inputs, codes, () => FirstDeploy(j) || Changed(j)?.Any(IsTemplates) == true) is { } why)
+        {
+            var verdict = RunCanary(session, id, "failure", why, "failed");
+            j = session.Board.Job(id);
+            if (!verdict.Ok)
+            {
+                var d = j.Node["deploy"]!;
+                d["attempts"] = PsJsonReader.Int(d["attempts"]) - 1;
+                return CanaryFailed(session, j, verdict);
+            }
+        }
+        var attempt = PsJsonReader.Int(j.Node["deploy"]!["attempts"]);
+        if (attempt >= Preview.MaxAttempts) BoardMoves.Move(session, j, Transitions.EscalationStage(j, true), "orchestrator", clock, "deploy-failed", first);
+        return new FactoryException($"deploy attempt {attempt} failed: {first}; see deploy-{attempt}.log (factory deploy-log {id})");
+    }
+
+    /// <summary>The canary, with the job in <c>canary</c> while it runs and <paramref name="after"/> once it ended.</summary>
+    private CanaryVerdict RunCanary(IBoardSession session, string id, string canaryFor, string why, JsonNode? after)
+    {
+        var d = session.Board.Job(id).Node["deploy"]!;
+        d["status"] = "canary";
+        d["canaryFor"] = canaryFor;
+        session.Save();
+        session.AddEvent(Events.Create(clock.GetUtcNow(), ("job", id), ("kind", "note"), ("detail", $"canary: {why}")));
+        var verdict = canaryRun.ForJob(session, id, why);
+        var ended = session.Board.Job(id).Node["deploy"]!.AsObject();
+        ended["status"] = after;
+        ended.Remove("canaryFor");
+        session.Save();
+        return verdict;
+    }
+
+    /// <summary>The factory's fault, not the job's: blocked with the canary's error, no attempt used.</summary>
+    private FactoryException CanaryFailed(IBoardSession session, Job j, CanaryVerdict verdict)
+    {
+        BoardMoves.Move(session, j, Transitions.EscalationStage(j, true), "orchestrator", clock, "canary-failed", verdict.Error);
+        if (verdict.Log is not null)
+        {
+            j.Node["flag"]!["log"] = verdict.Log;
+            session.Save();
+        }
+        return new FactoryException($"deploy stopped, as the canary failed: this is the factory's fault, not the job's: {verdict.Error}; {(verdict.Log is null ? "" : $"see {verdict.Log}, ")}then run: factory redeploy {j.Id}");
+    }
+
+    private JsonObject? LastCanary() => files.ReadText(Path.Combine(paths.Home, "canary.json")) is { } text ? JsonNode.Parse(text) as JsonObject : null;
+
+    /// <summary>GitHub has no successful run of the app's deploy.yml. An answer it cannot give is no: the attempt meets the same GitHub.</summary>
+    private bool FirstDeploy(Job j)
+    {
+        var r = github.Send(HttpMethod.Get, $"/repos/{j.Target}/actions/workflows/deploy.yml/runs?status=success&per_page=1");
+        return r.Status == 404 || (r.Status == 200 && PsJsonReader.Int(r.Body?["total_count"]) == 0);
+    }
+
+    private static bool IsTemplates(string path) => path.StartsWith("IaC/", StringComparison.Ordinal) || path.StartsWith(".github/", StringComparison.Ordinal);
 
     /// <summary>
     /// Why the job does not qualify for the SRE stage (contract, "The SRE stage"), or null when it does: step 7b skipped,
@@ -108,13 +187,17 @@ public sealed class DeployCommand(IDeployService deploy, IPlatform platform, IFa
     private string? SreSkip(Job j, TelemetryOutcome? telemetry)
     {
         if (telemetry?.Status == "skipped") return $"telemetry skipped ({telemetry.Reason})";
+        return Changed(j)?.All(p => p.EndsWith(".md", StringComparison.OrdinalIgnoreCase) || p.StartsWith("docs/", StringComparison.OrdinalIgnoreCase)) == true
+            ? "docs only" : null;
+    }
+
+    /// <summary>The paths the job changed, or null when the diff cannot be read.</summary>
+    private List<string>? Changed(Job j)
+    {
         var wt = paths.WorkDir(j.Id);
         var @base = git.Run(wt, "rev-parse", "--verify", "--quiet", "refs/remotes/factory/base").Code == 0 ? "factory/base" : "origin/main";
         var d = git.Run(wt, "-c", "core.quotePath=false", "diff", "--name-only", $"{@base}...HEAD");
-        if (d.Code != 0) return null;
-        var changed = d.Out.Split('\n').Select(l => l.Trim()).Where(l => l.Length > 0).ToList();
-        return changed.All(p => p.EndsWith(".md", StringComparison.OrdinalIgnoreCase) || p.StartsWith("docs/", StringComparison.OrdinalIgnoreCase))
-            ? "docs only" : null;
+        return d.Code != 0 ? null : [.. d.Out.Split('\n').Select(l => l.Trim()).Where(l => l.Length > 0)];
     }
 
     /// <summary>

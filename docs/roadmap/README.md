@@ -14,7 +14,7 @@ session can pick up one at a time. The rationale and the decisions table live in
 | --- | --- | --- |
 | 1 | **The board** (37's board half, [39](39-columns-when-used.md), and U8 to U10 of 40): wider cards, columns only when used, an info icon on each, no Approved column, Open preview and Merge on a ready card | Built; waits for Kurt to merge https://github.com/kamabery/ai-factory/pull/67 |
 | 2 | **The windows, built so far** ([37](37-board-ux.md), [40](40-one-idea-one-window.md)): the document beside the conversation, what a running turn is writing, Approve prototype on the card, and the move to the Epics page shown | Built on `feature/40-idea-and-job-windows`, on the local board; not pushed |
-| 3 | **A canary only when it can tell us something** ([41](41-canary-when-needed.md)): jobs build at once and prove themselves on their own preview; a canary runs before a new app's first deploy when the templates' infrastructure changed, or to explain a failed deploy | Grilled; next to build, its own PR after 1 and 2 |
+| 3 | **A canary only when it can tell us something** ([41](41-canary-when-needed.md)): jobs build at once and prove themselves on their own preview; a canary runs before a new app's first deploy when the templates' infrastructure changed, or to explain a failed deploy | Built 2026-12-24; its own PR after 1 and 2 |
 | 4 | **The windows, the rest** ([40](40-one-idea-one-window.md), U1 to U4): one card and one window per idea; the conversation stays open on "Not yet"; a session for an idea without one; jobs link back to their idea; the job window's new layout; then one real idea taken through it | Not started |
 | 5 | **Native app previews** ([33](33-maui-previews.md)): a MAUI app's job is run on an Android emulator, and its build installs straight onto Kurt's phone, with no Play Store. Local board only: it needs an emulator | Drafted; to grill first |
 | 6 | **The cloud release** ([35](35-spec34-followups.md)), after everything else: one decision first (gates that need Docker, on a board without it), then the release image, the cloud root's apply, `@cloud`, and one live job that proves flags, events, the SRE agent and evals there | Not started |
@@ -76,7 +76,7 @@ are merged. "Done (local)" is proven on the local board, and reaches the cloud b
 | 38 | [The gaps the first prototyped repo found: clear causes, no frozen merges, no repeated questions](38-first-run-gaps.md) | Done (local) | 5 | 30 | not estimated |
 | 39 | [Prototype and Canary columns only when a card will use them, and an info icon that explains every phase](39-columns-when-used.md) | Built, in PR #67 | 5 | 22, 30 | not estimated |
 | 40 | [One idea, one card, one window: session, brief, prototype and specs as a single flow](40-one-idea-one-window.md) | Under way | 5 | 21, 30 | not estimated |
-| 41 | [A canary only when it can tell us something](41-canary-when-needed.md) | Grilled 2026-12-24; next | 5 | 22, 39 | not estimated |
+| 41 | [A canary only when it can tell us something](41-canary-when-needed.md) | Built 2026-12-24, not merged | 5 | 22, 39 | not estimated |
 | 31 | [More than one job building at a time](31-parallel-jobs.md) | Done (local; its cloud part is not scheduled) | 5 | 30 | 2 sessions |
 | 36 | [The factory writes a job's eval when it moves to Done](36-eval-on-done.md) | Done (local) | 5 | - | not estimated |
 | 34 | [Leave HCP Terraform: state in Azure Blob Storage, runs in GitHub Actions](34-leave-hcp-terraform.md) | Done (local) | 5 | - | not estimated |

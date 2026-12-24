@@ -18,7 +18,7 @@ public class TransitionTests
             { "backlog", "approved", null },
             { "backlog", "discarded", null },
             { "approved", "build", null },
-            { "approved", "canary", null },
+            { "deploy", "blocked", "canary-failed" },
             { "canary", "build", null },
             { "canary", "review", null },
             { "canary", "deploy", null },

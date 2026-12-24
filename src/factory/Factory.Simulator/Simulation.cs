@@ -290,6 +290,8 @@ public sealed class Simulation(string repoRoot, string stateDir, double speed, T
             _f.Git(pwt, "-c", "user.email=sim@factory", "-c", "user.name=simulator", "commit", "-q", "-m", $"{p[0]}: IaC");
             SimReview(p[0]);
             Ev(p[0], "agent-start", "devops");
+            // The sandbox has deployed before, so this deploy needs no canary (spec 41).
+            File.WriteAllText(Path.Combine(gh["FACTORY_GIT_BASE"]["file:///".Length..], "sim", "sandbox.deployed"), "");
             _f.Must("deploy", p[0]);
             Put(Path.Combine(stateDir, "jobs", p[0], "round-1", "deploy.md"), $"""
                 # Deploy: {p[0]}, round 1
