@@ -1,6 +1,6 @@
 # 36: The factory writes a job's eval when it moves to Done
 
-**Status:** roadmap item, drafted 2026-12-15, grilled and built 2026-12-23, proven on the local board, not merged. **Branch:** `feature/36-eval-on-done`.
+**Status:** done 2026-12-23 on the local board (drafted 2026-12-15, grilled and built 2026-12-23, proven on J-066), merged in PR #66. **Branch:** `feature/36-eval-on-done`.
 **Depends on:** nothing (run order only). Proven on the local board first, then the cloud board (README, "Both boards
 at the end").
 
