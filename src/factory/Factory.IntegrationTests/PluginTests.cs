@@ -1,4 +1,5 @@
 using System.Text.Json.Nodes;
+using System.Text.RegularExpressions;
 
 namespace Factory.IntegrationTests;
 
@@ -17,6 +18,19 @@ public sealed class PluginTests
 
         foreach (var name in new[] { "SubagentStart", "SubagentStop" })
             Assert.Equal(["factory event"], hooks[name]!.AsArray().SelectMany(m => m!["hooks"]!.AsArray()).Select(h => (string?)h!["command"]));
+    }
+
+    // J-068: devops and sre were not in the matcher, so they never logged a start and never lit up in the pipeline.
+    [Theory, InlineData("SubagentStart"), InlineData("SubagentStop")]
+    public void The_hooks_record_every_agent_the_orchestrator_runs(string hook)
+    {
+        var skill = File.ReadAllText(Plugin("skills", "factory", "SKILL.md"));
+        var agents = Regex.Matches(skill, "`factory:([a-z-]+)`").Select(m => m.Groups[1].Value).Where(a => File.Exists(Plugin("agents", $"{a}.md"))).Distinct().ToList();
+        var matcher = (string)JsonNode.Parse(File.ReadAllText(Plugin("hooks", "hooks.json")))!["hooks"]![hook]![0]!["matcher"]!;
+
+        Assert.Contains("sre", agents);
+        Assert.Contains("devops", agents);
+        Assert.All(agents, a => Assert.Matches(matcher, $"factory:{a}"));
     }
 
     // Spec 38: the second UI pass, on the live preview.
