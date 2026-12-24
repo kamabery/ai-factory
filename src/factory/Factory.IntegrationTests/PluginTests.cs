@@ -221,6 +221,10 @@ public sealed class PluginTests
         Assert.Contains("trace_page_path", builder);
         Assert.Contains("<path>/0", builder);
         Assert.Contains("entity scope", builder);
+        // Spec 42: the page and its resource are two outputs, and a spec that moves the page lets the builder set them.
+        Assert.Contains("trace_resource", builder);
+        Assert.Contains("trace_page_path", File.ReadAllText(Plugin("agents", "spec-writer.md")));
+        Assert.Contains("trace_resource", File.ReadAllText(Plugin("agents", "spec-writer.md")));
     }
 
     // Spec 28: on a job behind a flag the SRE agent proves the feature's read evaluated it; spec 27's follow-ups: the

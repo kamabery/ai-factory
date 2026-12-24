@@ -232,6 +232,7 @@ public sealed class ProbeDependencyCommand(IPreviewState state, IToolRunner tool
         List<string> a = ["--url", PsJsonReader.Str(Preview.Urls(outs)?["frontend"]) ?? ""];
         if (signedIn) a.AddRange(["--user", user!]);
         a.AddRange(["--shots", shots, "--seconds", seconds.ToString(CultureInfo.InvariantCulture), "--read", outs.GetValueOrDefault("trace_page_path") ?? ""]);
+        if (TelemetryProof.Named(outs) is { } named) a.AddRange(["--resource", named]);
         files.EnsureDirectory(shots);
         var r = tools.Signin(a, signedIn ? pw! : "");
         return signedIn ? r with { Out = r.Out.Replace(pw!, "***", StringComparison.Ordinal) } : r;

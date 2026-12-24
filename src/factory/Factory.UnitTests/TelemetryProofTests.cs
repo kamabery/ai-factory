@@ -128,6 +128,38 @@ public class TelemetryProofTests : CommandTestBase
         Assert.Empty(Files.Files(Temp));
     }
 
+    // Spec 42: an app whose resource is on its main page names it apart from the page (J-068).
+    [Fact]
+    public void A_named_resource_is_what_the_read_step_and_the_query_ask_for()
+    {
+        _outs["trace_page_path"] = "/";
+        _outs["trace_resource"] = "Tasks";
+
+        Assert.Equal(TelemetryOutcome.Pass, Prove());
+
+        _tools.Received(1).Signin(Arg.Is<IReadOnlyList<string>>(a => string.Join(' ', a)
+            == "--url https://web --user qa@x.test --shots shots --seconds 120 --read / --resource Tasks"), "pw-1");
+        Assert.Contains("url has \"Tasks\"", PsJsonReader.Text(JsonNode.Parse(_bodies[0])!["query"]));
+    }
+
+    [Theory]
+    [InlineData("/", null, "trace_page_path / names no API resource: set the trace_resource output in IaC/outputs.tf to the one the page reads")]
+    [InlineData("/?view=all", "", "trace_page_path /?view=all names no API resource: set the trace_resource output in IaC/outputs.tf to the one the page reads")]
+    [InlineData("/", "api/Tasks", "trace_resource 'api/Tasks' is not one path segment (letters, digits, - and _)")]
+    [InlineData("/items", "x\" or true", "trace_resource 'x\" or true' is not one path segment (letters, digits, - and _)")]
+    public void A_page_that_names_no_resource_is_a_miss_at_once(string page, string? resource, string why)
+    {
+        _outs["trace_page_path"] = page;
+        _outs["trace_resource"] = resource;
+        var lines = new List<string>();
+
+        Assert.Equal(TelemetryOutcome.Miss(why), Prove(lines));
+        Assert.Equal(TelemetryOutcome.Miss(why), Sut.ProveEvent(_outs, _urls, "shots", "todo.completed.v1", "w.json", []));
+        Assert.Contains($"miss: {why}", lines);
+        _tools.DidNotReceiveWithAnyArgs().Signin(default!, default!);
+        _tools.DidNotReceiveWithAnyArgs().Az(default!);
+    }
+
     [Theory]
     [InlineData("/items", "items")]
     [InlineData("/Notes/", "Notes")]

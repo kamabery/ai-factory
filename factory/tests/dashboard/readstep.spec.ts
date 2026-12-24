@@ -36,7 +36,9 @@ function frontEnd(api: number, delay = 0, miss = 404): Promise<Server> {
       ? '<html><body><ul id="list"></ul><script>fetch("/api/auth/config").then(() => fetch("/api/items", { headers: { authorization: "Bearer t1" } }))</script></body></html>'
       : req.url === '/cold/items'
         ? '<html><body><ul id="list"></ul><script>fetch("/api/items", { headers: { authorization: "Bearer t1" } })</script></body></html>'
-        : '<html><body><h1>server rendered</h1></body></html>');
+        : req.url === '/'
+          ? '<html><body><ul id="list"></ul><script>fetch("/api/auth/config").then(() => fetch("/api/items", { headers: { authorization: "Bearer t1" } }))</script></body></html>'
+          : '<html><body><h1>server rendered</h1></body></html>');
   });
   return new Promise((resolve) => server.listen(0, '127.0.0.1', () => resolve(server)));
 }
@@ -116,6 +118,26 @@ test.describe('the read step', () => {
       const r = await read(server, '/cold/items', 40);
       expect(r.out).toContain('step: read /cold/items 200: GET /api/items 200');
       expect(r.code).toBe(0);
+    } finally { server.close(); }
+  });
+
+  // Spec 42 (J-068): an app whose main page is /. By the page alone, /api/auth/config would have been taken for its resource.
+  test('waits for the resource it is given when the page is /', async () => {
+    const server = await frontEnd(200);
+    try {
+      const r = await read(server, '/', 20, '--resource', 'Items');
+      expect(r.out).toContain('step: read / 200: GET /api/items 200');
+      expect(r.out).toContain('step: miss /api/items/0 404');
+      expect(r.code).toBe(0);
+    } finally { server.close(); }
+  });
+
+  test('refuses / with no resource', async () => {
+    const server = await frontEnd(200);
+    try {
+      const r = await read(server, '/', 3);
+      expect(r.out).toContain('error: read / names no API resource: pass --resource');
+      expect(r.code).toBe(2);
     } finally { server.close(); }
   });
 

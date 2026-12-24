@@ -56,7 +56,9 @@ id (the script assigns it).
   backticked repo-relative glob (`*` within one folder, `**` across folders), then optional prose; and
   what is out under `- Out:`. The factory stops a build that touches any other path, so include the
   generated outputs the change will regenerate (lockfiles, `contracts/api.openapi.json`,
-  `routeTree.gen.ts`) and the tests the ACs need.
+  `routeTree.gen.ts`) and the tests the ACs need. When the spec moves or removes the page that `trace_page_path` in
+  `IaC/outputs.tf` names, or changes the API resource it reads, add `IaC/outputs.tf` under In, with an AC that
+  `trace_page_path` and `trace_resource` name the new page and resource: the deploy's telemetry proof opens it (J-068).
 - **Home (new app only):** when the brief has a `## Home` (its idea scaffolded the repo), exactly one
   spec, the one that owns the front door, gets a `## Home` section with the brief's decision as one line,
   `- Home: replace|redirect|keep: <detail>`, and its Scope covers the files that decision touches (for a
