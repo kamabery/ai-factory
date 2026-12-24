@@ -1,6 +1,6 @@
 # 42: The telemetry check works for an app whose main page is `/`
 
-**Status:** drafted 2026-12-24, not grilled. **Branch:** none yet. **Depends on:** 26 (the telemetry proof), 27 (the miss read).
+**Status:** grilled (T1 to T4) and built 2026-12-24; not merged, no live proof yet. **Branch:** `feature/42-telemetry-check-home-page`, here and in template-projects. **Depends on:** 26 (the telemetry proof), 27 (the miss read).
 
 ## Why
 
@@ -18,7 +18,18 @@ agent could not tell whether the check signs in (it does).
 
 **The workaround on J-068:** `/tasks` stays as a redirect to `/`. An app should not need a route only for the factory's check.
 
-## Proposed (to grill)
+## Decided (Kurt, 2026-12-24)
+
+| | Decision | Not chosen |
+| --- | --- | --- |
+| T1 | A template output, `trace_resource`, names the resource; without it, the page's last segment as today | Working it out from the page's calls |
+| T2 | `/` with no resource named fails at once and says which output to set | Skipping the check |
+| T3 | The spec writer puts `IaC/outputs.tf` in scope when the page moves, and the builder sets it | `IaC/outputs.tf` in scope for every job |
+| T4 | `aspire-addon infra check` reports a trace page that no route answers | Leaving it to the deploy |
+
+`check telemetry -Read <page>` ignores `trace_resource` unless it names the trace page itself.
+
+## As drafted
 
 1. **Name the resource apart from the page.** A template output beside `trace_page_path`, such as `trace_resource = "Tasks"`: the check opens
    the page and waits for that resource's call. Without the output it takes the page's last segment, as today.

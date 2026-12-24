@@ -1742,7 +1742,7 @@ job's live preview, by hand or for an agent: it reads the [preview's outputs](#d
 writes nothing to the board, and prints the step's lines, then `telemetry: pass`, `telemetry: miss: <why>` or
 `telemetry: skipped: <reason>`. It exits 0 on a pass or a skip and 1 on a miss. A job with no preview (`deploy.status`
 not `up`) is refused. `-Read <path>` (spec 27) proves a page the caller names instead of `trace_page_path`, with its
-own resource and miss read: how the SRE agent reads the job's own pages. A path without its leading `/` gets one
+own resource (`trace_resource` goes with `trace_page_path` only) and miss read: how the SRE agent reads the job's own pages. A path without its leading `/` gets one
 (`-Read notes` reads `/notes`), which is how an agent writes it: Git Bash rewrites an argument starting with `/` into a
 Windows path before the CLI sees it. A path that is a drive path (`C:/Program Files/Git/notes`) is refused: `check
 telemetry refused: -Read '<path>' is a file path, not a page (Git Bash rewrites a leading /): write it without the
@@ -1903,6 +1903,11 @@ The builder keeps the telemetry proof's read working (deploy step 7b): when its 
 previews turn every flag on), that resource answers `<path>/0` with a 404 that logs at Information inside an entity
 scope (`entity.type`, `entity.id` the id asked for), as the template's `GET /<resource>/{id}` does. J-051 put a list
 with no `/{id}` route on `/apps`: its miss read was a routing 404 with no log, and the preview failed twice.
+
+The page and its resource are two outputs in the target's `IaC/outputs.tf`, `trace_page_path` and `trace_resource` (spec 42). A spec
+that moves or removes the page, or changes what it reads, lists `IaC/outputs.tf` in Scope: In, and the builder sets both. J-068 moved its
+tasks to `/` with `IaC/**` out of scope, so no agent could keep the read working. Before the deploy, `aspire-addon infra check` reports
+a `trace_page_path` that no front-end route answers.
 
 ## Gate and merge
 
@@ -2181,8 +2186,11 @@ which owns that app and holds Graph's `Application.ReadWrite.OwnedBy`, so it can
    step passes. It proves the Azure wiring only (the connection string, the exporter and ingestion; the template's
    AppHost test proves the spans at build time): the read step runs `signin-smoke.mjs` with `--read <trace_page_path>`,
    signed in as the QA user when there is one, which loads `<urls.frontend><trace_page_path>` and waits for the
-   browser's `/api/` call for the page's resource (a path containing `<resource>`, the last segment of
-   `trace_page_path`, without case) to answer 200; other `/api/` calls (`/api/auth/config`, `/api/me`) do not count. A
+   browser's `/api/` call for the page's resource (a path containing `<resource>`, without case) to answer 200.
+   `<resource>` is the preview's `trace_resource` output (spec 42), passed on as `--resource`, else the last segment of
+   `trace_page_path`. An app whose trace page is `/` needs `trace_resource`: with neither, the step is a miss before anything runs,
+   `trace_page_path / names no API resource: set the trace_resource output in IaC/outputs.tf to the one the page reads`. A
+   `trace_resource` that is not one path segment (letters, digits, `-` and `_`) is a miss too; other `/api/` calls (`/api/auth/config`, `/api/me`) do not count. A
    server-rendered front end, whose browser asks for no `/api/` call at all, passes on the page's own 200. A call asked
    for but not yet answered is waited for, up to the sign-in seconds, never taken for none: an API scaling from zero can
    take longer than 15 seconds to answer (J-046). The page load itself is also allowed what is left of the sign-in

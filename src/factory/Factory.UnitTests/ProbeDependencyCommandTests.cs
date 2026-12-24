@@ -24,7 +24,7 @@ public class ProbeDependencyCommandTests : CommandTestBase
     private readonly DeployOptions _o = new();
     private readonly Dictionary<string, string?> _outs = new()
     {
-        ["resource_group_name"] = "rg-1", ["database_provider"] = "postgres", ["trace_page_path"] = "/items",
+        ["resource_group_name"] = "rg-1", ["database_provider"] = "postgres", ["trace_page_path"] = "/items", ["trace_resource"] = "Things",
         ["react_url"] = "https://web", ["api_url"] = "https://api", ["qa_user"] = "qa@x.test", ["qa_password"] = "pw-1",
     };
     private readonly List<string> _az = [];
@@ -98,8 +98,8 @@ public class ProbeDependencyCommandTests : CommandTestBase
         var shots = JobFile("J-001", "resilience");
         Assert.Equal(
         [
-            $"--url https://web --user qa@x.test --shots {shots} --seconds 60 --read /items",
-            $"--url https://web --user qa@x.test --shots {shots} --seconds 120 --read /items",
+            $"--url https://web --user qa@x.test --shots {shots} --seconds 60 --read /items --resource Things",
+            $"--url https://web --user qa@x.test --shots {shots} --seconds 120 --read /items --resource Things",
         ], _reads);
         Assert.Equal("probe: done", r.Out[^1]);
         Assert.Contains("start: 2026-11-10T12:00:00Z", r.Out);

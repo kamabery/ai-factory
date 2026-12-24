@@ -70,6 +70,22 @@ public class CheckTelemetryCommandTests : CommandTestBase
         Assert.Equal("/items", _outs["trace_page_path"]);
     }
 
+    // Spec 42: trace_resource goes with the trace page, so another page is read by its own last segment.
+    [Theory]
+    [InlineData("notes", null)]
+    [InlineData("board", "Tasks")]
+    [InlineData("Board/", "Tasks")]
+    public void Read_keeps_the_named_resource_for_the_trace_page_only(string read, string? resource)
+    {
+        _outs["trace_page_path"] = "/board";
+        _outs["trace_resource"] = "Tasks";
+
+        Assert.Equal(0, Sut.Run(Args("check", "telemetry", "J-001", "-Read", read), Up()).ExitCode);
+
+        _telemetry.Received(1).Prove(Arg.Is<IReadOnlyDictionary<string, string?>>(o => o["trace_page_path"] == "/" + read && o.GetValueOrDefault("trace_resource") == resource),
+            Arg.Any<JsonObject?>(), Arg.Any<string>(), Arg.Any<List<string>>());
+    }
+
     // Git Bash rewrites an argument starting with / into a Windows path, so the SRE agent writes the page without it.
     [Fact]
     public void Read_without_its_leading_slash_gets_one()

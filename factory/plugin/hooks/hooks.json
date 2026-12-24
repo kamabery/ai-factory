@@ -2,7 +2,7 @@
   "hooks": {
     "SubagentStart": [
       {
-        "matcher": "^(factory:)?(spec-writer|builder|security-reviewer|code-reviewer|ux-reviewer|ui-reviewer|approver)$",
+        "matcher": "^(factory:)?(spec-writer|builder|security-reviewer|code-reviewer|ux-reviewer|ui-reviewer|devops|sre|approver)$",
         "hooks": [
           { "type": "command", "command": "factory event" }
         ]
@@ -10,7 +10,7 @@
     ],
     "SubagentStop": [
       {
-        "matcher": "^(factory:)?(spec-writer|builder|security-reviewer|code-reviewer|ux-reviewer|ui-reviewer|approver)$",
+        "matcher": "^(factory:)?(spec-writer|builder|security-reviewer|code-reviewer|ux-reviewer|ui-reviewer|devops|sre|approver)$",
         "hooks": [
           { "type": "command", "command": "factory event" }
         ]

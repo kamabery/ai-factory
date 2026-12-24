@@ -34,7 +34,13 @@ public sealed class CheckTelemetryCommand(IPreviewState state, ITelemetryProof t
         {
             var outs = state.Outputs(j.Target ?? "", Preview.Env(j.Id), ["qa_password"]) ?? throw new FactoryException($"{j.Id}'s preview has no Terraform state");
             // -Read (spec 27): the SRE agent proves the job's own page in place of the template's.
-            if (read is not null) outs = new Dictionary<string, string?>(outs) { ["trace_page_path"] = read };
+            // trace_resource (spec 42) names the trace page's resource, so it does not go with another page.
+            if (read is not null)
+                outs = new Dictionary<string, string?>(outs)
+                {
+                    ["trace_resource"] = PsJsonReader.Is(read.Trim('/'), outs.GetValueOrDefault("trace_page_path")?.Trim('/')) ? outs.GetValueOrDefault("trace_resource") : null,
+                    ["trace_page_path"] = read,
+                };
             outcome = proof is { } e
                 ? telemetry.ProveEvent(outs, Preview.Urls(outs), shots, e.Type, e.Writes, lines)
                 : telemetry.Prove(outs, Preview.Urls(outs), shots, lines);

@@ -309,7 +309,7 @@ On the board:
 After the smoke and the sign-in, every preview proves that its telemetry reaches Azure (deploy step 7b, spec 26). The
 factory loads the scaffold's resource page in a headless browser (`trace_page_path`, signed in as the QA user when there
 is one), then polls the preview's Application Insights every 30 seconds, through `az rest`, for a request for that
-page's resource (`url has "items"` for `/items`) since that load. Only the read asks for it: a probe, even one on a
+page's resource (`url has "items"` for `/items`, or the `trace_resource` output, which an app whose main page is `/` needs) since that load. Only the read asks for it: a probe, even one on a
 traced path in an older scaffold, never passes the proof.
 
 It also proves **logs** (spec 27). The list logs at Debug, which a preview does not keep, so the browser replays the

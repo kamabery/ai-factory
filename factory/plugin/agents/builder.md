@@ -100,11 +100,12 @@ Without that section the factory refuses to move the job to review.
     write build.md's `## Design`: the prototype or direction, and where §9 records it. With no `- Design:` line, follow
     the direction §9 already records and load no skill.
 - Keep the deploy's telemetry proof working. It opens the page at `trace_page_path` (an `IaC/outputs.tf` output), takes
-  the first `/api/` call that page makes, replays it as `<path>/0`, and needs a 404 that logs at Information inside an
+  that page's `/api/` call for `trace_resource` (the output beside it; without one, the page's last segment), replays it as `<path>/0`, and needs a 404 that logs at Information inside an
   entity scope (`entity.type`, `entity.id` the id asked for), as the template's `GET /<resource>/{id}` does. If your
   change makes that page call another resource (even behind a flag: previews turn every flag on), give that resource
   a `/{id}` read that answers so, with a test. J-051 put a list with no `/{id}` route on `/apps`; the miss read was a
-  routing 404 with no log, and its preview failed twice.
+  routing 404 with no log, and its preview failed twice. If your change moves or removes that page, or makes it read another
+  resource, set both outputs (`/` needs `trace_resource`); if the file is not in Scope, say so in build.md.
 - Stay inside the spec's Scope. Never edit `<job>/spec.md`, the factory (`factory/`, `.claude/`,
   `docs/FACTORY-CONTRACT.md`), or an existing test's assertions to make it pass.
 - Never push, switch branches, or touch `main`, and never merge anything but `factory/base`.

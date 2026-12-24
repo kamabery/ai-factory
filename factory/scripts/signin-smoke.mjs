@@ -6,7 +6,7 @@
 //
 // --read <path> is deploy step 7b's read step (spec 26): once signed in, or at once without --user, it loads
 // <url><path> and passes when the page answered 200 and the browser's /api/ call for the page's resource (a path
-// containing the last segment of <path>, without case) answered 200; other calls, /api/auth/config say, do not count
+// containing --resource <name> (spec 42), else the last segment of <path>, without case) answered 200; other calls, /api/auth/config say, do not count
 // (canary 42). A server-rendered front end, whose browser asked for no /api/ call in 15 s, passes on the page's 200. A
 // call asked for but not yet answered is waited for until --seconds, not taken for none: an API scaling from zero can
 // take longer than 15 s (J-046). It prints `step: read <path> <status>`, then makes the miss read (spec 27): the
@@ -48,11 +48,13 @@ const user = arg('user')
 const shots = arg('shots', '.')
 const seconds = Number(arg('seconds', '120'))
 const read = arg('read')
+const resource = read && (arg('resource') ?? read.split(/[?#]/)[0].split('/').filter(Boolean).pop() ?? '').toLowerCase()
 const writes = arg('writes')
 const trace = arg('trace')
 const screens = arg('screens')
 const prototype = arg('prototype')
 if (!url || (!user && !read && !screens)) { console.log('error: usage: signin-smoke.mjs --url <front end> [--user <qa user>] --shots <dir> [--read <path>] [--screens <file> --prototype <dir>] (password on stdin)'); process.exit(2) }
+if (read && !resource) { console.log(`error: read ${read} names no API resource: pass --resource`); process.exit(2) }
 
 let password = ''
 if (user) {
@@ -118,7 +120,6 @@ async function providerError() {
 async function readPage() {
   deadline = Date.now() + seconds * 1000
   const target = new URL(read, origin).toString()
-  const resource = (read.split(/[?#]/)[0].split('/').filter(Boolean).pop() ?? '').toLowerCase()
   const isResource = (c) => c.endsWith(' 200') && c.split(' ')[1].toLowerCase().includes(resource)
   // Calls asked for (requests) and answered (responses, or failures); asked counts the requests, so a slow call is
   // still one.

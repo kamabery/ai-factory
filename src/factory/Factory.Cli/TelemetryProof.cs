@@ -30,6 +30,7 @@ public sealed class TelemetryProof(IToolRunner tools, IFileStore files, IPause p
         var page = outputs.GetValueOrDefault("trace_page_path");
         var frontend = PsJsonReader.Str(urls?["frontend"]);
         if (Skip(outputs, urls, lines) is { } skipped) return skipped;
+        if (Unnamed(outputs, lines) is { } unnamed) return unnamed;
 
         // A minute early, for the clock skew between this machine and Azure's.
         var start = clock.GetUtcNow().AddMinutes(-1);
@@ -40,7 +41,7 @@ public sealed class TelemetryProof(IToolRunner tools, IFileStore files, IPause p
         var file = Path.Combine(factory.Value.TempPath, $"tmp{Guid.NewGuid():N}.tmp");
         files.EnsureDirectory(factory.Value.TempPath);
         // Through a file (@path): az on Windows is a .cmd, and cmd strips the quotes of inline JSON.
-        Query(file, Kql(start, Resource(page!)));
+        Query(file, Kql(start, Named(outputs) ?? Resource(page!)));
         try
         {
             var began = clock.GetUtcNow();
@@ -113,6 +114,7 @@ public sealed class TelemetryProof(IToolRunner tools, IFileStore files, IPause p
     public TelemetryOutcome ProveEvent(IReadOnlyDictionary<string, string?> outputs, JsonObject? urls, string shots, string type, string writes, List<string> lines)
     {
         if (Skip(outputs, urls, lines) is { } skipped) return skipped;
+        if (Unnamed(outputs, lines) is { } unnamed) return unnamed;
         var appId = outputs["application_insights_app_id"];
         var trace = Guid.NewGuid().ToString("N");
         var (failed, _) = Read(outputs, PsJsonReader.Str(urls?["frontend"])!, outputs["trace_page_path"]!, shots, lines, "--writes", writes, "--trace", trace);
@@ -171,6 +173,26 @@ public sealed class TelemetryProof(IToolRunner tools, IFileStore files, IPause p
         return TelemetryOutcome.Skipped(skip);
     }
 
+    /// <summary>
+    /// The miss both proofs share, before anything runs (spec 42): a trace page that names no API resource, as <c>/</c>
+    /// does without <c>trace_resource</c>, whose read would take any call for it; or a <c>trace_resource</c> that is not a name.
+    /// </summary>
+    private static TelemetryOutcome? Unnamed(IReadOnlyDictionary<string, string?> outputs, List<string> lines)
+    {
+        var page = outputs["trace_page_path"]!;
+        var named = Named(outputs);
+        var why = named is not null
+            ? named.All(c => char.IsAsciiLetterOrDigit(c) || c is '-' or '_') ? null : $"trace_resource '{named}' is not one path segment (letters, digits, - and _)"
+            : Resource(page).Length > 0 ? null : $"trace_page_path {page} names no API resource: set the trace_resource output in IaC/outputs.tf to the one the page reads";
+        if (why is null) return null;
+        lines.Add($"miss: {why}");
+        return TelemetryOutcome.Miss(why);
+    }
+
+    /// <summary>The preview's <c>trace_resource</c> output (spec 42): the API resource the trace page reads; null when it has none.</summary>
+    public static string? Named(IReadOnlyDictionary<string, string?> outputs) =>
+        outputs.GetValueOrDefault("trace_resource") is { Length: > 0 } named ? named : null;
+
     private void Query(string file, string kql) =>
         files.WriteAtomic(file, new UTF8Encoding(false).GetBytes(new JsonObject { ["query"] = kql }.ToJsonString()));
 
@@ -210,7 +232,7 @@ public sealed class TelemetryProof(IToolRunner tools, IFileStore files, IPause p
 
     private static string Stamp(DateTimeOffset t) => t.UtcDateTime.ToString("yyyy-MM-ddTHH:mm:ssZ", CultureInfo.InvariantCulture);
 
-    /// <summary>The trace page's resource, its last path segment (<c>/items</c> → <c>items</c>): what the read asks the API for.</summary>
+    /// <summary>The trace page's resource, its last path segment (<c>/items</c> → <c>items</c>): what the read asks the API for, unless <see cref="Named"/> says.</summary>
     public static string Resource(string page) =>
         page.Split('?', '#')[0].Split('/', StringSplitOptions.RemoveEmptyEntries).LastOrDefault() ?? "";
 
@@ -233,7 +255,9 @@ public sealed class TelemetryProof(IToolRunner tools, IFileStore files, IPause p
         var signedIn = !string.IsNullOrEmpty(user) && !string.IsNullOrEmpty(pw);
         List<string> a = ["--url", frontend];
         if (signedIn) a.AddRange(["--user", user!]);
-        a.AddRange(["--shots", shots, "--seconds", O.Signin.ToString(CultureInfo.InvariantCulture), "--read", page, .. extra]);
+        a.AddRange(["--shots", shots, "--seconds", O.Signin.ToString(CultureInfo.InvariantCulture), "--read", page]);
+        if (Named(outputs) is { } named) a.AddRange(["--resource", named]);
+        a.AddRange(extra);
         files.EnsureDirectory(shots);
         var r = tools.Signin(a, signedIn ? pw! : "");
         var said = r.Lines.Select(l => signedIn ? l.Replace(pw!, "***", StringComparison.Ordinal) : l).ToList();
