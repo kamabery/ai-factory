@@ -284,7 +284,7 @@ public sealed class PluginTests
         foreach (var text in new[] { "`- Design:`", "`<job>/prototype/`", "## Design", "§9", "Task first", "hero", "`Verdict: CHANGES`" })
             Assert.Contains(text, reviewer);
         Assert.Contains("## Design", File.ReadAllText(GitHubStub.RepoFile("factory", "templates", "build.md")));
-        Assert.Equal(2, System.Text.RegularExpressions.Regex.Matches(orchestrator, "`<job>/prototype/` if it exists").Count);
+        Assert.Equal(3, System.Text.RegularExpressions.Regex.Matches(orchestrator, "`<job>/prototype/` if it exists").Count);   // the builder, the diff review and the local pass
     }
 
     // Spec 30, D9: the republish skill refreshes frontend-design from anthropics/skills, into both copies, before it
@@ -329,6 +329,20 @@ public sealed class PluginTests
         Assert.Contains("every `<job>/rework-*.md`", skill[skill.IndexOf("1. **Build.**", StringComparison.Ordinal)..skill.IndexOf("2. `F set-stage", StringComparison.Ordinal)]);   // a rework note holds for each later pass too
         Assert.Contains("`<job>/round-<round-1>/decision.md`", skill);
         Assert.DoesNotContain("round cap", skill);
+    }
+
+    /// <summary>Spec 43, part 2: J-068's undo and fast typing broke where only a used app shows it, a deploy later.</summary>
+    [Fact]
+    public void The_ui_reviewer_uses_the_app_on_this_machine_before_the_deploy()
+    {
+        var skill = File.ReadAllText(Plugin("skills", "factory", "SKILL.md"));
+        var local = skill.IndexOf("review-ui-local.md", StringComparison.Ordinal);
+        Assert.InRange(local, skill.IndexOf("3. **Review.**", StringComparison.Ordinal), skill.IndexOf("4. `F read-reviews", StringComparison.Ordinal));
+        var agent = File.ReadAllText(Plugin("agents", "ui-reviewer.md"));
+        Assert.Contains("## Mode `local`", agent);
+        Assert.Contains("factory screens <id> -Local -File", agent);
+        Assert.Contains("timeout", agent);
+        Assert.Contains("`-Read .`", File.ReadAllText(Plugin("agents", "sre.md")));
     }
 
     [Fact]

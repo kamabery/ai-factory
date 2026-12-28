@@ -68,6 +68,26 @@ public sealed class TemplateProvenanceTests : IDisposable
         Assert.Equal(["Api.cs"], sut.For(Board(), Round(start)).Paths);
     }
 
+    /// <summary>Spec 43: a pass the factory started by itself runs no checkout, so its round starts at its move into build.</summary>
+    [Fact]
+    public void A_round_with_no_recorded_start_begins_at_its_move_into_build()
+    {
+        var (sut, clone) = Setup();
+        clone.Commit("scaffold: aspire-base", ("Program.cs", "1"), ("Old.cs", "1"));
+        clone.Commit("round 1", ("Old.cs", "2"));
+        Thread.Sleep(1100);                                 // git's dates are whole seconds
+        var moved = Iso.Format(DateTimeOffset.UtcNow);
+        Thread.Sleep(1100);
+        clone.Commit("round 2", ("Program.cs", "2"));
+        var job = new Job(new JsonObject
+        {
+            ["id"] = "J-002", ["target"] = "o/r", ["round"] = 2, ["roundStart"] = null,
+            ["history"] = new JsonArray(new JsonObject { ["ts"] = "2026-01-01T00:00:00.000Z", ["to"] = "build" }, new JsonObject { ["ts"] = moved, ["to"] = "build" }, new JsonObject { ["ts"] = moved, ["to"] = "review" }),
+        });
+
+        Assert.Equal(["Program.cs"], sut.For(Board(), job).Paths);
+    }
+
     [Fact]
     public void No_round_start_or_no_clone_is_not_checked()
     {

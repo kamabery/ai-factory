@@ -18,7 +18,7 @@
 // trace id. {name} in a path is that property of the latest answer that had it. It prints `step: write <method> <path>
 // <status>` for each, and fails on the first that does not answer 2xx.
 //
-// --screens <file> --prototype <dir> (spec 38), once signed in or at once without --user: each screen of the file (already
+// --screens <file> [--prototype <dir>] (spec 38), once signed in or at once without --user: each screen of the file (already
 // checked by the CLI; contract, "The SRE stage") is taken in the preview and in the prototype, to
 // <shots>/<name>-preview.png and <name>-prototype.png. It prints `screen: <path>`, and `problem: <name> <side>: <why>`
 // for a page or a step that did not work; the picture is taken all the same, since a missing thing is what it shows.
@@ -53,7 +53,7 @@ const writes = arg('writes')
 const trace = arg('trace')
 const screens = arg('screens')
 const prototype = arg('prototype')
-if (!url || (!user && !read && !screens)) { console.log('error: usage: signin-smoke.mjs --url <front end> [--user <qa user>] --shots <dir> [--read <path>] [--screens <file> --prototype <dir>] (password on stdin)'); process.exit(2) }
+if (!url || (!user && !read && !screens)) { console.log('error: usage: signin-smoke.mjs --url <front end> [--user <qa user>] --shots <dir> [--read <path>] [--screens <file> [--prototype <dir>]] (password on stdin)'); process.exit(2) }
 if (read && !resource) { console.log(`error: read ${read} names no API resource: pass --resource`); process.exit(2) }
 
 let password = ''
@@ -187,18 +187,26 @@ async function sendWrites(q) {
 // The pictures (spec 38). The preview keeps this page, whose tab holds the sign-in; the prototype gets its own context,
 // with no network: it is a model's HTML and is self-contained by contract.
 async function takeScreens() {
+  // A job with no prototype (a `- Design: new` spec) has the app's side only.
   const own = await browser.newContext()
   await own.route((u) => !['file:', 'data:', 'blob:'].includes(u.protocol), (r) => r.abort())
   const sides = [['preview', page, (p) => new URL(p, origin).toString()],
-    ['prototype', await own.newPage(), (p) => { const [file, hash] = p.split(/#(.*)/s); return pathToFileURL(resolve(prototype, file)).toString() + (hash ? `#${hash}` : '') }]]
+    ['prototype', await own.newPage(), (p) => { const [file, hash] = p.split(/#(.*)/s); return pathToFileURL(resolve(prototype, file)).toString() + (hash ? `#${hash}` : '') }]].slice(0, prototype ? 2 : 1)
+  for (const side of sides) {
+    const busy = new Set()
+    side.push(busy)
+    side[1].on('request', (q) => { if (['fetch', 'xhr'].includes(q.resourceType())) busy.add(q) })
+    for (const over of ['requestfinished', 'requestfailed']) side[1].on(over, (q) => busy.delete(q))
+  }
   mkdirSync(shots, { recursive: true })
   for (const s of JSON.parse(readFileSync(screens, 'utf8'))) {
-    for (const [side, p, address] of sides) {
+    for (const [side, p, address, busy] of sides) {
       const problem = (why) => console.log(`problem: ${s.name} ${side}: ${why}`)
       await p.setViewportSize({ width: s.width ?? 1280, height: 900 })
       await p.emulateMedia({ colorScheme: s.theme ?? null })
       // A second screen of the same file differs only by its fragment, which would not load the page afresh.
       await p.goto('about:blank').catch(() => {})
+      busy.clear()
       const doc = await p.goto(address(s[side].path), { timeout: 30000 }).catch((e) => { problem(String(e.message).split('\n')[0]); return null })
       if (side === 'preview' && doc && !doc.ok()) problem(`${s[side].path} answered ${doc.status()}`)
       await p.waitForLoadState('networkidle', { timeout: 10000 }).catch(() => {})
@@ -208,11 +216,20 @@ async function takeScreens() {
         const why = await take(p, step)
         if (why) { problem(`step ${n}: ${why}`); break }
       }
-      await sleep(500)
+      await settled(busy)
       const shot = join(shots, `${s.name}-${side}.png`)
       await p.screenshot({ path: shot, fullPage: true })
       console.log(`screen: ${shot}`)
     }
+  }
+}
+
+// Until the page has had no request of its own under way for half a second, 10 s at most: a picture taken while a save still
+// ran shows a spinner and none of what was added (spec 43). The load state cannot say it: it is reached once per load.
+async function settled(busy) {
+  for (let quiet = Date.now(), until = Date.now() + 10000; Date.now() < until && Date.now() - quiet < 500;) {
+    if (busy.size) quiet = Date.now()
+    await sleep(100)
   }
 }
 

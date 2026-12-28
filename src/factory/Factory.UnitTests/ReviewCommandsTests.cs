@@ -1,4 +1,5 @@
 using Factory.Cli;
+using Factory.Cli.Abstractions;
 using Factory.Core;
 using NSubstitute;
 
@@ -43,6 +44,66 @@ public class ReviewCommandsTests : CommandTestBase
 
         Assert.Equal(["approve"], r.Out);
         Assert.Equal(["stage", "note"], s.Kinds);
+    }
+
+    // --- the app used locally before the deploy (spec 43, part 2) ---------------------------------------
+
+    private FakeSession NewScreens(string? local, int round = 1)
+    {
+        DotEnv.Get("FACTORY_DEPLOYS").Returns("on");
+        Files.Put(Path.Combine(Work, "jobs", "J-001", "IaC", "main.tf"), "x");
+        Files.Put(JobFile("J-001", "spec.md"), "# Spec\n\n## Design\n- Design: prototype I-001\n");
+        foreach (var role in Stages.Roles) Files.Put(JobFile("J-001", $"round-{round}/review-{role}.md"), "Verdict: PASS");
+        if (local is not null) Files.Put(JobFile("J-001", $"round-{round}/review-ui-local.md"), local);
+        return FakeSession.With(Jobs.New("J-001", "review", round: round));
+    }
+
+    private CommandResult ReadReviews(FakeSession s) => new ReadReviewsCommand(Paths, Files, DotEnv, Clock).Run(Args("read-reviews", "J-001"), s);
+
+    [Fact]
+    public void A_job_with_new_screens_does_not_deploy_before_the_app_was_used()
+    {
+        var s = NewScreens(null);
+
+        var e = Assert.Throws<FactoryException>(() => ReadReviews(s));
+
+        Assert.Equal(("no verdict from: ui-local", 2, "review"), (e.Message, e.ExitCode, (string?)s.Job("J-001")["stage"]));
+    }
+
+    [Fact]
+    public void A_fault_found_by_using_the_app_starts_the_next_pass_and_shows_on_the_ui_review()
+    {
+        var s = NewScreens("Verdict: CHANGES\n\n## Findings\n1. Undo brings nothing back");
+
+        Assert.Equal(["build"], ReadReviews(s).Out);
+        Assert.Equal(2, (int)s.Job("J-001")["round"]!);
+
+        var last = NewScreens("Verdict: CHANGES\n\n## Findings\n1. Undo brings nothing back", round: 5);
+        Assert.Equal(["blocked"], ReadReviews(last).Out);
+        var j = last.Job("J-001");
+        Assert.Equal(("CHANGES", "CHANGES from ui-local after 5 passes"), ((string?)j["reviews"]!["ui"], (string?)j["flag"]!["detail"]));
+        Assert.Contains("Undo brings nothing back", (string?)j["flag"]!["why"]);
+    }
+
+    [Theory]
+    [InlineData("Verdict: PASS", new[] { "stage" })]
+    [InlineData("Verdict: SKIPPED\n\nDocker is not running", new[] { "stage", "note" })]
+    public void A_pass_deploys_and_a_skip_deploys_and_says_why(string local, string[] kinds)
+    {
+        var s = NewScreens(local);
+
+        Assert.Equal(["deploy"], ReadReviews(s).Out);
+        Assert.Equal(kinds, s.Kinds);
+        if (kinds.Length > 1) Assert.Equal("the app was not used before the deploy: Docker is not running", (string?)s.Events[^1]["detail"]);
+    }
+
+    [Fact]
+    public void A_skip_is_no_verdict_for_any_other_review()
+    {
+        var s = NewScreens("Verdict: PASS");
+        Files.Put(JobFile("J-001", "round-1/review-ui.md"), "Verdict: SKIPPED");
+
+        Assert.Equal("no verdict from: ui", Assert.Throws<FactoryException>(() => ReadReviews(s)).Message);
     }
 
     [Theory]

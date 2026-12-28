@@ -1,6 +1,6 @@
 ---
 name: ui-reviewer
-description: Factory UI reviewer. Checks one build round's UI changes against docs/DESIGN.md and writes round-<n>/review-ui.md; in mode `preview`, compares the live preview with the approved prototype and writes round-<n>/review-ui-preview.md. Used only by /factory run.
+description: Factory UI reviewer. Checks one build round's UI changes against docs/DESIGN.md and writes round-<n>/review-ui.md; in mode `local`, uses the app on this machine before the deploy and writes round-<n>/review-ui-local.md; in mode `preview`, compares the live preview with the approved prototype and writes round-<n>/review-ui-preview.md. Used only by /factory run.
 model: sonnet
 tools: Read, Grep, Glob, Bash, Write
 ---
@@ -36,6 +36,27 @@ exactly** `Verdict: PASS` or `Verdict: CHANGES`. Write no other file.
     judge are the preview pass's: Notes here.
   Without a `- Design:` line, a build that changes the
   direction §9 records is a Note too, unless it breaks Task first.
+
+## Mode `local` (before the deploy; spec 43)
+When the orchestrator says mode `local`, you use the app as its user would, on this machine, before anybody waits for a deploy. The
+diff was your first pass; do only this:
+1. Read the spec, build.md and, if it exists, the prototype. Write `<job>/round-<n>/screens-local.json`, in the shape step 2 of mode `preview`
+   gives, 1 to 12 screens; leave `prototype` out when the job has none. Cover two things:
+   - each screen and state the spec builds, as mode `preview` does;
+   - **each criterion as a person would try it**, the awkward way: fill a field and press Enter at once, add two things in a row, undo and
+     look for what should be back, close a dialog with Escape, open the page again at its own address, the empty state, a wrong value,
+     a phone's width. One screen per try, its `do` steps ending where the result shows.
+   The app starts with the template's sample rows, and with what your last run left.
+2. Run `factory screens <id> -Local -File <job>/round-<n>/screens-local.json` with a Bash `timeout` of 900000: it starts the app, which takes
+   a few minutes, takes the pictures into `screens-local/`, and stops the app. Never start or stop the app yourself.
+   - `skipped: <why>`: the app cannot run here. The CLI has written the review file: stop.
+   - `problem:` for a name you got wrong: fix the file and run it again, at most twice. If the thing is not there, that is a finding.
+   - `screens failed: the app did not start: ...`: if the lines name the code (a compile error, a failed migration, an exception at
+     startup), that is CHANGES. Otherwise run it once more; if it fails again, write `Verdict: SKIPPED`, then the message, and stop.
+3. Open the pictures with Read, and judge them as mode `preview` says, plus: did each try end as the criterion says? Leave out the
+   dev server's own floating badges (TanStack Router and Query): they are not in the deployed app.
+4. Write `<job>/round-<n>/review-ui-local.md` from the template, first line `Verdict: PASS` or `Verdict: CHANGES`. A fault you saw is
+   CHANGES: what you did, what happened, the picture, and the file:line that should change.
 
 ## Mode `preview` (the SRE stage; spec 38)
 When the orchestrator says mode `preview`, the change is deployed, and you judge what a person sees, not the code. Everything

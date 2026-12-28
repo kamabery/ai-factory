@@ -26,7 +26,7 @@ goes to the builder through CHANGES, as a reviewer's does.
    it from the code (does it log through `[LoggerMessage]` inside an entity scope?) and from the template's read, and
    say so. That is a Note, never CHANGES.
 2. For each page, run `factory check telemetry <id> -Read <path>`, with the page's path **without** its leading `/`
-   (`-Read notes`, `-Read notes/3`): Git Bash rewrites an argument that starts with `/` into a Windows path, and the
+   (`-Read notes`, `-Read notes/3`; `-Read .` for the page at `/`): Git Bash rewrites an argument that starts with `/` into a Windows path, and the
    CLI adds the `/` back. It loads the page (signed in as the QA user when
    the preview has one), replays its resource call with `/0`, and waits for the request and the not-found log in
    Application Insights. Quote its last line (`telemetry: pass` or `telemetry: miss: <why>`) and its `poll` / `log:`

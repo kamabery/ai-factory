@@ -17,6 +17,7 @@ async function app(main: string, me = 200) {
   const front = await listen((req, res) => {
     const u = new URL(req.url!, 'http://x');
     if (u.pathname === '/api/me') { res.writeHead(me); res.end('{}'); return; }
+    if (u.pathname === '/api/slow') { setTimeout(() => { res.writeHead(200); res.end('{}'); }, 2500); return; }
     res.writeHead(200, { 'content-type': 'text/html' });
     res.end(u.searchParams.has('back')
       ? `<body><header><button>Sign out</button></header><script>
@@ -89,6 +90,32 @@ test.describe('the screens', () => {
       expect(size(path.join(dir, 'gone-preview.png'))[0]).toBe(1280);
       expect(r.out).toContain("problem: gone preview: step 1: nothing to click named 'Tags'");
       expect(r.out.match(/problem:/g)).toHaveLength(1);
+    } finally { a.close(); }
+  });
+
+  // Spec 43: a `- Design: new` job has no prototype to compare with.
+  test('are taken of the app alone without a prototype', async () => {
+    const a = await app('');
+    const dir = mkdtempSync(path.join(os.tmpdir(), 'screens-'));
+    const list = path.join(dir, 'screens.json');
+    writeFileSync(list, JSON.stringify([{ name: 'home', preview: { path: '/' } }]));
+    try {
+      const r = await signIn(a.front, 30, dir, '--screens', list);
+      expect(r.code, r.out).toBe(0);
+      expect(r.out.match(/screen: .*/g)).toEqual([`screen: ${path.join(dir, 'home-preview.png')}`]);
+    } finally { a.close(); }
+  });
+
+  // Spec 43: a picture taken while a save still ran showed a spinner and none of what was added.
+  test('are taken once what the last step asked the server for has come back', async () => {
+    const a = await app(`<body style="margin:0"><button onclick="fetch('/api/slow').then(() => { document.body.style.height = '3000px' })">Save</button>`);
+    const dir = mkdtempSync(path.join(os.tmpdir(), 'screens-'));
+    const list = path.join(dir, 'screens.json');
+    writeFileSync(list, JSON.stringify([{ name: 'saved', preview: { path: '/', do: [{ click: 'Save' }] } }]));
+    try {
+      const r = await signIn(a.front, 30, dir, '--screens', list);
+      expect(r.code, r.out).toBe(0);
+      expect(size(path.join(dir, 'saved-preview.png'))[1]).toBeGreaterThanOrEqual(3000);
     } finally { a.close(); }
   });
 

@@ -96,12 +96,25 @@ public class CheckTelemetryCommandTests : CommandTestBase
             Arg.Any<JsonObject?>(), Arg.Any<string>(), Arg.Any<List<string>>());
     }
 
+    // J-069: a bare / became C:/Program Files/Git/, and "without the /" left nothing to write.
+    [Fact]
+    public void Read_of_a_dot_is_the_page_at_the_root_and_keeps_its_named_resource()
+    {
+        _outs["trace_page_path"] = "/";
+        _outs["trace_resource"] = "Tasks";
+
+        Assert.Equal(0, Sut.Run(Args("check", "telemetry", "J-001", "-Read", "."), Up()).ExitCode);
+
+        _telemetry.Received(1).Prove(Arg.Is<IReadOnlyDictionary<string, string?>>(o => o["trace_page_path"] == "/" && o["trace_resource"] == "Tasks"),
+            Arg.Any<JsonObject?>(), Arg.Any<string>(), Arg.Any<List<string>>());
+    }
+
     [Theory]
     [InlineData("C:/Program Files/Git/notes")]
     [InlineData(@"D:\notes")]
     public void Read_of_a_path_Git_Bash_rewrote_is_refused_with_how_to_write_it(string read)
     {
-        Assert.Equal($"check telemetry refused: -Read '{read}' is a file path, not a page (Git Bash rewrites a leading /): write it without the /, as -Read notes",
+        Assert.Equal($"check telemetry refused: -Read '{read}' is a file path, not a page (Git Bash rewrites a leading /): write it without the /, as -Read notes, or -Read . for the page at /",
             Assert.Throws<FactoryException>(() => Sut.Run(Args("check", "telemetry", "J-001", "-Read", read), Up())).Message);
         _telemetry.DidNotReceiveWithAnyArgs().Prove(default!, default, default!, default!);
     }

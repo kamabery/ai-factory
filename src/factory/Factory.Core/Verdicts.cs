@@ -22,6 +22,12 @@ public static partial class Verdicts
         _ => null,
     };
 
+    /// <summary>The review of the app used on this machine (spec 43): the only one that may say <c>Verdict: SKIPPED</c>, where the app cannot run here.</summary>
+    public static string? LocalReview(string? firstLine) => firstLine == "Verdict: SKIPPED" ? "SKIPPED" : Review(firstLine);
+
+    /// <summary>The name of that review among the ones a round needs.</summary>
+    public const string UiLocal = "ui-local";
+
     public static string? Rating(string? firstLine) =>
         firstLine is not null && RatingLine().Match(firstLine) is { Success: true } m ? m.Groups[1].Value : null;
 
@@ -31,7 +37,7 @@ public static partial class Verdicts
     /// to ready or blocked with <c>max-rounds</c> and what <paramref name="open"/> says is still open. A missing verdict exits 2 and keeps the verdicts it read.
     /// </summary>
     public static IReadOnlyList<JsonObject> ReadReviews(Job job, Func<string, string?> firstLineOfReview, bool deploysOn, DateTimeOffset now,
-        bool targetHasInfra = true, int maxPasses = Passes.Default, Func<IReadOnlyList<string>, string?>? open = null)
+        bool targetHasInfra = true, int maxPasses = Passes.Default, Func<IReadOnlyList<string>, string?>? open = null, bool usesApp = false)
     {
         Transitions.RequireStage(job, [Stages.Review], "read-reviews");
         if (job.Node["reviews"] is not JsonObject reviews) job.Node["reviews"] = reviews = [];
@@ -41,9 +47,16 @@ public static partial class Verdicts
             if (Review(firstLineOfReview(role)) is { } v) reviews[role] = v;
             else missing.Add(role);
         }
+        var local = usesApp ? LocalReview(firstLineOfReview(UiLocal)) : null;
+        if (usesApp && local is null) missing.Add(UiLocal);
         if (missing.Count > 0) throw new FactoryException($"no verdict from: {string.Join(", ", missing)}", 2) { KeepChanges = true };
 
         var changes = Stages.Roles.Where(r => PsJsonReader.Is(PsJsonReader.Str(reviews[r]), "CHANGES")).ToList();
+        if (local == "CHANGES")
+        {
+            changes.Add(UiLocal);
+            reviews["ui"] = "CHANGES";
+        }
         if (changes.Count == 0)
         {
             if (job.IsBootstrap)

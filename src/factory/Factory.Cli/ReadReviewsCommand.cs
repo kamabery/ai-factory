@@ -8,7 +8,7 @@ namespace Factory.Cli;
 
 /// <summary>
 /// <c>read-reviews &lt;id&gt;</c>: the four verdicts of the current round decide where the job goes; prints its stage.
-/// A missing verdict saves the verdicts read and exits 2.
+/// A missing verdict saves the verdicts read and exits 2. A job with new screens needs the review of the app used on this machine too (spec 43).
 /// </summary>
 public sealed class ReadReviewsCommand(IFactoryPaths paths, IFileStore files, IDotEnv dotEnv, TimeProvider clock) : ICommand
 {
@@ -20,18 +20,24 @@ public sealed class ReadReviewsCommand(IFactoryPaths paths, IFileStore files, ID
         Transitions.RequireStage(j, [Stages.Review], "read-reviews");
         var dir = Path.Combine(paths.JobDir(j.Id), $"round-{j.Round}");
         var hasInfra = !Preview.NothingToDeploy(files, paths.WorkDir(j.Id));
-        IReadOnlyList<System.Text.Json.Nodes.JsonObject> events;
+        var spec = files.ReadText(Path.Combine(paths.JobDir(j.Id), "spec.md"));
+        var usesApp = !j.IsBootstrap && SpecText.DesignLine(PsText.Lines(spec ?? "")) is not null;
+        string? Text(string role) => files.ReadText(Path.Combine(dir, $"review-{role}.md"));
+        List<System.Text.Json.Nodes.JsonObject> events;
         try
         {
-            events = Verdicts.ReadReviews(j, role => SpecText.FirstLine(files.ReadText(Path.Combine(dir, $"review-{role}.md"))),
+            events = [.. Verdicts.ReadReviews(j, role => SpecText.FirstLine(Text(role)),
                 Deploys.On(dotEnv), clock.GetUtcNow(), hasInfra, MaxPasses.Of(dotEnv),
-                asked => OpenItems.Why(asked.Select(r => (r, files.ReadText(Path.Combine(dir, $"review-{r}.md")))), files.ReadText(Path.Combine(dir, "build.md"))));
+                asked => OpenItems.Why(asked.Select(r => (r, Text(r))), files.ReadText(Path.Combine(dir, "build.md"))), usesApp)];
         }
         catch (FactoryException e) when (e.KeepChanges)
         {
             session.Save();
             throw;
         }
+        if (usesApp && Verdicts.LocalReview(SpecText.FirstLine(Text(Verdicts.UiLocal))) == "SKIPPED")
+            events.Add(Events.Create(clock.GetUtcNow(), ("job", j.Id), ("kind", "note"),
+                ("detail", $"the app was not used before the deploy: {PsText.Lines(Text(Verdicts.UiLocal)!).Skip(1).FirstOrDefault(l => l.Trim().Length > 0)?.Trim() ?? "no reason given"}")));
         session.Save();
         foreach (var e in events) session.AddEvent(e);
         return CommandResult.Ok(j.Stage);

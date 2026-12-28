@@ -60,14 +60,15 @@ public sealed class CheckTelemetryCommand(IPreviewState state, ITelemetryProof t
     }
 
     /// <summary>
-    /// <c>-Read</c>'s page, with its leading <c>/</c> added when it has none (<c>notes</c> reads <c>/notes</c>); a drive path,
+    /// <c>-Read</c>'s page: <c>.</c> is <c>/</c>, and any other has its leading <c>/</c> added when it has none (<c>notes</c> reads <c>/notes</c>); a drive path,
     /// what Git Bash makes of <c>/notes</c> before the CLI sees it, is refused (contract, "factory check telemetry").
     /// </summary>
     private static string? Page(string? read)
     {
         if (string.IsNullOrEmpty(read)) return null;
         if (read.Length >= 3 && char.IsAsciiLetter(read[0]) && read[1] == ':' && read[2] is '/' or '\\')
-            throw new FactoryException($"check telemetry refused: -Read '{read}' is a file path, not a page (Git Bash rewrites a leading /): write it without the /, as -Read notes");
+            throw new FactoryException($"check telemetry refused: -Read '{read}' is a file path, not a page (Git Bash rewrites a leading /): write it without the /, as -Read notes, or -Read . for the page at /");
+        if (read == ".") return "/";
         return read.StartsWith('/') ? read : "/" + read;
     }
 }

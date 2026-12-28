@@ -21,6 +21,7 @@ public sealed partial class TemplateProvenance(IFactoryPaths paths, IFileStore f
     {
         var wt = paths.WorkDir(job.Id);
         var roundStart = PsJsonReader.Str(job.Node["roundStart"]);
+        if (string.IsNullOrEmpty(roundStart) && IsClone(wt)) roundStart = BeforeBuild(wt, job);
         if (string.IsNullOrEmpty(roundStart) || !IsClone(wt))
             return new Provenance(null, $"no round start recorded for {job.Id}");
         var boot = board.Jobs()
@@ -43,6 +44,14 @@ public sealed partial class TemplateProvenance(IFactoryPaths paths, IFileStore f
         }
         return new Provenance(found, note);
     }
+
+    /// <summary>
+    /// The branch as it was at the job's last move into build: a pass the factory started by itself runs no checkout, which
+    /// is what records <c>roundStart</c> (spec 43). First parents only, so a merge of the base does not lead off the branch.
+    /// </summary>
+    private string? BeforeBuild(string wt, Job job) =>
+        (job.Node["history"] as JsonArray ?? []).LastOrDefault(h => PsJsonReader.Is(PsJsonReader.Str(h?["to"]), Stages.Build)) is { } moved
+            ? git.Run(wt, "rev-list", "-1", "--first-parent", $"--before={PsJsonReader.Str(moved["ts"])}", "HEAD").Out : null;
 
     /// <summary>Test-Path &lt;wt&gt;/.git: a clone's .git folder (or a worktree's .git file).</summary>
     private bool IsClone(string wt) => files.DirectoryExists(Path.Combine(wt, ".git")) || files.Stat(Path.Combine(wt, ".git")) is not null;

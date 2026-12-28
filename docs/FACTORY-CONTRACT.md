@@ -929,6 +929,26 @@ starts the next round by itself; it comes to the human when the passes run out, 
 
 The runner's own `gate` (claude ended with the job in `gate`) has no session left to build in, so it never loops.
 
+### The app before the deploy
+
+A spec with a `- Design:` line adds or changes screens, so the `ui-reviewer` also uses the app before it is deployed (spec 43): J-068's
+undo that brought nothing back and its lost keystrokes were in the first build, and were found several deploys later.
+
+- **When.** In `review`, after the four reviewers, in mode `local`. After, not beside them: they build and test in the same folder.
+  Every round, whatever the four said, so one pass gets every finding.
+- **How.** It writes `round-<n>/screens-local.json` (the shape of `screens.json`; no `prototype` side when the job has no prototype) and runs
+  `screens <id> -Local -File <it>`. The CLI starts the target's own AppHost from the work directory (`aspire start --isolated`: random
+  ports), waits up to 8 minutes for its front end, or until a resource fails, whose log it then prints, signs in as the realm file's user when there is a Keycloak, takes each picture
+  once the page's requests have come back, into
+  `round-<n>/screens-local/`, and always stops the app and removes its containers (their volumes stay). For a feature behind a flag the flag store runs too, with the
+  `preview` rows, where a new flag is on.
+- **The verdict** is `round-<n>/review-ui-local.md`. `read-reviews` needs it from such a job as it needs the four, and its `CHANGES` counts as the
+  `ui` review's. An app that does not start because of the code is `CHANGES`.
+- **Skipped** where the app cannot run: no AppHost, no web front end, no Docker (a cloud board), or a feature behind a flag in a target
+  whose AppHost reads no `Flags:Environment`. `screens` then writes `Verdict: SKIPPED` and the reason itself, the only review that may say
+  so, and `read-reviews` adds the note `the app was not used before the deploy: <reason>`. The preview's own pass still follows.
+- A bootstrap job has none.
+
 ### A decision for the human
 
 A job stops early only for something nobody but the human can decide: a spec that contradicts itself or its rework note, work that needs a
@@ -1080,7 +1100,8 @@ paths of the round, so the builder can write the section before it hands on.
 <roundStart>..HEAD --not factory/base`, so work from the base branch that the builder merged in is
 not counted. With no bootstrap merge on record for the target (a repo the factory did not
 bootstrap), only `scaffold:` and `addon:` commits count, and `provenance` says so on stderr. A job
-with no `roundStart` (built before it existed) is not checked, and a `note` event says so.
+with no `roundStart` starts its round at the branch's last commit before its last move into `build`: a round the factory started by itself
+(a [pass](#passes)) runs no `checkout`, so nothing records one. A job with neither is not checked, and a `note` event says so.
 
 ### Evaluations
 
@@ -1233,6 +1254,8 @@ session. A human marks one `applied` once the fix has merged. `purge` never touc
       build.md
       review-security.md  review-code.md  review-ux.md  review-ui.md
       deploy.md                the devops agent's report: what it deployed, fixes after review, template gaps
+      screens-local.json  screens-local/<name>-preview.png  screens-local/<name>-prototype.png   the app used on this machine (spec 43)
+      review-ui-local.md       its verdict: Verdict: PASS|CHANGES|SKIPPED
       screens.json  screens/<name>-preview.png  screens/<name>-prototype.png   the second UI pass's pictures (spec 38)
       review-ui-preview.md     its verdict: the live preview against the approved prototype
       sre.md                   the SRE agent's verdict (spec 27): Verdict: PASS|CHANGES, ## Telemetry, ## Resiliency (advisory)
@@ -1783,10 +1806,10 @@ writes nothing to the board, and prints the step's lines, then `telemetry: pass`
 `telemetry: skipped: <reason>`. It exits 0 on a pass or a skip and 1 on a miss. A job with no preview (`deploy.status`
 not `up`) is refused. `-Read <path>` (spec 27) proves a page the caller names instead of `trace_page_path`, with its
 own resource (`trace_resource` goes with `trace_page_path` only) and miss read: how the SRE agent reads the job's own pages. A path without its leading `/` gets one
-(`-Read notes` reads `/notes`), which is how an agent writes it: Git Bash rewrites an argument starting with `/` into a
+(`-Read notes` reads `/notes`, and `-Read .` reads `/`), which is how an agent writes it: Git Bash rewrites an argument starting with `/` into a
 Windows path before the CLI sees it. A path that is a drive path (`C:/Program Files/Git/notes`) is refused: `check
 telemetry refused: -Read '<path>' is a file path, not a page (Git Bash rewrites a leading /): write it without the
-/, as -Read notes`.
+/, as -Read notes, or -Read . for the page at /`.
 
 `-Event <type> -Writes <file>` (spec 29, C11) proves one integration event instead: the CLI makes the write that publishes it,
 and the event's producer and consumer must share one trace. The agent never writes over HTTP itself. `<file>` is a JSON
@@ -1881,7 +1904,7 @@ it writes no specs.
 | `canary [-Force] [-Full] [-Retry] [-Due]` (see [Canary](#canary)) | the runner (a queued retry), the server (**Run canary**; `-Due` for the due chip), a human; `deploy` runs the same in process |
 | `destroy <id>` (any stage; a no-op without a preview) · `qa-login <id>` (prints the preview's QA user and password) | the server (**Tear down**, **QA login**), and `merge`/`discard` |
 | `check telemetry <id> [-Read <path>] [-Event <type> -Writes <file>]` (re-runs [deploy step 7b](#deploy) against the job's live preview, writing nothing to the board; see `factory check telemetry` above) · `query telemetry <id> -File <kql>` (one read-only query of its Application Insights) · `probe dependency <id> [-Restore]` (the advisory dependency probe; see above) | a human, the SRE agent (spec 27) |
-| `screens <id> -File <json>` (spec 38): signs in to the live preview as the QA user and takes each screen of the file ([The SRE stage](#the-sre-stage)) there and in the job's prototype, into `round-<n>/screens/`; prints `screen: <path>` for each picture and `problem: <name> <side>: <why>` for a step it could not take (the picture is taken all the same). It writes nothing to the board. Refused without a prototype, a live preview with a front end, or a well-formed file; exit 1 when the sign-in fails | the ui-reviewer |
+| `screens <id> [-Local] -File <json>` (spec 38; `-Local`, spec 43: the job's app started on this machine in place of the preview, for a job in `review`; see [The app before the deploy](#the-app-before-the-deploy)): signs in to the live preview as the QA user and takes each screen of the file ([The SRE stage](#the-sre-stage)) there and in the job's prototype, into `round-<n>/screens/`; prints `screen: <path>` for each picture and `problem: <name> <side>: <why>` for a step it could not take (the picture is taken all the same). It writes nothing to the board. Refused without a prototype, a live preview with a front end, or a well-formed file; exit 1 when the sign-in fails | the ui-reviewer |
 | `platform status\|start\|sleep` (see [The platform](#the-platform)) | the server (the platform chip), `deploy` and `canary` (start), a human |
 | `sweep` · `canary-destroy` (see [Deploy](#deploy) and [Canary](#canary)) | the server at startup and the runner when it drains; `canary` and `sweep` start `canary-destroy` |
 | `event <json \| -Job -Idea -Kind -Agent>`, or `event` alone: a `SubagentStart` / `SubagentStop` hook payload on stdin, which appends `agent-start` or `agent-stop` for `FACTORY_JOB` (else `FACTORY_IDEA`; neither set, nothing), the plugin's `factory:` prefix stripped and an empty `agent_type` (Claude Code's internal agents) skipped; `agent-start` adds `agentId` and `transcript` (`<transcript_path without .jsonl>/subagents/agent-<agent_id>.jsonl`). The hook form prints nothing and always exits 0, so a hook never breaks a session | the plugin's hooks |
@@ -1916,7 +1939,7 @@ Overrides, for tests: `$env:FACTORY_GATE_CMDS` (JSON `[{ "name", "cmd" }]`; wins
 | security-reviewer | opus | spec.md, the diff, build.md | round-n/review-security.md |
 | code-reviewer | sonnet | same | round-n/review-code.md |
 | ux-reviewer | sonnet | same | round-n/review-ux.md |
-| ui-reviewer | sonnet | same + the target's docs/DESIGN.md, if any, and the job's `prototype/`; for a `- Design:` line, `CHANGES` when build.md has no `## Design` or the screens leave the prototype (spec 30). A second pass in the SRE stage compares the live preview with the prototype (`screens`; spec 38) | round-n/review-ui.md, round-n/review-ui-preview.md |
+| ui-reviewer | sonnet | same + the target's docs/DESIGN.md, if any, and the job's `prototype/`; for a `- Design:` line, `CHANGES` when build.md has no `## Design` or the screens leave the prototype (spec 30). A second pass in the SRE stage compares the live preview with the prototype (`screens`; spec 38), and before the deploy it uses the app on this machine (`screens -Local`; spec 43) | round-n/review-ui.md, round-n/review-ui-preview.md |
 | devops | sonnet | spec.md, the diff, build.md, `deploy-<a>.log`; loads the template workspace's `aspire-starter:deploy-app` skill | `IaC/` and `.github/workflows/` on the job branch, round-n/deploy.md, round-n/deploy-fix.md (the diagnosis it hands `deploy-fix`) |
 | sre | sonnet | spec.md, the round's build.md, the diff, `deploy-<a>.log`, `telemetry-<a>.log` and `flags-<a>.log`; reads the job's own pages live with `check telemetry -Read`, queries with `query telemetry` (and, behind a `- Flag:`, finds the flag's evaluation; spec 28), runs `probe dependency`; Bash limited to those and read-only `az containerapp show` / `logs show` | round-n/sre.md |
 | approver | opus | spec.md, every build.md, review, deploy.md and sre.md in the job; smoke-tests the preview | decision.md |
