@@ -1,6 +1,6 @@
 # 40: One idea, one card, one window
 
-**Status:** option A chosen; U8 to U10 on the board built 2026-12-23 (PR 1), the session window (37's layout: document beside conversation) built 2026-12-23 on `feature/40-idea-and-job-windows`; then what a running turn is writing, Approve prototype on the card and the move to the Epics page (2026-12-23); both merged (PRs #67, #68). U1 to U4, the job window and reading a finished phase again built 2026-12-28 on `feature/40-job-window`, not merged. Left after the merge: one real idea taken through it on the live board.
+**Status:** option A chosen; U8 to U10 on the board built 2026-12-23 (PR 1), the session window (37's layout: document beside conversation) built 2026-12-23 on `feature/40-idea-and-job-windows`; then what a running turn is writing, Approve prototype on the card and the move to the Epics page (2026-12-23); both merged (PRs #67, #68). U1 to U4, the job window and reading a finished phase again merged 2026-12-28 (PR #73) and on the local board. Left: one real idea taken through it on the live board.
 **Depends on:** 21 (the session stepper), 30 (the Prototype phase). Designed together with [37](37-board-ux.md), which
 redesigns the same window (see "With 37"). Proven on the local board first, then the cloud board (README, "Both boards
 at the end").

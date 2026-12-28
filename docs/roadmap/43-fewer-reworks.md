@@ -1,6 +1,6 @@
 # 43: Fewer reworks: problems found early, and together
 
-**Status:** grilled 2026-12-24. Part 1 merged 2026-12-28 (PR #71), on the board; part 2 built 2026-12-28, not merged. No live proof on a job yet. **Branch:** `feature/43-app-before-deploy`. **Depends on:** 30 (the prototype and the UI review), 38 (the preview
+**Status:** grilled 2026-12-24. Part 1 merged 2026-12-28 (PR #71), on the board; part 2 merged 2026-12-28 (PR #72), on the board. Proven on J-070 (2026-12-28): one local finding, fixed with no human; its one stop was the deploy, see [45](45-recover-failed-deploys.md). **Branch:** `feature/43-app-before-deploy`. **Depends on:** 30 (the prototype and the UI review), 38 (the preview
 review).
 
 ## Why

@@ -23,6 +23,17 @@ public static partial class Preview
         && !files.DirectoryExists(Path.Combine(workDir, "IaC"))
         && files.Stat(Path.Combine(workDir, ".aspirestarter.json")) is null;
 
+    /// <summary>
+    /// Contract, "A half-made preview": the first resource that Terraform would not create because Azure has it and the state
+    /// does not, when all such resources are in <paramref name="env"/>'s own group, which a destroy removes; else null.
+    /// </summary>
+    public static string? LeftBehind(string? log, string env)
+    {
+        var ids = NeedsImport().Matches(log ?? "").Select(m => m.Groups[1].Value).ToList();
+        return ids.Count > 0 && ids.All(id => Group().Match(id) is { Success: true } g && g.Groups[1].Value.EndsWith($"-{env}", StringComparison.OrdinalIgnoreCase))
+            ? ids[0] : null;
+    }
+
     /// <summary>Repo-Name: the target's name, after the owner.</summary>
     public static string RepoName(string target) => target.Split('/', 2) is [_, var n] ? n : "";
 
@@ -75,6 +86,8 @@ public static partial class Preview
     /// <summary>The federated credential's name on the GitHub app registration: <c>preview-&lt;owner&gt;-&lt;name&gt;</c>.</summary>
     public static string CredentialName(string target) => "preview-" + NotNameChar().Replace(target, "-");
 
+    [GeneratedRegex("a resource with the ID \"([^\"]+)\" already exists - to be managed via Terraform this resource needs to be imported", RegexOptions.IgnoreCase)] private static partial Regex NeedsImport();
+    [GeneratedRegex("/resourceGroups/(rg-[^/]+)/", RegexOptions.IgnoreCase)] private static partial Regex Group();
     [GeneratedRegex(@"\D")] private static partial Regex NonDigits();
     [GeneratedRegex(@"(?m)^\s+since:", RegexOptions.IgnoreCase)] private static partial Regex Since();
     [GeneratedRegex("[^A-Za-z0-9-]", RegexOptions.IgnoreCase)] private static partial Regex NotNameChar();

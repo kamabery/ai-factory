@@ -13,6 +13,7 @@ namespace Factory.Cli;
 /// <c>deploy &lt;id&gt;</c> (contract, "Deploy"): one attempt at the job's preview. A pass moves the job to approve; a failure
 /// writes deploy-&lt;a&gt;.log, exits 1 and leaves the job in deploy, or on the fifth attempt blocks it deploy-failed. A
 /// missing GitHub App permission gives the attempt back and blocks it github-permission. A bootstrap never deploys.
+/// A half-made preview is taken down and tried once more in the same call (contract, step 9a).
 /// A canary runs first, or after a failure, only when it can tell whose fault a failure is (contract, "Canary", "When one runs").
 /// </summary>
 public sealed class DeployCommand(IDeployService deploy, IPlatform platform, ICanary canary, ICanaryService canaryRun, IGitHub github, IFactoryPaths paths, IFileStore files, IDotEnv dotEnv, IGitClient git,
@@ -43,10 +44,20 @@ public sealed class DeployCommand(IDeployService deploy, IPlatform platform, ICa
             BoardMoves.Move(session, j, Transitions.EscalationStage(j, deploysOn), "orchestrator", clock, "environment", why);
             throw new FactoryException($"deploy refused: {why}");
         }
-        j = WaitDestroy(session, j);
-        var d = Preview.Record(j);
         // What a pass of this attempt proves, read before it starts.
         var inputs = canary.Inputs();
+        // Died in its own teardown (step 9a): nobody else will finish it, so it is not waited for. A destroy run still going is taken over.
+        if (PsJsonReader.Is(j.Deploy?.Status, "destroying") && TornDownThisRound(j))
+        {
+            if (Teardown.Run(deploy, session, id, clock) is not null)
+            {
+                j = session.Board.Job(id);
+                throw Failed(session, j, inputs, FirstError.Of(files.ReadText(LogPath(id, PsJsonReader.Int(j.Node["deploy"]!["attempts"]))) ?? ""));
+            }
+            j = session.Board.Job(id);
+        }
+        j = WaitDestroy(session, j);
+        var d = Preview.Record(j);
         // Died in the canary after a failed attempt (case 2): only that canary is left of it to run.
         if (PsJsonReader.Is(PsJsonReader.Str(d["status"]), "canary") && PsJsonReader.Is(PsJsonReader.Str(d["canaryFor"]), "failure"))
             throw Failed(session, j, inputs, FirstError.Of(files.ReadText(LogPath(id, PsJsonReader.Int(d["attempts"]))) ?? ""));
@@ -112,8 +123,22 @@ public sealed class DeployCommand(IDeployService deploy, IPlatform platform, ICa
             BoardMoves.Move(session, j, Transitions.EscalationStage(j, deploysOn), "orchestrator", clock, "github-permission", needs);
             throw new FactoryException($"deploy refused by GitHub: {needs}; then run: factory redeploy {j.Id}");
         }
+        // Step 9a (spec 45): what a failed create left in Azure and not in the state stops every later apply (J-070).
+        if (attempt < Preview.MaxAttempts && !TornDownThisRound(j) && string.IsNullOrEmpty(PsJsonReader.Str(d["appliedAt"]))
+            && Preview.LeftBehind(res.Log, Preview.Env(j.Id)) is { } orphan)
+        {
+            d["teardownRound"] = j.Round;
+            session.Save();
+            session.AddEvent(Events.Create(clock.GetUtcNow(), ("job", j.Id), ("kind", "note"), ("detail", $"taking the half-made preview down before the next attempt: {orphan} was left behind")));
+            // Once more, from the top: teardownRound lets this happen once.
+            if (Teardown.Run(deploy, session, id, clock) is null) return Run(args, session);
+            j = session.Board.Job(id);
+        }
         throw Failed(session, j, inputs, first);
     }
+
+    /// <summary>Whether step 9a has taken the preview down in the job's round.</summary>
+    private static bool TornDownThisRound(Job j) => j.Node["deploy"]?["teardownRound"] is { } round && PsJsonReader.Int(round) == j.Round;
 
     private string LogPath(string id, int attempt) => Path.Combine(paths.JobDir(id), $"deploy-{attempt}.log");
 
