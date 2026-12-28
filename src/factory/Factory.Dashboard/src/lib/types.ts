@@ -134,6 +134,8 @@ export type Phase = {
   name: 'brief' | 'prototype' | 'scaffold' | 'specs' | 'build' | 'grill' | 'review' | 'merged'
   /** The prototype phase's file count (spec 30). */
   files?: number
+  /** In `specs`: those written and not decided. */
+  undecided?: number
   job?: string
   stage?: string
   pr?: { number: number; url: string } | null

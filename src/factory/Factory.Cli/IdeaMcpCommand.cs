@@ -10,7 +10,7 @@ namespace Factory.Cli;
 /// claude (contract, "Idea sessions", Tools). Newline-delimited JSON-RPC 2.0 on stdin and stdout; nothing else is
 /// written to stdout. It lives for one turn, so a UI tool ends the tools for the rest of it.
 /// </summary>
-public sealed class IdeaMcpCommand(IdeaFiles files, IFactoryStore store) : IStandaloneCommand
+public sealed class IdeaMcpCommand(IdeaFiles files, IFactoryStore store, IEnumerable<ICommand> commands) : IStandaloneCommand
 {
     public string Name => "idea-mcp";
 
@@ -21,7 +21,7 @@ public sealed class IdeaMcpCommand(IdeaFiles files, IFactoryStore store) : IStan
             stderr.WriteLine("factory: usage: idea-mcp <session>");
             return 2;
         }
-        var tools = new IdeaTools(files, args[0], Board);
+        var tools = new IdeaTools(files, args[0], Board, EditSpec);
         while (stdin.ReadLine() is { } line)
         {
             if (line.Trim().Length == 0) continue;
@@ -71,6 +71,13 @@ public sealed class IdeaMcpCommand(IdeaFiles files, IFactoryStore store) : IStan
     {
         using var board = store.Open();
         return (JsonObject)board.Board.DeepClone();
+    }
+
+    /// <summary>A Not yet spec is a backlog job: <c>edit-spec</c>, as the dashboard's Edit runs it (spec 40, U1).</summary>
+    private void EditSpec(string job, string file)
+    {
+        using var board = store.Open();
+        commands.Single(c => c.Name == "edit-spec").Run(CommandArgs.Parse(["edit-spec", job, "-File", file]), board);
     }
 
     private static JsonObject Error(int code, string message) => new() { ["code"] = code, ["message"] = message };

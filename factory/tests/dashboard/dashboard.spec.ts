@@ -114,12 +114,16 @@ test.describe.serial('factory dashboard', () => {
     const featureIdea: string = JSON.parse(readFileSync(path.join(simDir, 'sessions', sid, 'session.json'), 'utf8')).idea;
     expect(board().ideas.find((i: { id: string }) => i.id === repoIdea).features).toEqual([{ heading: 'Shelve a book', idea: featureIdea }]);
     await modal(page).locator('[data-spec="1"] [data-decide="backlog"]').click();
+    // Spec 40, U1: Not yet keeps the conversation open, and the idea stays on the same card.
+    await expect(modal(page).locator('[data-spec="1"]')).toContainText('not yet');
+    await expect(modal(page).locator('#s-msg')).toBeEnabled();
+    await page.keyboard.press('Escape');
     await expect(modal(page)).toBeHidden();
 
     // Spec 32: the merged repo is off the board, its feature named by it in Ideas; its page under Epics offers the next
     // feature. Dismiss ends its actions, and it stays listed while its started feature still has a spec to approve.
     await expect(repoCard).toHaveCount(0);
-    await expect(column(page, 'ideas').locator(`[data-idea="${featureIdea}"] .title`)).toHaveText('shelf · Shelve a book');
+    await expect(column(page, 'ideas').locator(`[data-session="${sid}"] .title`)).toHaveText('shelf · Shelve a book');
     await page.locator('[data-view="epics"]').click();
     const epic = page.locator(`[data-epic="${repoIdea}"]`);
     await expect(epic.locator('[data-feature="1"]')).toHaveAttribute('data-state', 'idea');
@@ -142,6 +146,13 @@ test.describe.serial('factory dashboard', () => {
     await expect(epic.locator('[data-repo-actions]')).toHaveCount(0);
     await expect(epic).toBeVisible();
     expect(board().ideas.find((i: { id: string }) => i.id === repoIdea).status).toBe('done');
+
+    // A new repo's feature goes from first message to a decided spec on that one card, in that one window.
+    await page.locator('[data-view="board"]').click();
+    await column(page, 'ideas').locator(`[data-session="${sid}"] .title`).click();
+    await modal(page).locator('[data-spec="1"] [data-decide="rejected"]').click();
+    await expect(modal(page)).toBeHidden();
+    await expect(column(page, 'ideas').locator(`[data-session="${sid}"]`)).toHaveCount(0);
   });
 
   test('the modal shows the timeline, artifacts rendered as markdown, and the gate result', { tag: '@smoke' }, async ({ page }) => {
@@ -364,6 +375,8 @@ test.describe.serial('factory dashboard', () => {
       { content: [{ type: 'tool_use', id: 'r1', name: 'read_file', input: { path: 'README.md' } }], stop_reason: 'tool_use' },
       { content: [{ type: 'tool_use', id: 's1', name: 'submit_specs', input: { specs: [{ k: 1, markdown: specMd('Tag a book') }, { k: 2, markdown: specMd('Filter by tag') }] } }], stop_reason: 'tool_use' },
       { content: [{ type: 'text', text: 'Two specs are ready for you.' }], stop_reason: 'end_turn' },
+      { content: [{ type: 'tool_use', id: 'v1', name: 'revise_spec', input: { k: 2, markdown: specMd('Filter by several tags') } }], stop_reason: 'tool_use' },
+      { content: [{ type: 'text', text: 'It filters by several tags now.' }], stop_reason: 'end_turn' },
     ];
     replies.forEach((r, i) => writeFileSync(path.join(dir, `${String(i + 1).padStart(3, '0')}.json`), JSON.stringify(r)));
     await fetch(`http://localhost:${stubPort}/__reset`, { method: 'POST', body: JSON.stringify({ dir }) });
@@ -401,14 +414,38 @@ test.describe.serial('factory dashboard', () => {
     await expect(modal(page).locator('[data-spec="1"]')).toContainText('approved');
     await modal(page).locator('[data-spec="2"] [data-decide="backlog"]').click();
 
-    await expect(modal(page)).toBeHidden();
+    // Spec 40, U1: Not yet keeps the conversation open on the idea's one card.
+    await expect(modal(page).locator('[data-spec="2"]')).toContainText('not yet');
     const idea = board().ideas.find((i: { text: string }) => i.text === 'Tag books');
-    expect([idea.status, idea.closeWhenDecided]).toEqual(['drafting', true]);
+    expect(idea.status).toBe('drafting');
     expect(idea.jobs).toHaveLength(2);
     expect(job(idea.jobs[0]).approvedAt).toBeTruthy();
     expect(job(idea.jobs[1]).stage).toBe('backlog');
-    await expect(column(page, 'ideas').locator('[data-session]')).toHaveCount(0);
-    await expect(column(page, 'ideas').locator(`[data-idea="${idea.id}"] [data-spec="${idea.jobs[1]}"]`)).toBeVisible();
+    await page.keyboard.press('Escape');
+    const one = column(page, 'ideas').locator('[data-session]');
+    await expect(one).toHaveCount(1);
+    await expect(column(page, 'ideas').locator(`[data-idea="${idea.id}"]`)).toHaveCount(0);
+
+    // After a reload the spec's Edit opens the same window, where Claude can still change it.
+    await page.reload();
+    await one.locator(`[data-spec="${idea.jobs[1]}"] [data-spec-edit]`).click();
+    await modal(page).locator('#s-msg').fill('Filter by more than one tag');
+    await modal(page).locator('#s-send').click();
+    await expect(modal(page).locator('[data-log]')).toContainText('It filters by several tags now.', { timeout: 20_000 });
+    await expect(modal(page).locator('[data-spec="2"]')).toContainText('Filter by several tags');
+    expect(readFileSync(path.join(simDir, 'jobs', idea.jobs[1], 'spec.md'), 'utf8')).toContain('# Spec: Filter by several tags');
+
+    // U2: the last approval takes the card off Ideas, and its job leads back to the conversation, now closed to read.
+    await modal(page).locator('[data-spec="2"] [data-decide="approved"]').click();
+    await expect(modal(page)).toBeHidden();
+    await expect(one).toHaveCount(0);
+    expect(board().ideas.find((i: { id: string }) => i.id === idea.id).status).toBe('done');
+    await card(page, idea.jobs[1]).locator('.title').click();
+    await modal(page).locator('[data-from-idea]').click();
+    await expect(modal(page).locator('[data-log]')).toContainText('Who uses it?');
+    await expect(modal(page).locator('#s-msg')).toHaveCount(0);
+    await modal(page).locator('[data-step="brief"] button').click();
+    await expect(modal(page).locator('[data-brief]')).toContainText('Tag books');
   });
 
   // Spec 30: a brief that says Prototype: yes goes to the Prototype column; the screens open in a window of their own,

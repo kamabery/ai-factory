@@ -81,6 +81,23 @@ public sealed partial class ReadsApi(IFactoryCalls factory, IFactoryPaths paths,
             ? Reply.Data(Summary(s, board.Jobs(), board.Ideas()))
             : Reply.NotFound("no such session");
 
+    /// <summary>
+    /// GET /api/ideas/&lt;I&gt;/session: the idea's conversation (spec 40): the open one, else the last. While the idea is still
+    /// <c>drafting</c> a closed one does not count: it cannot be talked to, so the idea's window offers a new one.
+    /// </summary>
+    public Reply IdeaSession(string ideaId)
+    {
+        var drafting = board.Ideas().Any(i => BoardFile.Str(i, "id") == ideaId && BoardFile.Str(i, "status") == "drafting");
+        var found = files.Files(Path.Combine(paths.Home, "sessions")).Where(f => Path.GetFileName(f.Path) == "session.json")
+            .Select(f => files.ReadText(f.Path) is { } t ? JsonNode.Parse(t) as JsonObject : null).OfType<JsonObject>()
+            .Where(s => BoardFile.Str(s, "idea") == ideaId)
+            .Select(s => (Id: BoardFile.Str(s, "id") ?? "", Open: BoardFile.Str(s, "status") != "closed"))
+            .Where(s => s.Open || !drafting)
+            .OrderByDescending(s => s.Open).ThenByDescending(s => s.Id.Length).ThenByDescending(s => s.Id, StringComparer.Ordinal)
+            .Select(s => s.Id).FirstOrDefault();
+        return Reply.Data(new JsonObject { ["id"] = found });
+    }
+
     private JsonObject Summary(JsonObject s, IEnumerable<JsonObject> jobs, IEnumerable<JsonObject> ideas)
     {
         var item = new JsonObject();

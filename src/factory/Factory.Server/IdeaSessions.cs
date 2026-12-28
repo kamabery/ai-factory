@@ -124,6 +124,41 @@ public sealed partial class IdeaSessions(
             new JsonObject { ["from"] = ideaId, ["feature"] = heading, ["home"] = home });
     }
 
+    /// <summary>
+    /// Talk to Claude about an idea that has no open conversation (spec 40, U3): a new session that starts after the brief,
+    /// with the idea's waiting specs as its own, left as Not yet.
+    /// </summary>
+    public Reply Resume(string ideaId)
+    {
+        if (settings.IdeaBlocker is { } blocker) return Reply.Of(CallResult.Refuse(blocker));
+        var idea = board.Ideas().FirstOrDefault(i => BoardFile.Str(i, "id") == ideaId);
+        if (idea is null) return Reply.NotFound("no such idea");
+        if (BoardFile.Str(idea, "kind") is "epic" or "repo") return Reply.Of(CallResult.Refuse($"{ideaId} is an epic: start its features from its page"));
+        if (BoardFile.Str(idea, "status") is var status && status != "drafting") return Reply.Of(CallResult.Refuse($"{ideaId} is {status}"));
+        var home = Path.Combine(paths.Home, "ideas", ideaId);
+        if (files.ReadText(Path.Combine(home, "brief.md")) is not { Length: > 0 } brief) return Reply.Of(CallResult.Refuse($"{ideaId} has no brief: start a new idea"));
+        if (OpenSessions().FirstOrDefault(s => BoardFile.Str(s, "idea") == ideaId) is { } open) return Reply.Of(CallResult.Refuse($"{BoardFile.Str(open, "id")} is already open for {ideaId}"));
+
+        var specs = new JsonArray();
+        var text = new StringBuilder();
+        foreach (var j in board.Jobs().Where(j => BoardFile.Str(j, "idea") == ideaId && BoardFile.Str(j, "stage") == "backlog"))
+        {
+            var k = specs.Count + 1;
+            var md = files.ReadText(Path.Combine(paths.Home, "jobs", BoardFile.Str(j, "id")!, "spec.md")) ?? "";
+            files.WriteAtomic(Path.Combine(home, $"spec-{k}.md"), Encoding.UTF8.GetBytes(md));
+            specs.Add(new JsonObject { ["k"] = k, ["title"] = BoardFile.Str(j, "title"), ["decision"] = "backlog", ["job"] = BoardFile.Str(j, "id") });
+            text.Append($"\n\nSpec {k} ({BoardFile.Str(j, "id")}):\n{md}");
+        }
+        var prototype = prototypes.Waiting(new JsonObject { ["idea"] = ideaId }) is not null;
+        var about = "This is an existing git repo on GitHub, cloned for you; read it with read_file, list_dir and grep. "
+            + $"The human already confirmed this idea's brief, saved as idea {ideaId}: do not grill again and do not call submit_brief. "
+            + (specs.Count > 0 ? "Its specs below are written and wait for the human's approval. Ask in one sentence what they want to change, then change it with revise_spec; never call submit_specs."
+                : prototype ? MakePrototype : SpecWriter)
+            + $"\n\nThe brief:\n{brief}{text}";
+        return Open(BoardFile.Str(idea, "text") ?? ideaId, BoardFile.Str(idea, "target"), false, BoardFile.Str(idea, "base"), about,
+            new JsonObject { ["idea"] = ideaId, ["specs"] = specs });
+    }
+
     /// <summary>Dismiss on a repo card: <c>idea-done</c>, and its repo session closes.</summary>
     public Reply Dismiss(string ideaId)
     {
@@ -211,6 +246,7 @@ public sealed partial class IdeaSessions(
         {
             var s = sessions.Read(id);
             if (BoardFile.Str(s, "status") == "closed" || sessions.Busy(s)) continue;
+            if (CloseIfDecided(s)) continue;
             var boot = BoardFile.Str(s, "bootstrap") is { } b ? board.Job(b) : null;
             var hasSpecs = (s["specs"] as JsonArray ?? []).Count > 0;
             var notices = s["notices"] as JsonObject ?? [];
@@ -419,11 +455,13 @@ public sealed partial class IdeaSessions(
         var n = int.Parse(k, System.Globalization.CultureInfo.InvariantCulture);
         var entry = (s["specs"] as JsonArray ?? []).OfType<JsonObject>().FirstOrDefault(e => e["k"] is JsonValue v && v.GetValueKind() == JsonValueKind.Number && v.GetValue<double>() == n);
         if (entry is null) return Reply.Of(CallResult.Refuse($"there is no spec {k}"));
-        if (BoardFile.Str(entry, "decision") is { Length: > 0 } decided) return Reply.Of(CallResult.Refuse($"spec {k} is already decided ({decided})"));
+        var waiting = BoardFile.Str(entry, "decision") == "backlog" ? BoardFile.Str(entry, "job") : null;
+        if (waiting is null && BoardFile.Str(entry, "decision") is { Length: > 0 } decided) return Reply.Of(CallResult.Refuse($"spec {k} is already decided ({decided})"));
         var file = Path.Combine(paths.Home, "ideas", BoardFile.Str(s, "idea") ?? "", $"spec-{k}.md");
         if (method == "PUT")
         {
             if (SpecTitle().Match(body) is not { Success: true } m) return Reply.Of(CallResult.Refuse("the spec needs a '# Spec: <title>' line"));
+            if (waiting is not null && jobs.EditSpec(waiting, body) is { Status: not 200 } refused) return refused;
             entry["title"] = m.Groups[1].Value;
             files.WriteAtomic(file, Encoding.UTF8.GetBytes(body));
             sessions.Save(s);
@@ -433,7 +471,8 @@ public sealed partial class IdeaSessions(
         var decision = BoardFile.Str(req, "decision");
         var r = decision switch
         {
-            "rejected" => CallResult.Done(""),
+            "rejected" => waiting is null ? CallResult.Done("") : factory.Run("discard", waiting),
+            "approved" when waiting is not null => CallResult.Done(waiting),
             "approved" or "backlog" => factory.Run("add-spec", BoardFile.Str(s, "idea") ?? "", file),
             _ => CallResult.Refuse($"decision '{decision}' must be approved, backlog or rejected"),
         };
@@ -448,7 +487,27 @@ public sealed partial class IdeaSessions(
         }
         sessions.Save(s);
         Share(s);
+        CloseIfDecided(s);
         return Reply.Of(r);
+    }
+
+    /// <summary>
+    /// Spec 40, U1: the session ends when every spec is approved or rejected, here or on its card. A Not yet whose job has
+    /// left backlog was decided there; one whose job is gone or discarded was rejected.
+    /// </summary>
+    private bool CloseIfDecided(JsonObject s)
+    {
+        var specs = (s["specs"] as JsonArray ?? []).OfType<JsonObject>().ToList();
+        // Without its idea the board is not one to conclude from: a job missing from it is not a decision.
+        if (specs.Count == 0 || !board.Ideas().Any(i => BoardFile.Str(i, "id") == BoardFile.Str(s, "idea"))) return false;
+        foreach (var e in specs.Where(e => BoardFile.Str(e, "decision") == "backlog"))
+        {
+            var stage = BoardFile.Str(board.Job(BoardFile.Str(e, "job") ?? ""), "stage");
+            if (stage == "backlog") return false;
+            e["decision"] = stage is null or "discarded" ? "rejected" : "approved";
+        }
+        if (specs.Any(e => string.IsNullOrEmpty(BoardFile.Str(e, "decision")))) return false;
+        return Close(s, new JsonObject { ["failed"] = specs.All(e => BoardFile.Str(e, "decision") == "rejected") }).Status == 200;
     }
 
     private Reply Close(JsonObject s, JsonObject req)

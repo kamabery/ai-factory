@@ -2,7 +2,7 @@ import { useState } from 'react'
 import { useUi } from '@/app/ui'
 import { api } from '@/lib/api'
 import { leaf } from '@/lib/board'
-import { cardState, stageText } from '@/lib/session'
+import { cardState, prototypeApproved, stageText } from '@/lib/session'
 import { cn } from '@/lib/cn'
 import type { Idea, SessionSummary } from '@/lib/types'
 import { useData } from '@/app/data'
@@ -24,7 +24,7 @@ function AbandonButton({ id }: { id: string }) {
 }
 
 /** Beside Abandon: whose move it is (contract, "Advancing and notices"). The factory's gets a moving marker. */
-const YOURS = ['your turn', 'Ready: merge the scaffold', 'specs ready to approve', 'start a feature']
+const YOURS = ['your turn', 'Ready: merge the scaffold', 'spec ready to approve', 'specs ready to approve', 'start a feature']
 function WaitChip({ text, running }: { text: string; running?: boolean }) {
   const yours = YOURS.includes(text)
   return (
@@ -67,7 +67,7 @@ function PrototypeBar({ x }: { x: SessionSummary }) {
   const approve = async () => {
     setBusy(true)
     const r = await api('POST', `/api/sessions/${x.id}/prototype/approve`)
-    toast(r.ok ? 'Prototype approved' : r.message || 'refused', !r.ok)
+    toast(r.ok ? prototypeApproved(x) : r.message || 'refused', !r.ok)
     await refresh()
     setBusy(false)
   }
@@ -84,6 +84,7 @@ function PrototypeBar({ x }: { x: SessionSummary }) {
 export function SessionCard({ x }: { x: SessionSummary }) {
   const { openModal } = useUi()
   const { board } = useData()
+  const prototype = board.ideas.some((i) => i.id === x.idea && i.prototype === 'approved')
   return (
     <div className="card idea-card session-card border-l-[3px] border-l-brand" data-session={x.id} onClick={() => openModal('session', x.id)}>
       <div className="top">
@@ -92,15 +93,15 @@ export function SessionCard({ x }: { x: SessionSummary }) {
       </div>
       <div className="title !font-medium">{featureLabel(board, x.from, x.feature, x.text)}</div>
       {x.target && <div className="repo" title={x.target}>→ {leaf(x.target)}</div>}
-      {x.kind === 'repo' && x.phase && <RepoSteps phase={x.phase} prototype={board.ideas.some((i) => i.id === x.idea && i.prototype === 'approved')} />}
+      {x.kind === 'repo' && x.phase && <RepoSteps phase={x.phase} prototype={prototype} />}
       <div className="meta">
         {x.status === 'error' ? <span className="flag">error</span>
-          : <WaitChip text={cardState(x)} running={x.status === 'running'} />}
+          : <WaitChip text={cardState(x, prototype)} running={x.status === 'running'} />}
         {x.status !== 'running' && <AbandonButton id={x.id} />}
       </div>
       {/* Not while a turn is changing it: it would open the old one. */}
       {x.idea && x.status !== 'running' && x.phase?.name === 'prototype' && (x.phase.files ?? 0) > 0 && <PrototypeBar x={x} />}
-      <SpecRows idea={x.idea} />
+      <SpecRows idea={x.idea} session={x.id} />
     </div>
   )
 }

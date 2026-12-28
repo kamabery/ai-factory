@@ -30,8 +30,12 @@ describe('specs in backlog', () => {
     fakeServer({
       'GET /api/sessions': [{ id: 'S-1', idea: 'I-1', text: 'an idea', target: 'sim/sandbox', status: 'idle', phase: { name: 'specs' } }],
     }, { jobs: [job('J-1', 'backlog', { idea: 'I-1' })], ideas: [{ id: 'I-1', text: 'an idea', status: 'drafting', jobs: ['J-1'] }] })
-    renderApp()
+    const r = renderApp()
     expect(await find('[data-session="S-1"] [data-spec="J-1"] [data-spec-approve]')).toHaveTextContent('Approve')
+    // One window (spec 40): its spec is read and changed where the conversation is.
+    fireEvent.click(r.$('[data-session="S-1"] [data-spec="J-1"] [data-spec-edit]')!)
+    expect(await find('#modal [data-log]')).toBeInTheDocument()
+    expect(r.$('#modal #spec-editor')).toBeNull()
   })
 
   it('a spec with no idea shown gets its own card with Approve, Edit and Discard', async () => {

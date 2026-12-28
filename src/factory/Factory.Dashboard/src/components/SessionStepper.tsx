@@ -10,21 +10,29 @@ import { phaseSteps, stageText, waitingText, type Phase } from '@/lib/session'
 import { Actions, Md } from './Modal'
 import { RepoActions } from './RepoActions'
 
-type Session = { status: string; target?: string; bootstrap?: string | null; idea?: string | null; kind?: string | null; pending?: { name: string } | null; specs?: unknown[] }
+type Session = { status: string; newTarget?: boolean; target?: string; bootstrap?: string | null; idea?: string | null; kind?: string | null; pending?: { name: string } | null; specs?: unknown[] }
 
 const link = 'inline-flex items-center rounded-control border border-border-subtle bg-surface-raised px-3.5 py-2 text-sm font-medium text-content hover:border-brand'
 
-/** A new-repo session's phases, Brief → Scaffold (J-NNN) → Specs → Build, with the current one lit: the window's heading. */
-export function SessionSteps({ s, phase }: { s: Session; phase: Phase }) {
+/** The finished phases that leave something to read; the prototype has its own button. */
+const READABLE = ['brief', 'grill', 'specs']
+
+/**
+ * A session's phases, Brief → Scaffold (J-NNN, a new repo only) → Specs → Build, with the current one lit: the window's
+ * heading. A finished one opens again to read (spec 40).
+ */
+export function SessionSteps({ s, phase, reading, onRead }: { s: Session; phase: Phase; reading?: string | null; onRead: (step: string) => void }) {
   const { board } = useData()
   const prototype = phase.name === 'prototype' || board.ideas.some((i) => i.id === s.idea && i.prototype === 'approved')
   return (
     <ol data-stepper data-phase={phase.name} className="m-0 flex list-none flex-wrap items-center gap-1 p-0 text-sm">
-      {phaseSteps(phase, s.bootstrap, s.kind === 'repo', prototype).map((st) => (
+      {phaseSteps(phase, s.bootstrap, s.kind === 'repo', prototype, !!s.newTarget).map((st) => (
         <li key={st.key} data-step={st.key} data-state={st.state} aria-current={st.state === 'now' ? 'step' : undefined}
           className={cn('rounded-control px-2.5 py-0.5',
             st.state === 'now' ? 'bg-brand-subtle font-semibold text-content' : st.state === 'done' ? 'text-content' : 'text-content-muted')}>
-          {st.label}
+          {st.state === 'done' && READABLE.includes(st.key)
+            ? <button type="button" aria-pressed={reading === st.key} className={cn('cursor-pointer hover:underline', reading === st.key && 'text-brand underline')} onClick={() => onRead(st.key)}>{st.label}</button>
+            : st.label}
         </li>
       ))}
     </ol>

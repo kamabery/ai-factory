@@ -778,9 +778,17 @@ has merged), and closing the session deletes the clone.
      and its features' specs cite the prototype (see [Ideas](#ideas), "A UI idea decides its prototype").
 4. The model calls `submit_specs`. Each spec card offers **Approve** (`add-spec` + `approve`, then
    the runner starts), **Change** (ask the model, which calls `revise_spec`, or edit the markdown
-   directly), **Not yet** (`add-spec`), or **Reject**. Once every spec is decided, the panel closes
-   the session: `idea-done`, or `idea-done -Failed -Reason "every spec rejected in session"`. A **Not yet**
-   spec keeps the idea open on its card in Ideas until it is approved or discarded (see [Ideas](#ideas)).
+   directly), **Not yet** (`add-spec`), or **Reject**. A **Not yet** spec waits in `backlog` and keeps the session open
+   (spec 40, U1): it can still be changed in either way (`edit-spec`), approved or rejected (`discard`), in the window or
+   on the card. Once every spec is approved or rejected, wherever that was decided, the server closes the session:
+   `idea-done`, or `idea-done -Failed -Reason "every spec rejected in session"`. A closed session can be read, not
+   written to.
+
+**An idea with no conversation (spec 40, U3).** An idea from the CLI, or one whose session was closed early, offers
+**Talk to Claude** in its window while it is `drafting`, has a brief and is not a repo or an epic. It opens a new session
+that starts after the brief: the first message carries the confirmed brief and every spec of the idea still in `backlog`,
+those specs are the session's own (decision `backlog`), and Claude changes them with `revise_spec`. With no spec yet, it
+goes on to write them, or to the prototype when that waits for approval.
 
 **New repo and its features (spec 22).** A session for a new target (**New repo** in the panel, which replaces
 **+ Add new**, or a picked repo that `check-target` calls `new`) is a repo session, `kind: "repo"`. Its grill ends
@@ -796,18 +804,20 @@ session on the repo, as `POST /api/sessions` does for an existing target, with `
 feature of a repo idea, `home` set, and its first message gives the model the feature's text and the list
 (PRODUCT.md, or the epic's document), and says to grill only what they and the code leave open. That session runs
 brief → specs → build, and its Confirm runs `new-idea` with `-From <list epic> -Feature <heading>`, which is when the
-feature counts as started; until then the epic's page shows the open session in place of Implement, and abandoning it
-leaves the feature unstarted. After a Confirm, the server reads `product` again and closes the list epic
+feature counts as started; until then abandoning the session
+leaves the feature unstarted. The epic's page shows the open session in place of Implement, until only specs left as
+Not yet keep it open. After a Confirm, the server reads `product` again and closes the list epic
 (`idea-done`) when no feature is left. `home` makes `submit_specs` and `revise_spec` apply the Home rule, quoting
 PRODUCT.md's line. When `product` refuses, the epic's page shows the refusal and offers Dismiss only.
 
 **The phase.** The server works out a session's phase from `session.json` and the board on every read; it is
-never stored. A new-target session's panel shows it as a stepper (Brief → Scaffold → Specs → Build) with the
-current phase lit and what it waits on in plain text; its card says the same in a line.
+never stored. The window shows it as a stepper (Brief → Scaffold → Specs → Build; no Scaffold for an existing target) with
+the current phase lit, and for a new target what it waits on in plain text; the card says the same in a line. A finished
+Brief, Grill or Specs opens again to read (spec 40).
 
 ```
 "phase": { "name": "brief" } · { "name": "scaffold", "job": "J-NNN", "stage": "<its stage>", "pr": { "number", "url" } | null }
-       · { "name": "prototype", "files": <n> } · { "name": "specs" } · { "name": "build", "jobs": [ { "id", "title", "stage", "pr", "deploy" } ] }
+       · { "name": "prototype", "files": <n> } · { "name": "specs", "undecided": <n> } · { "name": "build", "jobs": [ { "id", "title", "stage", "pr", "deploy" } ] }
 ```
 
 - `brief`: the session has no idea yet.
@@ -815,7 +825,7 @@ current phase lit and what it waits on in plain text; its card says the same in 
   `approved`; `files` counts what is in `ideas/<I>/prototype/`. It comes before `scaffold`: a new target's bootstrap
   builds while the prototype is made, and the card says so. The board shows the session in the Prototype column.
 - `scaffold`: it has a bootstrap job that is not `done`.
-- `specs`: not every spec in the session is decided (none written yet included).
+- `specs`: not every spec in the session is decided (none written yet included); `undecided` counts those written and not decided.
 - `build`: every spec is decided and at least one reached the board; `jobs` are those jobs as the board has them.
   An existing-target session goes brief → specs → build, or brief → prototype → specs → build.
 
@@ -838,6 +848,8 @@ the sessions that are not `closed` and have no turn running:
 - Beside **Abandon**, the session card's state says whose move it is. While the factory has it (the bootstrap short
   of `ready`, the spec turn, any turn running) the state carries a moving marker (`data-wait="factory"`); when the
   human has it (`ready` to merge, specs to decide, a question to answer) it is marked as theirs (`data-wait="you"`).
+  In `specs`, for any target, it says `writing the specs` while a turn runs with none `undecided` (`prototype approved, writing the specs`
+  after a prototype), then `spec ready to approve` or `specs ready to approve`. Approving a prototype moves the card from Prototype to Ideas, and the toast says so and what comes next.
   An idea card `waiting` on its bootstrap says the same beside its **Abandon**: `waiting for bootstrap J-NNN
   (<stage>)` with the moving marker.
 
@@ -2586,10 +2598,12 @@ it waits for the write before it, then holds only its own job. Meanwhile any oth
 | `POST /api/sessions/<S>/reply` `{ text, scaffold? }` | (session write); `check-target` when the session has no target | answers `pending` (or adds user text), stores `scaffold`, starts a turn; with no target, `scaffold.repo` sets it and must name a new repo; empty text with no pending retries a failed turn |
 | `POST /api/sessions/<S>/brief` | `new-idea`, then writes `brief.md`; new target: then `approve <bootstrap>`; a repo session: `new-idea -Scaffold -Product` and `approve <bootstrap>`, no `brief.md`; a feature session: `new-idea -From -Feature`, then `product`; a brief with `epic`: `new-idea -Epic`, then writes `brief.md` | existing target: answers `submit_brief` and starts the spec turn (with `epic`: closes the session instead); new target: records the bootstrap job and starts the runner, or, when `approve` refuses, leaves it in `backlog` and answers the refusal; a repo session answers `submit_product`; a feature session's repo idea gets `idea-done` when `product` has no `next` |
 | `POST /api/sessions/<S>/write-specs` | (session write) | after the bootstrap merge (the idea is `drafting`): starts the spec turn and sets `specsStarted`. The server's sweep does the same by itself; the panel has no button for it |
-| `POST /api/sessions/<S>/specs/<k>` `{ decision }` | `add-spec` (+ `approve`) | `approved` starts the runner; `rejected` calls nothing |
-| `PUT /api/sessions/<S>/specs/<k>` (text/markdown) | (session write) | the human's direct edit of `spec-<k>.md` |
+| `POST /api/sessions/<S>/specs/<k>` `{ decision }` | `add-spec` (+ `approve`); for a spec left as Not yet, `approve` or `discard` | `approved` starts the runner; `rejected` calls nothing for a spec not on the board. The last approval or rejection closes the session (`idea-done`) |
+| `PUT /api/sessions/<S>/specs/<k>` (text/markdown) | (session write); `edit-spec` for a spec left as Not yet | the human's direct edit of `spec-<k>.md` |
 | `POST /api/sessions/<S>/close` `{ failed, reason? }` or `{ abandon: true }` | `idea-done [-Failed -Reason]`, or `idea-abandon` (only once there is an idea, and not when the idea is already `done` or `abandoned`, or no longer on the board because `purge` removed it: then any close only closes the session) | the session becomes `closed`; the default reason is "every spec rejected in session". `abandon` is the session card's **Abandon**, refused while a turn is running |
 | `POST /api/ideas/<I>/abandon` | `idea-abandon` | **Abandon** on an idea card |
+| `GET /api/ideas/<I>/session` | (read-only) | `{ "id": "S-NNN" \| null }`: the idea's open session, else its last one; a closed one is not given while the idea is `drafting` |
+| `POST /api/ideas/<I>/session` | `clone-target` as `POST /api/sessions` | **Talk to Claude** (spec 40, U3): a new session for a `drafting` idea with a brief; answers its id. Refused for a repo or an epic, and when a session is already open for the idea |
 | `GET /api/ideas/<I>/product` | `product` | a list epic's features, `next` and Home, cached 60 s per idea (a GitHub read), and dropped by the two writes below; a refusal is `{ ok: false, message }`, which the epic's page shows |
 | `POST /api/ideas/<I>/implement` | `product`, then `clone-target` as `POST /api/sessions` | **Implement** on an epic's page: opens a feature session (the dashboard goes to the board and opens it there, spec 37) for `next` (`from`, `feature`, `home` for a repo idea's first feature), refused when there is no `next` or an open session already has that feature; answers the session id |
 | `POST /api/ideas/<I>/dismiss` | `idea-done` | **Dismiss** on an epic's page; closes the idea's open repo session |
@@ -2601,11 +2615,18 @@ words whatever is pending: a correction to the brief, a change to the prototype 
 and down only; on a phone they are one page with one scroll. In the prototype phase **Open prototype** is the bar's main
 button; it is hidden there and on the card while a turn runs, since it would open the version being changed. The conversation leaves out what the tools tell the model (`Shown to the human...`, `your turn ended with...`).
 
-Session reads use `/state/sessions/<S>/...`. An idea card opens its brief; with specs waiting for
+**The job window (spec 40, U4)** has the same two sides: the tab (spec, artifacts, output, timeline) on the left, and on the
+right why it stopped, the open notes, the reviews, the final checks and the cost, over the bar with its buttons and the
+rework note. On a phone the right side comes first. **From the idea I-NNN** opens the idea's window.
+
+**One window for an idea (spec 40).** Whatever opens an idea (its card, a spec's title or **Edit** on that card, a job's
+link) opens its session's window when `GET /api/ideas/<I>/session` names one: the conversation, open or closed. Only an
+idea with none opens on what is known of it, with **Talk to Claude** when it can start one.
+
+Session reads use `/state/sessions/<S>/...`. An idea with no session opens on its brief; with specs waiting for
 approval it opens on the first of them, one tab each, with **Approve** and **Edit** for the one shown, and the Brief tab is
 left out when there is no brief. Such a card reads `specs to approve` where it would say `spec it: ...`, and a spec's title
-on it opens that spec. A card for an open
-session, or for an idea that a session created, reopens the session panel. An idea card from the
+on it opens that spec. An idea card from the
 CLI session shows the command that resumes it.
 
 "Starts the runner" means: spawn `factory runner` detached, unless `runner.lock` is held. The

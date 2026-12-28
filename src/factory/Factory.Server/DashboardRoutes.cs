@@ -71,6 +71,8 @@ public static partial class DashboardRoutes
         Map(app, "POST", "/api/ideas/{id:regex(^I-\\d+$)}/abandon", (ReadsApi r, string id, string _) => r.AbandonIdea(id));
         Get(app, "/api/ideas/{id:regex(^I-\\d+$)}/product", (ProductReads p, string id) => p.Read(id));
         Map(app, "POST", "/api/ideas/{id:regex(^I-\\d+$)}/implement", (IdeaSessions s, string id, string _) => s.Implement(id));
+        Get(app, "/api/ideas/{id:regex(^I-\\d+$)}/session", (ReadsApi r, string id) => r.IdeaSession(id));
+        Map(app, "POST", "/api/ideas/{id:regex(^I-\\d+$)}/session", (IdeaSessions s, string id, string _) => s.Resume(id));
         Map(app, "POST", "/api/ideas/{id:regex(^I-\\d+$)}/dismiss", (IdeaSessions s, string id, string _) => s.Dismiss(id));
         Map(app, "POST", "/api/ideas/{id:regex(^I-\\d+$)}/feature", (IdeaSessions s, string id, string body) => s.EditFeature(id, body));
         app.MapGet("/api/ideas/{id:regex(^I-\\d+$)}/prototype/{**rest}",

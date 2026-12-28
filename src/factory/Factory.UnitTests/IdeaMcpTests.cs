@@ -1,5 +1,7 @@
 using System.Text.Json.Nodes;
 using Factory.Cli;
+using Factory.Cli.Abstractions;
+using Factory.Core;
 using Factory.Store;
 using Factory.Store.Abstractions;
 using NSubstitute;
@@ -17,8 +19,35 @@ public class IdeaMcpTests : CommandTestBase
     private List<JsonObject> Talk(params string[] requests)
     {
         var stdout = new StringWriter();
-        Assert.Equal(0, new IdeaMcpCommand(new IdeaFiles(Paths, Files), _store).Run(["S-001"], new StringReader(string.Join("\n", requests)), stdout, new StringWriter()));
+        Assert.Equal(0, new IdeaMcpCommand(new IdeaFiles(Paths, Files), _store, [_edit]).Run(["S-001"], new StringReader(string.Join("\n", requests)), stdout, new StringWriter()));
         return [.. stdout.ToString().Split('\n', StringSplitOptions.RemoveEmptyEntries).Select(l => JsonNode.Parse(l)!.AsObject())];
+    }
+
+    private readonly ICommand _edit = Substitute.For<ICommand>();
+
+    /// <summary>Spec 40, U1: a spec left as Not yet is a backlog job, and Claude can still change it.</summary>
+    [Fact]
+    public void Revising_a_spec_left_as_not_yet_edits_its_job_and_a_refusal_changes_nothing()
+    {
+        const string session = """{"id":"S-001","target":"a/b","idea":"I-001","specs":[{"k":1,"title":"a","decision":"backlog","job":"J-012"}]}""";
+        Files.Put(SessionFile, session);
+        var spec = Path.Combine(Home, "ideas", "I-001", "spec-1.md");
+        var board = new FakeSession(JsonNode.Parse("""{"jobs":[{"id":"J-012","stage":"backlog"}],"ideas":[]}""")!.AsObject());
+        _store.Open().Returns(board);
+        _edit.Name.Returns("edit-spec");
+        string? sent = null;
+        _edit.Run(Arg.Any<CommandArgs>(), board).Returns(
+            _ => throw new FactoryException("edit-spec refused"),
+            c => { sent = $"{c.Arg<CommandArgs>().Arg(1)} {Files.Text(c.Arg<CommandArgs>().Named("File"))!.Trim()}"; return CommandResult.Ok(); });
+        var revise = Call(1, "revise_spec", """{"k":1,"markdown":"# Spec: Better"}""");
+
+        Assert.Equal("edit-spec refused", (string?)Talk(revise)[0]["result"]!["content"]![0]!["text"]);
+        Assert.Null(Files.Text(spec));
+        Assert.Equal("spec 1 revised", (string?)Talk(revise)[0]["result"]!["content"]![0]!["text"]);
+
+        Assert.Equal("J-012 # Spec: Better", sent);
+        Assert.Equal("# Spec: Better", Files.Text(spec)!.Trim());
+        Assert.Equal("Better", (string?)JsonNode.Parse(Files.Text(SessionFile)!)!["specs"]![0]!["title"]);
     }
 
     private static string Call(int id, string name, string args) =>
@@ -164,7 +193,7 @@ public class IdeaMcpTests : CommandTestBase
     public void Without_a_session_argument_it_refuses_to_start()
     {
         var err = new StringWriter();
-        Assert.Equal(2, new IdeaMcpCommand(new IdeaFiles(Paths, Files), _store).Run([], TextReader.Null, new StringWriter(), err));
+        Assert.Equal(2, new IdeaMcpCommand(new IdeaFiles(Paths, Files), _store, [_edit]).Run([], TextReader.Null, new StringWriter(), err));
         Assert.Contains("usage: idea-mcp <session>", err.ToString());
     }
     // Spec 30: write_prototype asks the board whether the idea's prototype is approved, and stops once it is.

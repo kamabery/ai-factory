@@ -104,6 +104,11 @@ export function progress(i: Idea, product: Product | null, board: Board, session
   return { done: product.features.filter((f) => featureState(f, product.next, i.id, board, sessions).state === 'done').length, total: product.features.length }
 }
 
+/** A session whose specs are all decided but for those left as Not yet: they wait on the board, and hold nothing up (spec 40). */
+export const parked = (x: SessionSummary, board: Board): boolean =>
+  x.phase?.name === 'specs' && !!x.phase.undecided
+  && x.phase.undecided === board.jobs.filter((j) => j.stage === 'backlog' && j.idea === x.idea).length
+
 /** A drafting list epic with a next feature and nothing of it in flight is waiting on the human. */
 export const waitingOnYou = (epic: Idea, product: Product | null, board: Board, sessions: SessionSummary[]): boolean =>
   epic.status === 'drafting' && product?.next != null

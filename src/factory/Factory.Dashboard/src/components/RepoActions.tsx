@@ -4,6 +4,7 @@ import { useData } from '@/app/data'
 import { useUi } from '@/app/ui'
 import { api } from '@/lib/api'
 import { cn } from '@/lib/cn'
+import { parked } from '@/lib/epics'
 import { Button } from './ui/button'
 import { phaseSteps, type Phase } from '@/lib/session'
 import type { Idea, Product, Result } from '@/lib/types'
@@ -48,7 +49,7 @@ export function RepoActions({ idea, dismiss = true }: { idea: string; dismiss?: 
   const qc = useQueryClient()
   const [busy, setBusy] = useState(false)
   const product = useQuery(productQuery(board.ideas.find((i) => i.id === idea) ?? { id: idea })).data
-  const open = sessions.find((x) => x.from === idea)
+  const open = sessions.find((x) => x.from === idea && !parked(x, board))
   const stop = (e: React.MouseEvent) => e.stopPropagation()
   const write = async (action: 'implement' | 'dismiss') => {
     setBusy(true)

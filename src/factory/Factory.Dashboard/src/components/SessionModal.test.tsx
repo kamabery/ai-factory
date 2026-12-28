@@ -117,12 +117,13 @@ describe('an idea session', () => {
     })
   })
 
-  it('decides each spec, edits one, and closes the session when every spec is decided', async () => {
+  // Spec 40, U1: Not yet keeps the conversation open; the server closes the session once every spec is approved or rejected.
+  it('decides each spec, edits one, keeps a Not yet open to change, and closes with the last approval', async () => {
     const specs = (n: number) => [
       { k: 1, title: 'Tag a book', decision: n >= 1 ? 'approved' : undefined, job: n >= 1 ? 'J-2' : undefined },
-      { k: 2, title: 'Filter by tag', decision: n >= 2 ? 'backlog' : undefined, job: n >= 2 ? 'J-3' : undefined },
+      { k: 2, title: 'Filter by tag', decision: n >= 3 ? 'approved' : n >= 2 ? 'backlog' : undefined, job: n >= 2 ? 'J-3' : undefined },
     ]
-    const calls = session((n) => ({ ...summary, idea: 'I-9', specs: specs(n) }), {
+    const calls = session((n) => ({ ...summary, idea: 'I-9', status: n >= 3 ? 'closed' : 'idle', specs: specs(n) }), {
       'GET /state/ideas/I-9/spec-1.md': '# Spec: Tag a book',
       'GET /state/ideas/I-9/spec-2.md': '# Spec: Filter by tag',
     })
@@ -137,23 +138,30 @@ describe('an idea session', () => {
     fireEvent.click($('[data-spec="1"] [data-decide="approved"]')!)
     await waitFor(() => expect($('[data-spec="1"]')).toHaveTextContent('approved J-2'))
     fireEvent.click($('[data-spec="2"] [data-decide="backlog"]')!)
+    await waitFor(() => expect($('[data-spec="2"]')).toHaveTextContent('not yet J-3'))
+    expect($('#toast')).toHaveTextContent('Spec 2 waits: change it here with Claude, or approve it later')
+    expect($('#backdrop')).toHaveClass('open')
+    expect($('#s-msg')).toBeEnabled()
+    expect([...$('[data-spec="2"]')!.querySelectorAll<HTMLElement>('[data-decide]')].map((b) => b.dataset.decide)).toEqual(['approved', 'rejected'])
+    expect($('[data-spec="2"] [data-edit]')).toBeEnabled()
+    fireEvent.click($('[data-spec="2"] [data-decide="approved"]')!)
     await waitFor(() => expect($('#backdrop')).not.toHaveClass('open'))
-    expect($('#toast')).toHaveTextContent('I-9 done: J-2 approved, J-3 waits for approval')
+    expect($('#toast')).toHaveTextContent('I-9 done: J-2, J-3 approved')
     expect(writes(calls).map((c) => [c.method, c.url, c.body])).toEqual([
       ['PUT', '/api/sessions/S-1/specs/1', '# Spec: Tag a book, edited'],
       ['POST', '/api/sessions/S-1/specs/1', { decision: 'approved' }],
       ['POST', '/api/sessions/S-1/specs/2', { decision: 'backlog' }],
-      ['POST', '/api/sessions/S-1/close', { failed: false }],
+      ['POST', '/api/sessions/S-1/specs/2', { decision: 'approved' }],
     ])
   })
 
   it('every spec rejected closes the session as failed', async () => {
-    const calls = session((n) => ({ ...summary, idea: 'I-9', specs: [{ k: 1, title: 'One', decision: n >= 1 ? 'rejected' : undefined }] }))
+    const calls = session((n) => ({ ...summary, idea: 'I-9', status: n >= 1 ? 'closed' : 'idle', specs: [{ k: 1, title: 'One', decision: n >= 1 ? 'rejected' : undefined }] }))
     const { $ } = renderApp()
     await openSession()
     fireEvent.click(await find('[data-spec="1"] [data-decide="rejected"]'))
     await waitFor(() => expect($('#toast')).toHaveTextContent('I-9 closed: every spec rejected'))
-    expect(writes(calls).at(-1)).toEqual({ method: 'POST', url: '/api/sessions/S-1/close', body: { failed: true } })
+    expect(writes(calls)).toEqual([{ method: 'POST', url: '/api/sessions/S-1/specs/1', body: { decision: 'rejected' } }])
   })
 
   it('a new-repo session shows its phase as a stepper, with no Approve or Write specs button', async () => {
@@ -192,7 +200,7 @@ describe('an idea session', () => {
     const boot = { ...summary, target: 'sim/shelf', newTarget: true, idea: 'I-9', bootstrap: 'J-1' }
     const specs = (n: number) => [{ k: 1, title: 'Shelve a book', decision: n >= 1 ? 'approved' : undefined, job: n >= 1 ? 'J-2' : undefined }]
     let n = 0
-    const calls = session((m) => { n = m; return { ...boot, specs: specs(m), status: m >= 2 ? 'closed' : 'idle' } }, {
+    const calls = session((m) => { n = m; return { ...boot, specs: specs(m), status: m >= 1 ? 'closed' : 'idle' } }, {
       'GET /api/sessions/S-1': () => (n >= 1
         ? { ...boot, phase: { name: 'build', jobs: [{ id: 'J-2', title: 'Shelve a book', stage: 'build', pr: null, deploy: null }] } }
         : { ...boot, phase: { name: 'specs' } }),
@@ -204,15 +212,35 @@ describe('an idea session', () => {
     await waitFor(() => expect($('[data-step="build"]')).toHaveAttribute('data-state', 'now'))
     await waitFor(() => expect($('[data-build-job="J-2"]')).toHaveTextContent('J-2 Shelve a book building'))
     expect($('#backdrop')).toHaveClass('open')
-    expect(writes(calls).map((c) => c.url)).toEqual(['/api/sessions/S-1/specs/1', '/api/sessions/S-1/close'])
+    expect(writes(calls).map((c) => c.url)).toEqual(['/api/sessions/S-1/specs/1'])
   })
 
-  it('an existing-repo session has no stepper', async () => {
+  it('an existing-repo session has the stepper too, with nothing to scaffold', async () => {
     session(() => ({ ...summary }), { 'GET /api/sessions/S-1': { ...summary, phase: { name: 'brief' } } })
     const { $ } = renderApp()
     await openSession()
-    await waitFor(() => expect($('[data-log]')).toHaveTextContent('Hello!'))
-    expect($('[data-stepper]')).toBeNull()
+    await waitFor(() => expect($('[data-stepper]')).toHaveTextContent('BriefSpecsBuild'))
+    expect($('[data-phase-info]')).toBeNull()
+  })
+
+  // Spec 40: a finished phase can be opened again to read, during the session and after it has closed.
+  it('a finished phase opens again to read, and Back returns to what is waiting', async () => {
+    session(() => ({ ...summary, status: 'closed', idea: 'I-9', specs: [{ k: 1, title: 'Tag a book', decision: 'approved', job: 'J-5' }, { k: 2, title: 'Dropped', decision: 'rejected' }] }), {
+      'GET /api/sessions/S-1': { ...summary, phase: { name: 'build', jobs: [{ id: 'J-5', title: 'Tag a book', stage: 'build' }] } },
+      'GET /state/ideas/I-9/brief.md': '# Brief: Tag books', 'GET /state/ideas/I-9/spec-1.md': '# Spec: Tag a book' })
+    const { $, $$ } = renderApp()
+    await openSession()
+    fireEvent.click(await find('[data-step="brief"] button'))
+    await waitFor(() => expect($('[data-act] [data-brief]')).toHaveTextContent('Brief: Tag books'))
+    expect($('[data-build]')).toBeNull()
+    fireEvent.click($('[data-step="specs"] button')!)
+    await waitFor(() => expect($('[data-spec="1"] [data-spec-md]')).toHaveTextContent('Spec: Tag a book'))
+    expect($('[data-spec="1"]')).toHaveTextContent('approved J-5')
+    expect($('[data-spec="2"]')).toHaveTextContent('rejected')
+    expect($$('[data-decide]')).toHaveLength(0)
+    expect($('[data-step="build"] button')).toBeNull()   // where it is: nothing to go back to
+    fireEvent.click($('#s-back')!)
+    expect(await find('[data-build-job="J-5"]')).toBeInTheDocument()
   })
 
   it('a turn in error retries; a running turn shows the live stream; a closed session says so', async () => {
@@ -396,7 +424,7 @@ describe('a prototype', () => {
     expect($('[data-prototype-summary]')).toHaveTextContent('A loans list and a lend form.')
     expect($('#s-approve-prototype')).not.toHaveClass('bg-brand')
     fireEvent.click($('#s-approve-prototype')!)
-    await waitFor(() => expect($('#toast')).toHaveTextContent('Prototype approved'))
+    await waitFor(() => expect($('#toast')).toHaveTextContent('Prototype approved. The card is in Ideas now'))
     expect(writes(calls).map((c) => c.url)).toEqual(['/api/sessions/S-1/prototype/approve'])
   })
 
@@ -437,7 +465,7 @@ describe('a prototype', () => {
     expect(button).toHaveTextContent('Approve prototype')
     expect(button).not.toHaveClass('bg-brand')
     fireEvent.click(button)
-    await waitFor(() => expect($('#toast')).toHaveTextContent('Prototype approved'))
+    await waitFor(() => expect($('#toast')).toHaveTextContent('Prototype approved. The card is in Ideas now'))
     expect(writes(calls).map((c) => c.url)).toEqual(['/api/sessions/S-1/prototype/approve'])
     expect($('#modal')).toBeNull()
     // Approved, or never submitted: it can be opened, not approved.

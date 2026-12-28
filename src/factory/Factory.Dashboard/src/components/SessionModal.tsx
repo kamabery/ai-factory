@@ -11,7 +11,7 @@ import { api, getJson, getText } from '@/lib/api'
 import { cn } from '@/lib/cn'
 import { duration } from '@/lib/board'
 import { md } from '@/lib/markdown'
-import { answersText, doing, money, parseStream, scaffoldText, sessionLog, type ChatMessage, type Scaffold, type StreamEvent } from '@/lib/session'
+import { answersText, doing, money, parseStream, prototypeApproved, scaffoldText, sessionLog, type ChatMessage, type Scaffold, type StreamEvent } from '@/lib/session'
 import type { Result, SessionSummary } from '@/lib/types'
 import { Actions, CloseButton, FlagBox, Head, Md, Pane, Split, SubMeta, Title } from './Modal'
 import { PhaseInfo, SessionSteps } from './SessionStepper'
@@ -78,6 +78,7 @@ export function SessionModal({ id }: { id: string }) {
   const { abandon, closeModal, toast, refresh } = useUi()
   const sessApi = useSessApi(id)
   const [busy, setBusy] = useState(false)
+  const [reading, setReading] = useState<string | null>(null)
   const canClose = s && s.status !== 'running' && s.status !== 'closed'
   const { board } = useData()
   // The prototype opens from the bar once it has a file, and stays there once approved (spec 30), but not while a turn
@@ -100,7 +101,7 @@ export function SessionModal({ id }: { id: string }) {
           {' · '}<span data-cost>{money(s?.costUsd)}</span>
         </SubMeta>
         <div className="mt-2 flex flex-wrap items-center gap-2">
-          {s?.newTarget && phase && <SessionSteps s={s} phase={phase} />}
+          {s && phase && <SessionSteps s={s} phase={phase} reading={reading} onRead={setReading} />}
           {canClose && (
             <span className="ml-auto flex gap-2">
               <Button id="s-close" variant="secondary" size="sm" onClick={closeSession}>Close session</Button>
@@ -110,9 +111,9 @@ export function SessionModal({ id }: { id: string }) {
         </div>
       </Head>
       <Split
-        main={s && (
+        main={s && (reading ? <ReadPane id={id} s={s} step={reading} back={() => setReading(null)} /> :
           <SessionActions id={id} s={s} stream={sess.stream} sessApi={sessApi}
-            info={s.newTarget && phase && <PhaseInfo s={s} phase={phase} />}
+            info={phase && (s.newTarget || phase.name === 'build') && <PhaseInfo s={s} phase={phase} />}
             lead={prototype && <PrototypeLink idea={prototype} main={phase?.name === 'prototype'} />} />
         )}
         side={<>
@@ -176,6 +177,28 @@ function Working({ stream }: { stream: StreamEvent[] }) {
   )
 }
 
+/** A finished phase, to read (spec 40): the brief or product as confirmed, or the specs with what was decided. */
+function ReadPane({ id, s, step, back }: { id: string; s: SessionFile; step: string; back: () => void }) {
+  const doc = useText(step === 'specs' ? null : step === 'grill' ? `/state/sessions/${id}/product.md` : `/state/ideas/${s.idea}/brief.md`, [id])
+  return (
+    <Pane bar={<Button id="s-back" variant="secondary" onClick={back}>Back</Button>}>
+      {step === 'specs'
+        ? (s.specs ?? []).map((sp) => <ReadSpec key={sp.k} idea={s.idea} sp={sp} />)
+        : <Md html={doc === undefined ? '…' : md(doc || '(nothing saved)')} data-brief className="s-brief max-w-[80ch]" />}
+    </Pane>
+  )
+}
+
+function ReadSpec({ idea, sp }: { idea?: string | null; sp: SpecEntry }) {
+  const text = useText(`/state/ideas/${idea}/spec-${sp.k}.md`, [sp.title, sp.decision])
+  return (
+    <details open={sp.decision !== 'rejected'} data-spec={sp.k} className="mb-2 rounded-surface border border-border-subtle px-3 py-2">
+      <summary className="cursor-pointer font-semibold">Spec {sp.k}: {sp.title} <span className="chip">{sp.decision}{sp.job ? ` ${sp.job}` : ''}</span></summary>
+      <Md html={text === undefined ? '…' : md(text)} data-spec-md />
+    </details>
+  )
+}
+
 function SessionActions({ id, s, stream, sessApi, info, lead }: PaneProps & { id: string; s: SessionFile; stream: StreamEvent[] }) {
   const p = s.pending
   if (s.status === 'closed') return <Pane bar={lead}>{info}<p>This session is closed.{s.newTarget && s.specs?.some((x) => x.job) && ' Its specs are on the board.'}</p></Pane>
@@ -190,7 +213,7 @@ function SessionActions({ id, s, stream, sessApi, info, lead }: PaneProps & { id
     case 'propose_scaffold': return <ScaffoldForm key={p.id} proposal={p.input ?? {}} hasTarget={!!s.target} {...pane} />
     case 'submit_brief': return <BriefForm key={p.id} markdown={p.input?.markdown ?? ''} {...pane} />
     case 'submit_product': return <BriefForm key={p.id} markdown={p.input?.markdown ?? ''} what="product" {...pane} />
-    case 'submit_prototype': return <PrototypeForm key={p.id} summary={p.input?.summary ?? ''} {...pane} />
+    case 'submit_prototype': return <PrototypeForm key={p.id} s={s} summary={p.input?.summary ?? ''} {...pane} />
   }
   if (s.specs?.length) return <SpecsForm id={id} s={s} {...pane} />
   return <Pane bar={lead}>{head}{!info && s.status !== 'error' && <p className="text-content-muted">Nothing to decide here yet. Claude is waiting for your message.</p>}</Pane>
@@ -287,13 +310,13 @@ function BriefForm({ markdown, sessApi, info, lead, what = 'brief' }: PaneProps 
 }
 
 /** A shown prototype (spec 30): open it, then Approve, which goes on to the specs, or say what to change. */
-function PrototypeForm({ summary, sessApi, info, lead }: PaneProps & { summary: string }) {
+function PrototypeForm({ s, summary, sessApi, info, lead }: PaneProps & { s: SessionFile; summary: string }) {
   const { toast } = useUi()
   const [busy, setBusy] = useState(false)
   const approve = async () => {
     setBusy(true)
     const { r } = await sessApi('prototype/approve')
-    if (r.ok) toast('Prototype approved'); else setBusy(false)
+    if (r.ok) toast(prototypeApproved(s)); else setBusy(false)
   }
   return (
     <Pane bar={<>{lead}<Button id="s-approve-prototype" variant="secondary" disabled={busy} onClick={approve}>Approve prototype</Button></>}>
@@ -313,13 +336,11 @@ function SpecsForm({ id, s, sessApi, info, lead }: PaneProps & { id: string; s: 
   const specs = s.specs ?? []
   const decide = async (sp: SpecEntry, decision: string) => {
     const { r, s: fresh } = await sessApi(`specs/${sp.k}`, { decision })
-    if (r.ok) toast(decision === 'rejected' ? `Spec ${sp.k} rejected` : `${r.message} → ${decision === 'approved' ? 'Approved' : 'waits on its card in Ideas'}`)
-    const now = fresh?.specs ?? []
-    if (!now.length || !now.every((x) => x.decision)) return
-    const kept = now.filter((x) => x.decision !== 'rejected')
-    const { r: c } = await sessApi('close', { failed: !kept.length })
-    if (!c.ok) return
-    toast(kept.length ? `${fresh?.idea} done: ${kept.map((x) => `${x.job} ${x.decision === 'approved' ? 'approved' : 'waits for approval'}`).join(', ')}` : `${fresh?.idea} closed: every spec rejected`)
+    if (r.ok) toast(decision === 'rejected' ? `Spec ${sp.k} rejected` : decision === 'approved' ? `${r.message} → Approved` : `Spec ${sp.k} waits: change it here with Claude, or approve it later`)
+    // The server closes the session with the last approval or rejection (spec 40, U1).
+    if (fresh?.status !== 'closed') { await refresh(); return }
+    const kept = (fresh.specs ?? []).filter((x) => x.decision !== 'rejected')
+    toast(kept.length ? `${fresh.idea} done: ${kept.map((x) => x.job).join(', ')} approved` : `${fresh.idea} closed: every spec rejected`)
     // A new-repo session stays open on its Build phase: the stepper follows the jobs it made.
     if (!(s.newTarget && kept.length)) closeModal(true)
     await refresh()
@@ -327,7 +348,7 @@ function SpecsForm({ id, s, sessApi, info, lead }: PaneProps & { id: string; s: 
   return (
     <Pane bar={lead}>
       {info}
-      <p className="mt-0">Decide each spec. <b>Approve</b> builds it now, <b>Not yet</b> leaves it on this idea's card in Ideas, <b>Reject</b> drops it. To change one, edit it, or ask Claude in the conversation.</p>
+      <p className="mt-0">Decide each spec. <b>Approve</b> builds it now, <b>Not yet</b> keeps it here and on the card, <b>Reject</b> drops it. To change one, edit it, or ask Claude in the conversation.</p>
       {specs.map((sp) => <SpecCard key={sp.k} id={id} idea={s.idea} sp={sp} decide={decide} sessApi={sessApi} />)}
     </Pane>
   )
@@ -342,16 +363,18 @@ function SpecCard({ id, idea, sp, decide, sessApi }: {
   const text = useText(url, [id, sp.title, sp.decision])
   const [editing, setEditing] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
-  const [open, setOpen] = useState(!sp.decision)
+  const decided = !!sp.decision && sp.decision !== 'backlog'
+  const [open, setOpen] = useState(!decided)
+  const act = async (decision: string) => { setBusy(true); await decide(sp, decision); setBusy(false) }
   const save = async () => {
     const { r } = await sessApi(`specs/${sp.k}`, editing ?? '', 'PUT', 'text/markdown')
     if (r.ok) { toast(`Spec ${sp.k} saved`); setEditing(null); await qc.invalidateQueries({ queryKey: ['text', url] }) }
   }
   return (
-    <div className={cn('spec-card mb-2 rounded-surface border border-border-subtle px-3 py-2', sp.decision && 'decided opacity-75')} data-spec={sp.k}>
+    <div className={cn('spec-card mb-2 rounded-surface border border-border-subtle px-3 py-2', decided && 'decided opacity-75')} data-spec={sp.k}>
       <details open={open || editing !== null} onToggle={(e) => setOpen(e.currentTarget.open)}>
         <summary className="cursor-pointer font-semibold">
-          Spec {sp.k}: {sp.title}{sp.decision && <> <span className="chip">{sp.decision}{sp.job ? ` ${sp.job}` : ''}</span></>}
+          Spec {sp.k}: {sp.title}{sp.decision && <> <span className="chip">{decided ? sp.decision : 'not yet'}{sp.job ? ` ${sp.job}` : ''}</span></>}
         </summary>
         {editing !== null ? (
           <div data-spec-md>
@@ -360,11 +383,11 @@ function SpecCard({ id, idea, sp, decide, sessApi }: {
           </div>
         ) : <Md html={text === undefined ? '…' : md(text)} data-spec-md />}
       </details>
-      {!sp.decision && (
+      {!decided && (
         <Actions>
-          <Button data-decide="approved" disabled={busy} onClick={() => { setBusy(true); decide(sp, 'approved') }}>Approve</Button>
-          <Button data-decide="backlog" variant="secondary" disabled={busy} onClick={() => { setBusy(true); decide(sp, 'backlog') }}>Not yet</Button>
-          <Button data-decide="rejected" variant="danger" disabled={busy} onClick={() => { setBusy(true); decide(sp, 'rejected') }}>Reject</Button>
+          <Button data-decide="approved" disabled={busy} onClick={() => act('approved')}>Approve</Button>
+          {!sp.decision && <Button data-decide="backlog" variant="secondary" disabled={busy} onClick={() => act('backlog')}>Not yet</Button>}
+          <Button data-decide="rejected" variant="danger" disabled={busy} onClick={() => act('rejected')}>Reject</Button>
           <Button data-edit variant="secondary" disabled={busy} onClick={async () => setEditing(await getText(url))}>Edit</Button>
         </Actions>
       )}

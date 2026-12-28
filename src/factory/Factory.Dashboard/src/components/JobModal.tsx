@@ -5,13 +5,13 @@ import { useUi } from '@/app/ui'
 import { Button } from '@/components/ui/button'
 import { control } from '@/components/ui/control'
 import { api, enc, getJson, getText } from '@/lib/api'
-import { blockedFromDeploy, BUILDING, passOf, preview, usageLimited } from '@/lib/board'
+import { blockedFromDeploy, BUILDING, duration, passOf, preview, ROLES, usageLimited } from '@/lib/board'
 import { cn } from '@/lib/cn'
 import { FLAG_MEANS, resetTime } from '@/lib/flags'
 import { md } from '@/lib/markdown'
 import { type OpenNote, openNotes, withNotes } from '@/lib/notes'
 import type { FactoryEvent, Job } from '@/lib/types'
-import { Actions, Body, CloseButton, FlagBox, Head, Md, SubMeta, Tabs, Title } from './Modal'
+import { Actions, Body, CloseButton, FlagBox, Head, Md, Pane, Split, SubMeta, Tabs, Title } from './Modal'
 import { OutputPane } from './OutputPane'
 
 const TABS = ['spec', 'artifacts', 'output', 'timeline']
@@ -38,15 +38,59 @@ export function JobModal({ id, focusRework }: { id: string; focusRework: boolean
   if (!j) return <><Head><CloseButton /><p>{id} is not on the board.</p></Head><Tabs tabs={TABS} tab={tab} onTab={setTab} /><Body>{null}</Body></>
   return (
     <>
-      <JobHead j={j} files={files} focusRework={focusRework} />
+      <JobHead j={j} />
       <Tabs tabs={TABS} tab={tab} onTab={setTab} />
-      <Body>
-        {tab === 'spec' && <SpecTab j={j} spec={spec} onEdit={edit} />}
-        {tab === 'artifacts' && <ArtifactsTab j={j} files={files} />}
-        {tab === 'output' && <OutputPane kind="job" id={id} files={files} />}
-        {tab === 'timeline' && <Timeline j={j} />}
-      </Body>
+      <Split sideFirst
+        main={
+          <Pane>
+            {tab === 'spec' && <SpecTab j={j} spec={spec} onEdit={edit} />}
+            {tab === 'artifacts' && <ArtifactsTab j={j} files={files} />}
+            {tab === 'output' && <OutputPane kind="job" id={id} files={files} />}
+            {tab === 'timeline' && <Timeline j={j} />}
+          </Pane>
+        }
+        side={<JobSide j={j} files={files} focusRework={focusRework} />} />
     </>
+  )
+}
+
+/** What it is: its title, where it stands, and the idea it came from, which opens as its conversation (spec 40, U2). */
+function JobHead({ j }: { j: Job }) {
+  const { config } = useData()
+  const { openModal } = useUi()
+  return (
+    <Head>
+      <CloseButton />
+      <Title>{j.title}</Title>
+      <SubMeta>
+        {j.id} · {j.stage} · round {j.round}{config.maxPasses && j.stage !== 'backlog' && ` · pass ${passOf(j)} of ${config.maxPasses}`}
+        {j.target && <> · target <code>{j.target}</code></>}
+        {j.pr?.url && <> · <a data-pr href={j.pr.url} target="_blank" rel="noopener" className="text-brand">PR #{j.pr.number}</a></>}
+        {j.idea && <> · <button type="button" data-from-idea className="cursor-pointer text-brand hover:underline" onClick={() => openModal('idea', j.idea!)}>from the idea {j.idea}</button></>}
+      </SubMeta>
+    </Head>
+  )
+}
+
+const VERDICT: Record<string, string> = { PASS: 'passed', CHANGES: 'asked for changes', pending: 'not in yet' }
+
+/** The reviews of the last round, the final checks, and what it cost. */
+function Facts({ j }: { j: Job }) {
+  const reviews = [...ROLES.map((r) => [r, j.reviews?.[r]] as const), ['sre', j.sre] as const].filter(([, v]) => v)
+  const gate = j.gate ? Object.entries(j.gate).filter(([k]) => k !== 'at' && k !== 'sha').map(([k, v]) => `${k}=${v}`).join(' ') + (j.gate.sha ? ` · ${j.gate.sha.slice(0, 7)}` : '') : ''
+  const cost = [j.costUsd != null && `$${Number(j.costUsd).toFixed(2)}`, duration(j.durationMs)].filter(Boolean).join(' · ')
+  const h = 'mt-4 mb-1 text-sm font-semibold first:mt-0'
+  return (
+    <div className="text-[13px]">
+      <h4 className={h}>Reviews</h4>
+      {reviews.length ? reviews.map(([r, v]) => (
+        <div key={r} data-review-fact={r}>{r}: <span className={cn(v === 'PASS' ? 'text-intent-success' : v === 'CHANGES' && 'text-intent-danger')}>{VERDICT[v!] ?? v}</span></div>
+      )) : <div className="text-content-muted">None yet</div>}
+      <h4 className={h}>Final checks</h4>
+      {gate ? <div data-gate className="font-mono text-xs break-words">{gate}</div> : <div className="text-content-muted">Not run yet</div>}
+      <h4 className={h}>Cost</h4>
+      <div data-cost className={cn(!cost && 'text-content-muted')}>{cost || 'Nothing yet'}</div>
+    </div>
   )
 }
 
@@ -63,8 +107,8 @@ function useOpenNotes(j: Job, files: string[]): OpenNote[] {
   }).data ?? []
 }
 
-function JobHead({ j, files, focusRework }: { j: Job; files: string[]; focusRework: boolean }) {
-  const { config } = useData()
+/** The job's facts, and under them what the human can do, in a bar that stays in sight (spec 40, U4). */
+function JobSide({ j, files, focusRework }: { j: Job; files: string[]; focusRework: boolean }) {
   const notes = useOpenNotes(j, files)
   const [unticked, setUnticked] = useState<ReadonlySet<string>>(new Set())
   const { moving, move, closeModal, toast, isDirty, refresh } = useUi()
@@ -84,7 +128,6 @@ function JobHead({ j, files, focusRework }: { j: Job; files: string[]; focusRewo
     {workbook && <a className="button" id="observability-btn" href={workbook} target="_blank" rel="noopener">{btn('Open observability')}</a>}
   </>
   const prBtn = j.pr?.url && <a className="button" id="pr-btn" href={j.pr.url} target="_blank" rel="noopener">{btn(`Open PR #${j.pr.number}`)}</a>
-  const gate = j.gate ? Object.entries(j.gate).filter(([k]) => k !== 'at' && k !== 'sha').map(([k, v]) => `${k}=${v}`).join(' ') + (j.gate.sha ? ` · ${j.gate.sha.slice(0, 7)}` : '') : ''
   const m = j.merged
 
   // A write that takes a while: block a second click, and on success get out of the way so the card is seen moving.
@@ -122,16 +165,24 @@ function JobHead({ j, files, focusRework }: { j: Job; files: string[]; focusRewo
   if (j.stage === 'blocked') actions = <>{resume}{previewBtn}{prBtn}
     {!usageLimited(j) && blockedFromDeploy(j) && <Button id="redeploy-btn" disabled={busy === 'redeploy'} onClick={() => post('redeploy', 'retrying deploy')}>Retry deploy</Button>}{discard}</>
 
+  const canRework = j.stage === 'ready' || j.stage === 'blocked'
+  const bar = (actions || canRework) && (
+    <div className="flex w-full flex-col gap-2">
+      {actions && <Actions className="mt-0">{actions}</Actions>}
+      {canRework && (
+        <div className="rework">
+          <textarea id="rework-note" ref={noteRef} rows={2} value={note} onChange={(e) => setNote(e.target.value)}
+            placeholder="Rework: what should change? The note goes to the builder."
+            className={cn(control, 'font-mono text-[12.5px]')} />
+          <Actions><Button id="rework-btn" variant="secondary" disabled={merging || busy === 'rework' || !note.trim()} title={note.trim() ? undefined : 'Write what should change first'}
+            onClick={rework}>{busy === 'rework' ? 'Reworking…' : 'Rework'}</Button></Actions>
+        </div>
+      )}
+    </div>
+  )
+
   return (
-    <Head>
-      <CloseButton />
-      <Title>{j.title}</Title>
-      <SubMeta>
-        {j.id} · {j.stage} · round {j.round}{config.maxPasses && j.stage !== 'backlog' && ` · pass ${passOf(j)} of ${config.maxPasses}`}{j.idea && ` · from ${j.idea}`}{j.costUsd != null && ` · $${Number(j.costUsd).toFixed(2)}`}{!!j.durationMs && ` · ${Math.round(j.durationMs / 1000)}s`}
-        {j.target && <><br />target <code>{j.target}</code></>}
-        {j.pr?.url && <> · <a data-pr href={j.pr.url} target="_blank" rel="noopener" className="text-brand">PR #{j.pr.number}</a></>}
-        {gate && <> · gate <span data-gate>{gate}</span></>}
-      </SubMeta>
+    <Pane bar={bar}>
       {flag && (
         <FlagBox data-flagbox>
           <b>{flag.reason}</b>{FLAG_MEANS[flag.reason] && `: ${FLAG_MEANS[flag.reason]}`}
@@ -144,35 +195,26 @@ function JobHead({ j, files, focusRework }: { j: Job; files: string[]; focusRewo
           Merged into <code>{m.repo}</code> @ <code>{m.sha.slice(0, 7)}</code>
           {m.pr && <> by <a href={m.pr} target="_blank" rel="noopener" className="underline">pull request</a></>}{' '}
           <Button id="copy-paths" variant="secondary" size="sm" onClick={copyPaths}>Copy paths</Button>
-          <ul className="mt-1 mb-0 max-h-[18vh] overflow-auto pl-4 font-mono text-xs">
+          <ul className="mt-1 mb-0 max-h-[30vh] overflow-auto pl-4 font-mono text-xs">
             {(m.added ?? []).map((p) => <li key={`A${p}`}><span className="text-content-muted">A</span> {p}</li>)}
             {(m.modified ?? []).map((p) => <li key={`M${p}`}><span className="text-content-muted">M</span> {p}</li>)}
           </ul>
         </div>
       )}
-      {actions && <Actions>{actions}</Actions>}
-      {(j.stage === 'ready' || j.stage === 'blocked') && (
-        <div className="rework mt-2">
-          <textarea id="rework-note" ref={noteRef} rows={2} value={note} onChange={(e) => setNote(e.target.value)}
-            placeholder="Rework: what should change? The note goes to the builder."
-            className={cn(control, 'font-mono text-[12.5px]')} />
-          {notes.length > 0 && (
-            <fieldset className="mt-1.5 mb-0 max-h-[18vh] overflow-auto rounded-control border border-border-subtle px-2.5 py-1.5 text-[12.5px]">
-              <legend className="px-1 text-content-muted">Open notes from the reviews, sent with the rework</legend>
-              {notes.map((n) => (
-                <label key={key(n)} data-open-note className="flex cursor-pointer items-start gap-2 py-0.5">
-                  <input type="checkbox" className="mt-0.5" checked={!unticked.has(key(n))}
-                    onChange={() => setUnticked((was) => { const next = new Set(was); if (!next.delete(key(n))) next.add(key(n)); return next })} />
-                  <span><b>{n.role}</b>: {n.text}</span>
-                </label>
-              ))}
-            </fieldset>
-          )}
-          <Actions><Button id="rework-btn" variant="secondary" disabled={merging || busy === 'rework' || !note.trim()} title={note.trim() ? undefined : 'Write what should change first'}
-            onClick={rework}>{busy === 'rework' ? 'Reworking…' : 'Rework'}</Button></Actions>
-        </div>
+      {canRework && notes.length > 0 && (
+        <fieldset className="mt-2 mb-0 rounded-control border border-border-subtle px-2.5 py-1.5 text-[12.5px]">
+          <legend className="px-1 text-content-muted">Open notes from the reviews, sent with the rework</legend>
+          {notes.map((n) => (
+            <label key={key(n)} data-open-note className="flex cursor-pointer items-start gap-2 py-0.5">
+              <input type="checkbox" className="mt-0.5" checked={!unticked.has(key(n))}
+                onChange={() => setUnticked((was) => { const next = new Set(was); if (!next.delete(key(n))) next.add(key(n)); return next })} />
+              <span><b>{n.role}</b>: {n.text}</span>
+            </label>
+          ))}
+        </fieldset>
       )}
-    </Head>
+      <Facts j={j} />
+    </Pane>
   )
 }
 

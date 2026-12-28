@@ -1,6 +1,7 @@
 import { fireEvent, waitFor } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { fakeServer, find, job, renderApp, writes } from '@/test/server'
+import type { Board } from '@/lib/types'
 
 afterEach(() => { vi.unstubAllGlobals(); history.replaceState(null, '', '/') })
 
@@ -182,6 +183,24 @@ describe('the repo card', () => {
     expect(open).toHaveClass('w-full', 'bg-brand')
     expect(r.$('[data-epic="I-1"] [data-implement]')).toBeNull()
     expect(await find('[data-epic="I-1"] [data-feature="1"]')).toHaveAttribute('data-state', 'in session')
+  })
+
+  // Spec 40, U1: Not yet keeps the session open; the next feature can start all the same, as before it.
+  it('offers the next feature while the last one has only Not yet specs, and not while one is undecided', async () => {
+    const b: Board = board()
+    b.ideas.push({ id: 'I-2', text: 'Add a todo', status: 'drafting', target: 'sim/todo', from: 'I-1', feature: 'Add a todo' })
+    b.jobs.push(job('J-9', 'backlog', { idea: 'I-2' }))
+    let undecided = 2
+    fakeServer({
+      'GET /api/sessions': () => [{ id: 'S-2', idea: 'I-2', from: 'I-1', feature: 'Add a todo', text: 'Add a todo', target: 'sim/todo', status: 'idle', phase: { name: 'specs', undecided } }],
+      'GET /api/ideas/I-1/product': product(2, ['I-2', null]),
+    }, b)
+    const r = renderApp()
+    fireEvent.click(await find('[data-view="epics"]'))
+    expect(await find('[data-epic="I-1"] [data-feature-open]')).toHaveTextContent('S-2 is working on Add a todo')
+    undecided = 1
+    await waitFor(() => expect(r.$('[data-epic="I-1"] [data-implement]')).toHaveTextContent('Implement Share a list'), { timeout: 5000 })
+    expect(r.$('[data-epic="I-1"] [data-feature-open]')).toBeNull()
   })
 
   it('says why when PRODUCT.md cannot be read, and offers Dismiss only', async () => {
