@@ -1,7 +1,7 @@
 # 45: The factory recovers from a failed deploy that is not the job's fault
 
-**Status:** drafted 2026-12-28, not grilled. **Branch:** `docs/45-recover-failed-deploys` (the draft). **Depends on:** 41 (when a canary runs),
-43 (passes). Everything under "Proposed" is a recommendation to settle in the grill.
+**Status:** grilled 2026-12-28 (R1 to R7 below), not built. **Branch:** `docs/45-recover-failed-deploys` (the draft). **Depends on:** 41 (when a
+canary runs), 43 (passes).
 
 ## Why
 
@@ -17,34 +17,39 @@ J-070 (2026-12-28) was the live proof of spec 43. Its app work needed nobody, an
 
 From the first deploy to a working preview took 91 minutes; the clean attempt took 13. None of it was about the app.
 
-## Proposed
+## Decisions (grilled 2026-12-28)
 
-**1. Tear down before a retry that cannot work.** When an attempt fails with "already exists" and the job's preview has never been up,
-`factory deploy` runs the job's `destroy` before the next attempt, and gives the failed attempt back. No canary runs for it. A preview that was up
-is never torn down this way: it may hold what a human is looking at.
+| | Question | Decision |
+| --- | --- | --- |
+| R1 | When may the factory tear a preview down and retry without asking? | Only when all four conditions under "To build" hold. The draft's "already exists, and never up" was too loose |
+| R2 | Does the failed attempt count towards the five? | Yes. R1 allows one teardown a round, so it costs at most one, and each attempt keeps its own number and log |
+| R3 | Run a timed-out canary once more? | Not now. A timeout has failed one canary's deploy (#64) in 63 logs, and with R1 J-070 would not have run it. Reopen if a second one times out |
+| R4 | A shorter limit on the user flow step? | 5 minutes, down from 20, in a template-projects PR of its own, now. The step took 5 to 22 s in the 27 good runs read from GitHub |
+| R5 | Retry a teardown that meets Entra's 404 at once? | Not now. New apps have the fix (template-projects PR #33), it blocks no job, and `sweep` retries it. Reopen if an app with the new order still hits it |
+| R6 | Order | 45, then 44, 33, 35 |
+| R7 | A second review of commits made after the reviews? | No. The approver must already read each one, and escalates any that changes application behaviour (`factory/plugin/agents/approver.md`) |
 
-**2. One canary timeout is not a verdict.** A canary that fails on a timeout (`context deadline exceeded`, `timed out`) runs once more after its
-teardown. Only a second failure blocks the job. Any other failure blocks at once, as today.
+## To build
 
-**3. A shorter limit on the user flow step.** In the template, `msgraph_resource_action.user_flow_link` may take 20 minutes. It took 6 s and 22 s in
-J-070. The longest good run in the logs we still have decides the new limit.
+**In the factory: one teardown before a retry that cannot work.** After a failed attempt, `factory deploy` takes the job's preview down and makes the
+next attempt in the same call, when all of these hold:
 
-**4. A teardown that meets Entra's 404 is tried again by itself.** `sweep` already retries a failed teardown, when the runner drains or the
-server starts. Proposed: for this error only, retry at once, one time, before the board says it failed.
+1. The log has Terraform's own error: `a resource with the ID "..." already exists - to be managed via Terraform this resource needs to be imported
+   into the State`. Other "already exists" errors do not count, such as a flag's row (J-051).
+2. That ID is in the job's own resource group, `rg-<project>-j<NNN>`.
+3. The preview has not been up since its last teardown: `deploy.appliedAt` is empty. `destroy` clears it from now on; today it does not.
+4. No automatic teardown has been made in this round. The `deploy` record keeps the round of the last one. Without this, a resource the
+   template declares twice would loop.
 
-## Not proposed: a second review of late commits
+Then:
 
-J-070's evaluation asked for commits made after the reviews to go back to a reviewer. The approver must already read each one, and escalates any that
-changes application behaviour (`factory/plugin/agents/approver.md`). It did so for J-070's four lines of Terraform. Proposed: leave it.
+- The attempt counts and is logged like any other failure, and a `note` event says what was left behind and that the preview is being taken down.
+- No canary runs for it.
+- After a fifth attempt nothing is torn down: the job is blocked, as today.
+- When the teardown itself fails, the failed attempt is handled as today: a canary if one is due, then the devops agent.
 
-## To settle in the grill
-
-1. Is "already exists, and never up" narrow enough to delete without asking?
-2. Does the torn-down attempt count towards the five?
-3. A second canary costs about 12 minutes, up to 28 if it hangs again. Worth it before a human is asked?
-4. Is 3 a template PR of its own, now, rather than part of this spec?
-5. Is 4 worth building, if new apps no longer meet the 404? Existing apps do until their `IaC/` is changed.
-6. Order: proposed before 44, since each failed deploy costs a stop.
+**In template-projects, its own PR:** `create = "5m"` on `msgraph_resource_action.user_flow_link` in `IaC/auth.entra-external.tf`. A canary is
+already due before the next new app's first deploy, and covers this too. Apps that exist keep 20 minutes.
 
 ## Out of scope
 
@@ -54,6 +59,9 @@ taskgantt itself, which are a job of its own.
 ## Done when
 
 - A job whose first deploy leaves something behind reaches its preview with no human, in a test against the stubs, seen red first.
-- A canary that times out once and then passes blocks no job; one that fails twice, or fails for another reason, does.
-- A preview that was up is never torn down by a retry, with a test that tries.
+- Tests try each condition alone, and nothing is torn down: another "already exists" error, a resource outside the job's group, a preview that was
+  up, and a second time in the round.
+- A preview that was up, was torn down and is then half-made again is recovered.
+- A teardown that fails leaves the attempt to today's handling.
 - The contract says all of it, before the code.
+- The template's limit is 5 minutes, and a canary has passed with it.
