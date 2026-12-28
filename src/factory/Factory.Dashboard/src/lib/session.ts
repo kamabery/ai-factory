@@ -11,11 +11,11 @@ const REPO_STEPS = ['grill', 'prototype', 'scaffold', 'review', 'merged'] as con
 export type Step = { key: Phase['name']; label: string; state: 'done' | 'now' | 'todo' }
 
 /**
- * The new-repo stepper: Brief → Scaffold (J-NNN) → Specs → Build, or a repo session's Grill → Scaffold → Review → Merged,
+ * The stepper: Brief → Scaffold (J-NNN, a new repo only) → Specs → Build, or a repo session's Grill → Scaffold → Review → Merged,
  * with Prototype after the first when the session has one (spec 30: in its phase, or approved).
  */
-export function phaseSteps(phase: Phase, bootstrap?: string | null, repo = false, prototype = false): Step[] {
-  const steps: readonly Phase['name'][] = (repo ? REPO_STEPS : STEPS).filter((k) => prototype || k !== 'prototype')
+export function phaseSteps(phase: Phase, bootstrap?: string | null, repo = false, prototype = false, scaffold = true): Step[] {
+  const steps: readonly Phase['name'][] = (repo ? REPO_STEPS : STEPS).filter((k) => (prototype || k !== 'prototype') && (scaffold || k !== 'scaffold'))
   const at = steps.indexOf(phase.name)
   return steps.map((key, i) => ({
     key,
@@ -67,15 +67,21 @@ export function waitingText(phase: Phase, s: Waiting): string {
   }
 }
 
-/** The session card's one line: where the session is, or whose turn it is. */
-export function cardState(x: Pick<SessionSummary, 'status' | 'phase' | 'notices' | 'bootstrap'>): string {
+/** The session card's one line: where the session is, or whose turn it is. `prototype`: it had one, now approved. */
+export function cardState(x: Pick<SessionSummary, 'status' | 'phase'>, prototype = false): string {
   const p = x.phase
   if (p?.name === 'scaffold') return p.stage === 'ready' ? 'Ready: merge the scaffold' : `waiting for bootstrap ${p.job} (${stageText(p.stage)})`
   if (p?.name === 'review') return 'Ready: merge the scaffold'
   if (p?.name === 'merged') return 'start a feature'
-  if (x.status === 'running') return p?.name === 'specs' && x.bootstrap ? 'writing specs' : p?.name === 'prototype' ? 'designing the prototype' : 'Claude is working'
-  if (p?.name === 'specs' && x.notices?.['specs-ready']) return 'specs ready to approve'
+  if (x.status === 'running') return p?.name === 'specs' && !p.undecided ? `${prototype ? 'prototype approved, ' : ''}writing the specs` : p?.name === 'prototype' ? 'designing the prototype' : 'Claude is working'
+  if (p?.name === 'specs' && p.undecided) return `${p.undecided === 1 ? 'spec' : 'specs'} ready to approve`
   return 'your turn'
+}
+
+/** What approving a prototype does to its card: it leaves Prototype for Ideas, which without a word reads as a rejection (J-070). */
+export function prototypeApproved(x: Pick<SessionSummary, 'bootstrap' | 'kind'>): string {
+  return `Prototype approved. The card is in Ideas now${x.kind === 'repo' ? ', until the scaffold is merged.'
+    : x.bootstrap ? ': the specs come once the scaffold is merged.' : ': Claude writes the specs there, then you approve them.'}`
 }
 
 /** The two moments a new-repo session tells the human about (contract, "Advancing and notices"). */

@@ -115,6 +115,40 @@ test.describe('the board layout', () => {
   });
 });
 
+// Spec 40, U4: the job window is laid out as the session window is.
+test.describe('the job window', () => {
+  const spec = `# Spec: Search\n\n${Array.from({ length: 60 }, (_, i) => `- [ ] AC${i}: what matched is highlighted in each result`).join('\n')}`;
+  async function open(page: Page) {
+    await serve(page, { jobs: [j('J-3', 'ready', { reviews: pass, deploy: up, pr: { number: 3, url: 'https://github.com/sim/sandbox/pull/3' }, gate: { build: '0', test: '0' } })] });
+    await page.route('**/state/jobs/J-3/spec.md', (r) => r.fulfill({ body: spec }));
+    await page.goto('/');
+    await page.locator('[data-card="J-3"] .title').click();
+    await page.locator('[data-tab="spec"]').click();
+    await expect(page.locator('[data-act]')).toContainText('AC59');
+  }
+  for (const [width, height] of [[1280, 720], [1500, 900], [1920, 1080]]) {
+    test(`shows the spec beside its facts, with every button in sight, at ${width} px`, { tag: '@smoke' }, async ({ page }) => {
+      await page.setViewportSize({ width, height });
+      await open(page);
+      for (const id of ['#preview-btn', '#pr-btn', '#merge-btn', '#discard-btn', '#rework-note', '#rework-btn', '#modal [data-gate]', '#modal [data-cost]'])
+        await expect(page.locator(id), id).toBeInViewport({ ratio: 1 });
+      const main = (await page.locator('[data-act]').boundingBox())!, side = (await page.locator('#modal aside').boundingBox())!;
+      expect(side.x).toBeGreaterThanOrEqual(main.x + main.width - 1);
+      expect(main.height).toBeGreaterThan(height * 0.6);
+      expect(await page.locator('#modal').evaluate((m) => [m, ...m.querySelectorAll('*')].some((e) => /auto|scroll/.test(getComputedStyle(e).overflowX) && e.scrollWidth > e.clientWidth + 1))).toBe(false);
+    });
+  }
+
+  test('is one page on a phone, its buttons before the spec', async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await open(page);
+    await expect(page.locator('#merge-btn')).toBeInViewport({ ratio: 1 });
+    expect((await page.locator('#modal aside').boundingBox())!.y).toBeLessThan((await page.locator('[data-act]').boundingBox())!.y);
+    await page.locator('[data-act] li').last().scrollIntoViewIfNeeded();
+    await expect(page.locator('[data-act] li').last()).toBeInViewport();
+  });
+});
+
 test.describe('the session window', () => {
   const text = 'A todo app that is organized into projects';
   const long = 'Which of these should the Gantt chart show when a task was blocked and then went back to In progress? ';

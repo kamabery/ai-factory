@@ -3,7 +3,7 @@ import type { ReactNode } from 'react'
 import { useUi } from '@/app/ui'
 import { Button } from '@/components/ui/button'
 import { cn } from '@/lib/cn'
-import { IdeaModal } from './IdeaModal'
+import { IdeaWindow } from './IdeaModal'
 import { JobModal } from './JobModal'
 import { NewSession } from './NewSession'
 import { SessionModal } from './SessionModal'
@@ -29,9 +29,9 @@ export function Modal() {
       {open && (
         <section id="modal" role="dialog" aria-modal="true" aria-label="Details"
           className={cn('flex h-[95vh] flex-col overflow-hidden rounded-surface border border-border-subtle bg-surface-raised text-content shadow-overlay',
-            open.kind === 'session' ? 'w-[min(1480px,95vw)] md:h-[92vh]' : 'w-[min(1200px,95vw)] md:h-[90vh]')}>
+            open.kind === 'session' || open.kind === 'job' ? 'w-[min(1480px,95vw)] md:h-[92vh]' : 'w-[min(1200px,95vw)] md:h-[90vh]')}>
           {open.kind === 'job' && <JobModal key={key} id={open.id!} focusRework={!!open.focusRework} />}
-          {open.kind === 'idea' && <IdeaModal key={key} id={open.id!} />}
+          {open.kind === 'idea' && <IdeaWindow key={key} id={open.id!} />}
           {open.kind === 'session' && <SessionModal key={key} id={open.id!} />}
           {open.kind === 'new-session' && <NewSession key={key} />}
         </section>
@@ -82,13 +82,13 @@ export function Tabs({ tabs, tab, onTab }: { tabs: string[]; tab: string; onTab:
 
 /**
  * A window in two (spec 37, option A): `main`, and `side` to its right. Each scrolls on its own; on a phone they are one
- * page with one scroll.
+ * page with one scroll, `main` first unless `sideFirst`.
  */
-export function Split({ main, side }: { main: ReactNode; side: ReactNode }) {
+export function Split({ main, side, sideFirst }: { main: ReactNode; side: ReactNode; sideFirst?: boolean }) {
   return (
-    <div id="m-body" className="min-h-0 flex-1 max-md:overflow-y-auto md:grid md:grid-cols-[minmax(0,1fr)_minmax(320px,400px)]">
-      <div className="flex min-h-0 min-w-0 flex-col" data-act>{main}</div>
-      <aside className="flex min-h-0 min-w-0 flex-col border-border-subtle bg-surface-sunken max-md:border-t md:border-l">{side}</aside>
+    <div id="m-body" className={cn('min-h-0 flex-1 max-md:overflow-y-auto md:grid md:grid-cols-[minmax(0,1fr)_minmax(320px,400px)]', sideFirst && 'max-md:flex max-md:flex-col')}>
+      <div className={cn('flex min-h-0 min-w-0 flex-col', sideFirst && 'max-md:shrink-0')} data-act>{main}</div>
+      <aside className={cn('flex min-h-0 min-w-0 flex-col border-border-subtle bg-surface-sunken md:border-l', sideFirst ? 'max-md:order-first max-md:shrink-0 max-md:border-b' : 'max-md:border-t')}>{side}</aside>
     </div>
   )
 }

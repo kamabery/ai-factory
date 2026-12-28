@@ -13,8 +13,9 @@ public sealed record ToolAnswer(string Text, bool IsError = false);
 /// and factory/templates; submit_specs and revise_spec writing ideas/&lt;I&gt;/; and the UI tools, which record
 /// <c>pending</c> and end the turn. One instance serves one turn: after a UI tool, every call is refused.
 /// </summary>
+/// <param name="editSpec">Replaces a backlog job's spec with a file's text; throws when the job has left backlog.</param>
 /// <param name="board">The board, read when a rule needs it (spec 30: approved prototypes); an empty one when not given.</param>
-public sealed partial class IdeaTools(IdeaFiles files, string session, Func<JsonObject>? board = null)
+public sealed partial class IdeaTools(IdeaFiles files, string session, Func<JsonObject>? board = null, Action<string, string>? editSpec = null)
 {
     public static readonly string[] UiTools = ["ask_questions", "propose_scaffold", "submit_brief", "submit_product", "submit_prototype"];
     private static readonly HashSet<string> Skip = new(StringComparer.OrdinalIgnoreCase) { ".git", "node_modules", "bin", "obj", ".vs" };
@@ -49,7 +50,7 @@ public sealed partial class IdeaTools(IdeaFiles files, string session, Func<Json
                 ("pattern", Str()), ("path", Str("folder to search, default the target root")), ("glob", Str("file name filter such as *.cs"))), "pattern")),
             Tool("submit_specs", "Write the specs for the confirmed brief: 1-5 of them, k = 1..N, each the full markdown starting with \"# Spec: <title>\". Only after the brief is confirmed.",
                 Schema(Obj(("specs", Obj(("type", "array"), ("items", spec)))), "specs")),
-            Tool("revise_spec", "Replace spec k (not yet decided by the human) with new full markdown.", Schema(Obj(("k", Obj(("type", "integer"))), ("markdown", Str())), "k", "markdown")),
+            Tool("revise_spec", "Replace spec k (not yet approved or rejected by the human) with new full markdown.", Schema(Obj(("k", Obj(("type", "integer"))), ("markdown", Str())), "k", "markdown")),
             Tool("write_prototype", "Prototype phase only (the confirmed brief or product says '- Prototype: yes'): write the whole prototype, replacing the last one. 1-20 files, index.html first, .html/.css/.js/.svg/.json, 1 MiB in all, fake data inline, nothing loaded over the network.",
                 Schema(Obj(("files", Obj(("type", "array"), ("items", Schema(Obj(("path", Str("relative, such as index.html or css/app.css")), ("content", Str())), "path", "content"))))), "files")),
             Tool("ask_questions", "Ask the human 1-4 questions in one round, each with 2-4 options. Ends your turn; the answers come back as the next message.",
@@ -276,7 +277,9 @@ public sealed partial class IdeaTools(IdeaFiles files, string session, Func<Json
         var k = Number(input["k"]);
         var entry = (s["specs"] as JsonArray ?? []).OfType<JsonObject>().FirstOrDefault(e => Number(e["k"]) == k)
             ?? throw new FactoryException($"there is no spec {Text(input["k"])}");
-        if (Text(entry["decision"]) is { Length: > 0 } d) throw new FactoryException($"spec {Text(input["k"])} is already decided ({d})");
+        // Not yet: the spec is a backlog job, and the conversation stays open to change it (spec 40, U1).
+        var waiting = Text(entry["decision"]) == "backlog" ? Text(entry["job"]) : null;
+        if (waiting is null && Text(entry["decision"]) is { Length: > 0 } d) throw new FactoryException($"spec {Text(input["k"])} is already decided ({d})");
         var md = Text(input["markdown"]);
         if (Title(md) is not { } title) throw new FactoryException("the new markdown has no '# Spec: <title>' line");
         RequireClearScope(md!);
@@ -288,6 +291,12 @@ public sealed partial class IdeaTools(IdeaFiles files, string session, Func<Json
             .Select(e => (K: Text(e["k"]), Markdown: Number(e["k"]) == k ? md! : files.Text(Path.Combine(idea, $"spec-{(int)Number(e["k"])}.md")) ?? "")).ToList();
         RequireHome(s, set.Select(x => x.Markdown));
         RequireDesign(s, set);
+        if (waiting is not null)
+        {
+            var draft = Path.Combine(files.Dir(session), "revised-spec.md");
+            files.WriteText(draft, md + Environment.NewLine);
+            (editSpec ?? throw new FactoryException($"spec {Text(input["k"])} is {waiting} now"))(waiting, draft);
+        }
         files.WriteText(Path.Combine(Home, "ideas", Text(s["idea"]) ?? "", $"spec-{(int)k}.md"), md + Environment.NewLine);
         entry["title"] = title;
         files.SaveSession(session, s);

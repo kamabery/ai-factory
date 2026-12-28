@@ -18,15 +18,18 @@ public class SessionPhaseTests
     [InlineData("""{"idea":"I-1","bootstrap":"J-1"}""", """[{"id":"J-1","stage":"ready","pr":{"number":3,"url":"u"}}]""",
         """{"name":"scaffold","job":"J-1","stage":"ready","pr":{"number":3,"url":"u"}}""")]
     // Merged, or purged off the board since: the specs, until every one is decided.
-    [InlineData("""{"idea":"I-1","bootstrap":"J-1"}""", """[{"id":"J-1","stage":"done"}]""", """{"name":"specs"}""")]
-    [InlineData("""{"idea":"I-1","bootstrap":"J-1"}""", "[]", """{"name":"specs"}""")]
-    [InlineData("""{"idea":"I-1","specs":[{"k":1,"decision":"approved","job":"J-2"},{"k":2}]}""", """[{"id":"J-2","stage":"build"}]""", """{"name":"specs"}""")]
+    [InlineData("""{"idea":"I-1","bootstrap":"J-1"}""", """[{"id":"J-1","stage":"done"}]""", """{"name":"specs","undecided":0}""")]
+    [InlineData("""{"idea":"I-1","bootstrap":"J-1"}""", "[]", """{"name":"specs","undecided":0}""")]
+    [InlineData("""{"idea":"I-1","specs":[{"k":1,"decision":"approved","job":"J-2"},{"k":2}]}""", """[{"id":"J-2","stage":"build"}]""", """{"name":"specs","undecided":1}""")]
     // Every spec decided, every one rejected: nothing reached the board, so still the specs.
-    [InlineData("""{"idea":"I-1","specs":[{"k":1,"decision":"rejected"}]}""", "[]", """{"name":"specs"}""")]
+    [InlineData("""{"idea":"I-1","specs":[{"k":1,"decision":"rejected"}]}""", "[]", """{"name":"specs","undecided":0}""")]
+    // Not yet is not decided (spec 40, U1): the session is still on its specs.
+    [InlineData("""{"idea":"I-1","specs":[{"k":1,"decision":"approved","job":"J-2"},{"k":2,"decision":"backlog","job":"J-3"}]}""",
+        """[{"id":"J-2","stage":"build"},{"id":"J-3","stage":"backlog"}]""", """{"name":"specs","undecided":1}""")]
     // Every spec decided and some on the board: the build, with those jobs as the board has them.
     [InlineData("""{"idea":"I-1","bootstrap":"J-1","specs":[{"k":1,"decision":"approved","job":"J-2"},{"k":2,"decision":"rejected"},{"k":3,"decision":"backlog","job":"J-3"}]}""",
-        """[{"id":"J-1","stage":"done"},{"id":"J-2","stage":"review","title":"Tag","pr":null,"deploy":{"status":"up"}},{"id":"J-3","stage":"backlog","title":"Filter"}]""",
-        """{"name":"build","jobs":[{"id":"J-2","title":"Tag","stage":"review","pr":null,"deploy":{"status":"up"}},{"id":"J-3","title":"Filter","stage":"backlog","pr":null,"deploy":null}]}""")]
+        """[{"id":"J-1","stage":"done"},{"id":"J-2","stage":"review","title":"Tag","pr":null,"deploy":{"status":"up"}},{"id":"J-3","stage":"approved","title":"Filter"}]""",
+        """{"name":"build","jobs":[{"id":"J-2","title":"Tag","stage":"review","pr":null,"deploy":{"status":"up"}},{"id":"J-3","title":"Filter","stage":"approved","pr":null,"deploy":null}]}""")]
     // A New repo session (spec 22): grill, scaffold, review (ready to merge), merged (done, or purged since).
     [InlineData("""{"kind":"repo","status":"running"}""", "[]", """{"name":"grill"}""")]
     [InlineData("""{"kind":"repo","idea":"I-1","bootstrap":"J-1"}""", """[{"id":"J-1","stage":"build"}]""", """{"name":"scaffold","job":"J-1","stage":"build","pr":null}""")]

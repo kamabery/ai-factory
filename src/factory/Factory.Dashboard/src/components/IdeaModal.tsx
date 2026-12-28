@@ -1,8 +1,9 @@
 import { useEffect, useState } from 'react'
+import { useQuery } from '@tanstack/react-query'
 import { useData } from '@/app/data'
 import { useUi } from '@/app/ui'
 import { Button } from '@/components/ui/button'
-import { getText } from '@/lib/api'
+import { api, getJson, getText } from '@/lib/api'
 import { md } from '@/lib/markdown'
 import { Actions, Body, CloseButton, FlagBox, Head, Md, SubMeta, Tabs, Title } from './Modal'
 import { OutputPane } from './OutputPane'
@@ -13,10 +14,22 @@ function SpecText({ id }: { id: string }) {
   return <Md html={md(text)} data-idea-spec />
 }
 
-/** An idea card opens its specs waiting for approval, its brief, and the spec-writer's output (contract, "Dashboard API"). */
-export function IdeaModal({ id }: { id: string }) {
-  const { board } = useData()
-  const { abandon, move, moving, openModal } = useUi()
+/** One window for an idea (spec 40): its conversation when it has one, else what is known of it. */
+export function IdeaWindow({ id }: { id: string }) {
+  const { openModal } = useUi()
+  const { data, isPending } = useQuery({ queryKey: ['idea-session', id], queryFn: () => getJson<{ id: string | null }>(`/api/ideas/${id}/session`), retry: false, staleTime: 0, gcTime: 0 })
+  const session = data?.id
+  useEffect(() => { if (session) openModal('session', session) }, [session, openModal])
+  return isPending || session ? <Head><CloseButton /><Title>{id}</Title></Head> : <IdeaModal id={id} />
+}
+
+/**
+ * An idea with no conversation, such as one from the CLI: its specs waiting for approval, its brief, and the spec-writer's
+ * output (contract, "Dashboard API"). Talk to Claude starts one that knows them.
+ */
+function IdeaModal({ id }: { id: string }) {
+  const { board, config } = useData()
+  const { abandon, move, moving, openModal, refresh, toast } = useUi()
   const [picked, setTab] = useState<string | null>(null)
   const [brief, setBrief] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
@@ -27,6 +40,14 @@ export function IdeaModal({ id }: { id: string }) {
   const tabs = [...specs, ...(brief || specs.length === 0 ? ['brief'] : []), 'output']
   const tab = picked && tabs.includes(picked) ? picked : tabs[0]
   const spec = specs.includes(tab) ? tab : null
+  const canTalk = idea?.status === 'drafting' && !idea.kind && !!brief && config.enabled
+  const talk = async () => {
+    setBusy(true)
+    const r = await api('POST', `/api/ideas/${id}/session`)
+    if (!r.ok) { toast(r.message || 'refused', true); setBusy(false); return }
+    openModal('session', r.message)
+    await refresh()
+  }
   const canAbandon = idea && ['waiting', 'drafting', 'failed'].includes(idea.status)
   return (
     <>
@@ -39,10 +60,11 @@ export function IdeaModal({ id }: { id: string }) {
               {idea.id} · {idea.status}{idea.target && <> · target <code>{idea.target}</code></>}{idea.jobs?.length ? ` · ${idea.jobs.join(', ')}` : ''}
             </SubMeta>
             {idea.reason && <FlagBox>{idea.reason}</FlagBox>}
-            {(spec || canAbandon) && (
+            {(spec || canAbandon || canTalk) && (
               <Actions>
                 {spec && <Button id="idea-approve-btn" disabled={moving.has(spec)} onClick={() => move(spec, 'approved')}>{moving.has(spec) ? 'Approving…' : `Approve ${spec}`}</Button>}
                 {spec && <Button id="idea-edit-btn" variant="secondary" onClick={() => openModal('job', spec)}>Edit</Button>}
+                {canTalk && <Button id="idea-talk-btn" variant="secondary" disabled={busy} onClick={talk}>Talk to Claude</Button>}
                 {canAbandon && <Button id="idea-abandon-btn" variant={spec ? 'secondary' : 'danger'} disabled={busy} onClick={() => { setBusy(true); abandon(idea.id, true) }}>Abandon{spec ? ' idea' : ''}</Button>}
               </Actions>
             )}

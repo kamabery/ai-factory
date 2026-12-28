@@ -9,6 +9,34 @@ afterEach(() => vi.unstubAllGlobals())
 const open = async (id: string) => { fireEvent.click(await find(`[data-card="${id}"]`)); return find('#modal') }
 const tab = (name: string) => fireEvent.click(document.querySelector(`[data-tab="${name}"]`)!)
 
+// Spec 40, U4: option A, as the session window. What it says is on the left; the facts and what you can do, on the right.
+describe('the job window', () => {
+  it('is in two: the tab on the left, the reviews, checks, cost and buttons on the right', async () => {
+    fakeServer({ 'GET /state/jobs/J-5/spec.md': '# Spec: Tags' }, { jobs: [job('J-5', 'ready', {
+      reviews: { security: 'PASS', code: 'PASS', ux: 'PASS', ui: 'CHANGES' }, sre: 'PASS', gate: { build: '0', test: '1', sha: 'abcdef123' }, costUsd: 3.42, durationMs: 2250000,
+      pr: { number: 3, url: 'https://gh/pr/3' } })], ideas: [] })
+    const { $, $$ } = renderApp()
+    fireEvent.click(await find('[data-card="J-5"] .title'))
+    fireEvent.click(await find('[data-tab="spec"]'))
+    await waitFor(() => expect($('[data-act]')).toHaveTextContent('Spec: Tags'))
+    const side = $('#modal aside')!
+    expect($$('#modal aside [data-review-fact]').map((x) => x.textContent)).toEqual(['security: passed', 'code: passed', 'ux: passed', 'ui: asked for changes', 'sre: passed'])
+    expect(side.querySelector('[data-gate]')).toHaveTextContent('build=0 test=1 · abcdef1')
+    expect(side.querySelector('[data-cost]')).toHaveTextContent('$3.42 · 37m 30s')
+    expect([...side.querySelectorAll('[data-bar] button, [data-bar] a')].map((x) => x.id)).toEqual(['pr-btn', 'merge-btn', 'discard-btn', 'rework-btn'])
+    expect($('#m-head #merge-btn')).toBeNull()
+  })
+
+  it('has no bar when there is nothing to do', async () => {
+    fakeServer({}, { jobs: [job('J-5', 'build')], ideas: [] })
+    const { $ } = renderApp()
+    fireEvent.click(await find('[data-card="J-5"] .title'))
+    await find('#modal aside')
+    expect($('#modal [data-bar]')).toBeNull()
+    expect($('#modal [data-cost]')).toHaveTextContent('Nothing yet')
+  })
+})
+
 describe('a backlog card', () => {
   const spec = '# Spec: J-5\n\n## Acceptance criteria\n- [ ] AC1'
 
@@ -101,7 +129,8 @@ describe('a ready card', () => {
     })
     const { $ } = renderApp()
     await open('J-2')
-    expect($('.sub-meta')).toHaveTextContent('J-2 · ready · round 1 · from I-1 · $0.84 · 190s')
+    expect($('.sub-meta')).toHaveTextContent('J-2 · ready · round 1 · target sim/sandbox · PR #3 · from the idea I-1')
+    expect($('#modal [data-cost]')).toHaveTextContent('$0.84 · 3m 10s')
     expect($('[data-gate]')).toHaveTextContent('build=0 test=0 · abcdef1')
     expect($('[data-flagbox]')).toHaveTextContent('needs your decision')
     expect($('[data-flagbox] strong')).toHaveTextContent('Verify first')
@@ -350,6 +379,41 @@ describe('an idea card', () => {
     const { $ } = renderApp()
     fireEvent.click(await find('[data-spec="J-5"] [data-spec-open]'))
     await waitFor(() => expect($('#spec-editor')).toBeInTheDocument())
+  })
+
+  // Spec 40, U3: an idea with no conversation starts one that knows its brief and specs.
+  it('Talk to Claude starts its session and opens it; without a brief there is no button', async () => {
+    const calls = fakeServer({ ...waiting, 'GET /state/ideas/I-3/brief.md': '# Brief', 'GET /api/ideas/I-3/session': { id: null },
+      'POST /api/ideas/I-3/session': { ok: true, message: 'S-7' }, 'GET /state/sessions/S-7/session.json': { id: 'S-7', idea: 'I-3', text: 'Overdue count', status: 'running' },
+      'GET /state/sessions/S-7/chat.json': { messages: [] } },
+      { jobs: [job('J-5', 'backlog', { idea: 'I-3' })], ideas: [idea, { ...idea, id: 'I-4', jobs: [] }] })
+    const { $ } = renderApp()
+    fireEvent.click(await find('[data-idea="I-4"] .title'))
+    await waitFor(() => expect($('[data-brief]')).toHaveTextContent('(no brief)'))
+    expect($('#idea-talk-btn')).toBeNull()
+    fireEvent.click($('#modal .close')!)
+    fireEvent.click($('[data-idea="I-3"] .title')!)
+    fireEvent.click(await find('#idea-talk-btn'))
+    expect(await find('#modal [data-log]')).toBeInTheDocument()
+    await waitFor(() => expect($('.sub-meta')).toHaveTextContent('S-7 · I-3'))
+    expect(writes(calls).map((c) => [c.method, c.url])).toEqual([['POST', '/api/ideas/I-3/session']])
+  })
+
+  // U2: the card has left Ideas, and the job still leads to what it came from.
+  it('a job links to its idea, which opens as its conversation when it has one', async () => {
+    fakeServer({ 'GET /api/ideas/I-3/session': { id: 'S-7' }, 'GET /state/sessions/S-7/session.json': { id: 'S-7', idea: 'I-3', text: 'Overdue count', status: 'closed' },
+      'GET /state/sessions/S-7/chat.json': { messages: [{ role: 'user', content: 'p' }, { role: 'assistant', content: [{ type: 'text', text: 'What is late?' }] }] } },
+      { jobs: [job('J-5', 'build', { idea: 'I-3' }), job('J-6', 'build')], ideas: [{ ...idea, status: 'done' }] })
+    const { $ } = renderApp()
+    fireEvent.click(await find('[data-card="J-6"] .title'))
+    await find('#modal [data-act]')
+    expect($('[data-from-idea]')).toBeNull()
+    fireEvent.click($('#modal .close')!)
+    fireEvent.click($('[data-card="J-5"] .title')!)
+    const from = await find('[data-from-idea]')
+    expect(from).toHaveTextContent('from the idea I-3')
+    fireEvent.click(from)
+    await waitFor(() => expect($('#modal [data-log]')).toHaveTextContent('What is late?'))
   })
 
   it('with no brief says so, and a done idea cannot be abandoned', async () => {

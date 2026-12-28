@@ -33,9 +33,12 @@ public static class SessionPhase
             return new() { ["name"] = "scaffold", ["job"] = BoardFile.Str(boot, "id"), ["stage"] = BoardFile.Str(boot, "stage"), ["pr"] = boot["pr"]?.DeepClone() };
 
         var specs = (session["specs"] as JsonArray ?? []).OfType<JsonObject>().ToList();
-        if (specs.Count == 0 || specs.Any(s => string.IsNullOrEmpty(BoardFile.Str(s, "decision")))) return new() { ["name"] = "specs" };
+        // Not yet is not decided (spec 40, U1): its job waits in backlog, and the conversation is still open.
+        var undecided = specs.Count(s => BoardFile.Str(s, "decision") is null or ""
+            || BoardFile.Str(s, "decision") == "backlog" && BoardFile.Str(Job(BoardFile.Str(s, "job")), "stage") == "backlog");
+        if (specs.Count == 0 || undecided > 0) return Specs(undecided);
         var built = specs.Select(s => Job(BoardFile.Str(s, "job"))).OfType<JsonObject>().ToList();
-        if (built.Count == 0) return new() { ["name"] = "specs" };
+        if (built.Count == 0) return Specs(undecided);
         return new()
         {
             ["name"] = "build",
@@ -46,6 +49,8 @@ public static class SessionPhase
             })]),
         };
     }
+
+    private static JsonObject Specs(int undecided) => new() { ["name"] = "specs", ["undecided"] = undecided };
 
     private static JsonObject Prototype(int files) => new() { ["name"] = "prototype", ["files"] = files };
 }

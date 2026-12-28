@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { cardState, doing, phaseSteps, sessionLog, waitingText, type Phase } from './session'
+import { cardState, doing, phaseSteps, prototypeApproved, sessionLog, waitingText, type Phase } from './session'
 
 const scaffold = (stage: string): Phase => ({ name: 'scaffold', job: 'J-2', stage, pr: null })
 
@@ -13,6 +13,8 @@ describe('the session stepper', () => {
     expect(phaseSteps({ name: 'build', jobs: [] }, 'J-2').map((s) => s.state)).toEqual(['done', 'done', 'done', 'now'])
     // Before the brief is confirmed there is no bootstrap yet.
     expect(phaseSteps({ name: 'brief' }, null)[1].label).toBe('Scaffold')
+    // An existing repo has nothing to scaffold (spec 40).
+    expect(phaseSteps({ name: 'specs' }, null, false, true, false).map((s) => `${s.label}:${s.state}`)).toEqual(['Brief:done', 'Prototype:done', 'Specs:now', 'Build:todo'])
   })
 
   it('says in plain text what each phase waits on', () => {
@@ -55,13 +57,28 @@ describe('the session card', () => {
     expect(cardState({ ...x, phase: scaffold('review') })).toBe('waiting for bootstrap J-2 (in review)')
     expect(cardState({ ...x, phase: scaffold('approved') })).toBe('waiting for bootstrap J-2 (approved)')
     expect(cardState({ ...x, phase: scaffold('ready') })).toBe('Ready: merge the scaffold')
-    expect(cardState({ ...x, status: 'running', phase: { name: 'specs' } })).toBe('writing specs')
-    expect(cardState({ ...x, phase: { name: 'specs' }, notices: { 'specs-ready': 't' } })).toBe('specs ready to approve')
+    expect(cardState({ ...x, status: 'running', phase: { name: 'specs', undecided: 0 } })).toBe('writing the specs')
+    expect(cardState({ ...x, phase: { name: 'specs', undecided: 2 } })).toBe('specs ready to approve')
+  })
+  // J-070: the card left Prototype for Ideas saying only "Claude is working", which read as a rejected prototype.
+  it('says the prototype was approved while the specs are written, on an existing repo too', () => {
+    const old = { ...x, bootstrap: null, newTarget: false }
+    expect(cardState({ ...old, status: 'running', phase: { name: 'specs', undecided: 0 } }, true)).toBe('prototype approved, writing the specs')
+    expect(cardState({ ...old, status: 'running', phase: { name: 'specs', undecided: 0 } })).toBe('writing the specs')
+    expect(cardState({ ...old, phase: { name: 'specs', undecided: 1 } }, true)).toBe('spec ready to approve')
+    // Claude asked something before writing any, or is changing one it wrote.
+    expect(cardState({ ...old, phase: { name: 'specs', undecided: 0 } }, true)).toBe('your turn')
+    expect(cardState({ ...old, status: 'running', phase: { name: 'specs', undecided: 1 } }, true)).toBe('Claude is working')
+  })
+  it('says where the card went when its prototype is approved', () => {
+    expect(prototypeApproved({ bootstrap: null })).toBe('Prototype approved. The card is in Ideas now: Claude writes the specs there, then you approve them.')
+    expect(prototypeApproved({ bootstrap: 'J-2' })).toBe('Prototype approved. The card is in Ideas now: the specs come once the scaffold is merged.')
+    expect(prototypeApproved({ bootstrap: 'J-2', kind: 'repo' })).toBe('Prototype approved. The card is in Ideas now, until the scaffold is merged.')
   })
   it('otherwise says whose turn it is', () => {
-    expect(cardState({ ...x, bootstrap: null, status: 'running', phase: { name: 'brief' } })).toBe('Claude is working')
-    expect(cardState({ ...x, bootstrap: null, phase: { name: 'brief' } })).toBe('your turn')
-    expect(cardState({ ...x, bootstrap: null })).toBe('your turn')
+    expect(cardState({ ...x, status: 'running', phase: { name: 'brief' } })).toBe('Claude is working')
+    expect(cardState({ ...x, phase: { name: 'brief' } })).toBe('your turn')
+    expect(cardState({ ...x })).toBe('your turn')
   })
 })
 

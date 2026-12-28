@@ -4,9 +4,9 @@ This turns the approved replatform roadmap (2026-10-23, revised 2026-11-08) into
 session can pick up one at a time. The rationale and the decisions table live in
 `C:\Users\kamab\.claude\plans\grill-me-on-the-silly-yao.md`; this folder is the work.
 
-## Where things stand (2026-12-24)
+## Where things stand (2026-12-28)
 
-**39 of the 45 specs in the run order are done.** Left: 43, fewer reworks, whose first part is merged and second built; the rest of 37 and 40, whose board and session window are merged; then 44, when to use `/code-review` (drafted); then 33, native app previews; then 35, the cloud release. The follow-ups come after it (Kurt, 2026-12-24).
+**39 of the 45 specs in the run order are done.** Left: 43, fewer reworks, merged, with its live job running (J-070); the rest of 37 and 40, built and not merged; then 44, when to use `/code-review` (drafted); then 33, native app previews; then 35, the cloud release. The follow-ups come after it (Kurt, 2026-12-24).
 
 ### Left to do, in order
 
@@ -14,8 +14,8 @@ session can pick up one at a time. The rationale and the decisions table live in
 | --- | --- | --- |
 | 1 | **A canary only when it can tell us something** ([41](41-canary-when-needed.md)): jobs build at once and prove themselves on their own preview; a canary runs before a new app's first deploy when the templates' infrastructure changed, or to explain a failed deploy | Done 2026-12-24 (PR #69), proven on J-068 |
 | 2 | **The telemetry check for an app whose main page is `/`** ([42](42-telemetry-check-home-page.md)): it names the API resource apart from the page, so an app needs no route only for the check | Merged 2026-12-24 (PR #70, and template-projects PR #32), proven on J-069 |
-| 3 | **Fewer reworks** ([43](43-fewer-reworks.md)): a job loops towards its intent, five passes unless set, before it comes to the human; both UI reviews hold a build to the prototype by one rule; a design spec always has `docs/DESIGN.md` in scope; a rework carries the open notes; and the app is used before the deploy | Grilled 2026-12-24. Part 1 merged (PR #71); part 2 (the app used locally before the deploy) built, not merged; then a live job |
-| 4 | **The windows, the rest** ([40](40-one-idea-one-window.md), U1 to U4): one card and one window per idea; the conversation stays open on "Not yet"; a session for an idea without one; jobs link back to their idea; the job window's new layout; then one real idea taken through it | Not started |
+| 3 | **Fewer reworks** ([43](43-fewer-reworks.md)): a job loops towards its intent, five passes unless set, before it comes to the human; both UI reviews hold a build to the prototype by one rule; a design spec always has `docs/DESIGN.md` in scope; a rework carries the open notes; and the app is used before the deploy | Merged 2026-12-28 (PRs #71 and #72, and template-projects PR #34); its live job, J-070, is running |
+| 4 | **The windows, the rest** ([40](40-one-idea-one-window.md), U1 to U4): one card and one window per idea; the conversation stays open on "Not yet"; a session for an idea without one; jobs link back to their idea; the job window's new layout; then one real idea taken through it | Built 2026-12-28 on `feature/40-job-window`, not merged |
 | 5 | **Where and when to use the `/code-review` skill** ([44](44-when-to-use-code-review.md)): a deeper review of a job before its deploy, held to a standard checklist of what to look for, which the user expands | Drafted 2026-12-28; to grill first |
 | 6 | **Native app previews** ([33](33-maui-previews.md)): a MAUI app's job is run on an Android emulator, and its build installs straight onto Kurt's phone, with no Play Store. Local board only: it needs an emulator | Drafted; to grill first |
 | 7 | **The cloud release** ([35](35-spec34-followups.md)), after everything else: one decision first (gates that need Docker, on a board without it), then the release image, the cloud root's apply, `@cloud`, and one live job that proves flags, events, the SRE agent and evals there | Not started |
@@ -73,7 +73,7 @@ are merged. "Done (local)" is proven on the local board, and reaches the cloud b
 | 32 | [Epics: when an idea is one (the grill decides), and a page of their own off the board](32-epics-page.md) | Done (local) | 5 | 28 | 1–2 sessions |
 | 29 | [Integration events from the spec: an `- Events:` line, `factory check events`, and CloudEvents on the trace](29-cloudevents.md) | Done (local) | 5 | 28 (+ template-projects specs/cloudevents-asyncapi.md, merged) | 2 sessions |
 | 30 | [New UI through the factory uses the Frontend Design skill, with a Prototype stage](30-frontend-design-skill.md) | Done (local) | 5 | 27 (+ a template-projects half) | 2–3 sessions |
-| 37 | [Wider cards, one place to scroll, and a UI that follows an action from Epics to the board: several prototypes, then the layout](37-board-ux.md) | Board (PR #67) and session window (PR #68) merged; the job window is left, with 40 | 5 | 30 | not estimated |
+| 37 | [Wider cards, one place to scroll, and a UI that follows an action from Epics to the board: several prototypes, then the layout](37-board-ux.md) | Board (PR #67) and session window (PR #68) merged; the job window built with 40, not merged | 5 | 30 | not estimated |
 | 38 | [The gaps the first prototyped repo found: clear causes, no frozen merges, no repeated questions](38-first-run-gaps.md) | Done (local) | 5 | 30 | not estimated |
 | 39 | [Prototype and Canary columns only when a card will use them, and an info icon that explains every phase](39-columns-when-used.md) | Done (local) | 5 | 22, 30 | not estimated |
 | 40 | [One idea, one card, one window: session, brief, prototype and specs as a single flow](40-one-idea-one-window.md) | Under way | 5 | 21, 30 | not estimated |
