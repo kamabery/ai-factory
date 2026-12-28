@@ -55,30 +55,37 @@ in the stage it stopped in: carry on from that step), the current directory is t
 branch `factory/<id>` checked out, and `FACTORY_JOB=<id>`. Check them with `F status -Json` and
 `git branch --show-current`; if any is wrong, give up.
 
-Read the job's `round` from `F status -Json`. Then loop:
+Read the job's `round` from `F status -Json`. Then loop. The loop works towards the job's **intent** (the spec's acceptance criteria,
+the prototype and the human's rework notes): when a check fails for something the builder can fix, the CLI starts the next round and
+prints `build`, and you go back to step 1 with the new `round`. The CLI counts the passes and stops the job when they run out; you never
+count them, and never stop early because a finding came back.
 
-1. **Build.** Run the **builder** agent with: `<job>/spec.md`; `<job>/rework-<round>.md` if it exists; `<job>/deploy-fix-<round>.md` if it exists;
-   `<job>/round-<round-1>/review-*.md`, and `<job>/round-<round-1>/sre.md` if it exists, if round > 1; `<job>/prototype/` if it exists; the template `<templates>/build.md`; the output
+1. **Build.** Run the **builder** agent with: `<job>/spec.md`; every `<job>/rework-*.md`; `<job>/deploy-fix-<round>.md` if it exists; `<job>/pass-<round>.md` if it exists;
+   `<job>/round-<round-1>/review-*.md`, and `<job>/round-<round-1>/sre.md` and `<job>/round-<round-1>/decision.md` if they exist, if round > 1; `<job>/round-<round-1>/build.md` if round > 1; `<job>/prototype/` if it exists; the template `<templates>/build.md`; the output
    path `<job>/round-<round>/build.md`; the job id. If `F status -Json` shows the job with a
    `baseMoved` (`{ by, sha }`), also tell the builder "base moved: <by> merged at <sha>", so it writes
-   build.md's `## Spec against base`. If the builder replies `GIVE UP`, give up with its reason.
+   build.md's `## Spec against base`. If the builder replies `INCOMPLETE: <why>`,
+   run `F set-stage <id> build -By orchestrator -Reason incomplete -Detail "<why>"`: `build` means go back to step 1 with the new round,
+   `ready` or `blocked` means stop. If it replies `DECISION: <path>`, hand it over (see "A decision for the human"). If it replies `GIVE UP`, give up with its reason.
    Then run the **devops** agent in mode `author` with `<job>/spec.md`, `<job>/round-<round>/build.md`,
    the template `<templates>/deploy.md` and the output path `<job>/round-<round>/deploy.md`, so the
    reviewers see the infrastructure this round needs.
 2. `F set-stage <id> review`. If it exits 2 because build.md has no `## Spec against base` (the base
    moved), or because its `## Template gaps` leaves out template-sourced paths (it names them), run
    the builder once more to add only that section, then run `F set-stage <id> review` once more. Any other refusal (no build.md), give up. Otherwise it prints the new stage: `review`
-   means continue; `ready` or `blocked` means a build check (a path outside the spec's Scope: In, or
-   a spec that no longer holds since a sibling merged) moved the job to the human. Stop.
+   means continue; `build` means a path outside the spec's Scope: In: go back to step 1 with the new round;
+   `ready` or `blocked` means a build check moved the job to the human (no pass left, or a spec that no longer holds since a sibling merged). Stop.
 3. **Review.** Run the four reviewers **as four parallel Agent calls in ONE message**:
    `security-reviewer`, `code-reviewer`, `ux-reviewer`, `ui-reviewer`. Give each `<job>/spec.md`,
    `<job>/round-<round>/build.md`, the template `<templates>/review.md`, and its output path
-   `<job>/round-<round>/review-<role>.md`; give the `ui-reviewer` `<job>/prototype/` if it exists too.
+   `<job>/round-<round>/review-<role>.md`; give the `ui-reviewer` `<job>/prototype/` if it exists too. If round > 1,
+   also give each its own last review, `<job>/round-<round-1>/review-<role>.md` if it exists, every `<job>/rework-*.md`, and the `ui-reviewer`
+   `<job>/round-<round-1>/review-ui-preview.md` if it exists.
 4. `F read-reviews <id>`. It prints the new stage:
    - `build`: the round went up by 1. Go back to step 1.
    - `deploy`: continue at step 5.
    - `approve`: deploys are off for this factory; continue at step 6.
-   - `ready`: the reviewers hit the round cap. Stop; the job is with the human.
+   - `ready` or `blocked`: no pass is left. Stop; the job is with the human.
    - exit code 2 means a verdict line was missing or malformed. Re-run only the reviewer(s) it names,
      once, then `F read-reviews <id>` again. If it still exits 2, give up.
 5. **Deploy.** Run the **devops** agent in mode `operate` with `<job>/spec.md`,
@@ -98,14 +105,15 @@ Read the job's `round` from `F status -Json`. Then loop:
    failed probe restore blocks it), stop: the job is with the human. Otherwise `F read-sre <id>`. It prints the new stage:
    - `approve`: continue at step 6.
    - `build`: the round went up by 1. Go back to step 1.
-   - `blocked`: a verdict of CHANGES hit the round cap. Stop; the job is with the human.
+   - `blocked`: a verdict of CHANGES with no pass left. Stop; the job is with the human.
    - exit code 2 means the verdict line of the file it names was missing or malformed. Re-run that file's agent once, then
      `F read-sre <id>` again. If it still exits 2, give up.
 6. **Approve.** Run the **approver** agent with every file under `<job>/`, the template
    `<templates>/decision.md`, and the output path `<job>/decision.md`. Then `F read-decision <id>`:
-   `gate` means continue; `ready` (ESCALATE) means stop. Exit code 2: re-run the approver once, then give up.
-7. **Gate.** `F gate <id>`. It runs the spec's Gate commands in this work dir and moves the job
-   to `ready`, with or without a `gate-failed` flag. Stop.
+   `gate` means continue; `build` (CHANGES) means go back to step 1 with the new round; `ready` means stop. Exit code 2: re-run the approver once
+   with the CLI's message, then give up.
+7. **Gate.** `F gate <id> -Loop`. It runs the spec's Gate commands in this work dir. If it prints `build`, a command was red and a
+   pass is left: go back to step 1 with the new round. Otherwise the job is in `ready`, with or without a `gate-failed` flag. Stop.
 
 Finish by printing `F status` for the job and one line on where it landed.
 
@@ -115,4 +123,8 @@ Finish by printing `F status` for the job and one line on where it landed.
 - Never edit `<job>/spec.md`, the factory repo's `factory/`, `.claude/` or
   `docs/FACTORY-CONTRACT.md`, or test assertions, and never let an agent do it.
 - Don't summarise agents' work into artifacts yourself; if an agent didn't write its file, re-run it once.
-- **Giving up:** `F set-stage <id> ready -Reason escalated -Detail "<one line why>"`, then stop.
+- **A decision for the human:** only for what nobody else can decide (the spec contradicts itself or a rework note, the work needs a path
+  outside Scope: In, or a choice the spec leaves open). The agent has written the file:
+  `F set-stage <id> ready -By orchestrator -Reason decision -File <path>`, then stop. Exit code 2 means the file does not say clearly what
+  to decide: send the agent the CLI's message once to rewrite it, then try again. A hard or repeated finding is not a decision.
+- **Giving up** is for a fault no build can fix (an agent that will not run, a refused command): `F set-stage <id> ready -Reason escalated -Detail "<one line why>"`, then stop.

@@ -47,6 +47,7 @@ public sealed partial class ReadsApi(IFactoryCalls factory, IFactoryPaths paths,
             ["templatesRepo"] = settings.Env("FACTORY_TEMPLATES_REPO"),
             ["deploys"] = Deploys.On(settings.Env(Deploys.Setting)),
             ["maxJobs"] = MaxJobs.Of(settings.Env(MaxJobs.Setting)),
+            ["maxPasses"] = MaxPasses.Of(settings.Env(MaxPasses.Setting)),
         });
     }
 

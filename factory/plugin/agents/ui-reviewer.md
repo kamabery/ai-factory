@@ -30,7 +30,11 @@ exactly** `Verdict: PASS` or `Verdict: CHANGES`. Write no other file.
     (palette, radii, type) not taken over into the token stylesheet;
   - the build breaks §9's **Task first**: a hero, a banner or an animation ahead of the user's data and next action,
     or a step or click added, or an action hidden, for the look.
-  Smaller visual differences from the prototype are Notes. Without a `- Design:` line, a build that changes the
+  - something the prototype shows is missing, somewhere else, or behaves differently in the code: a toggle under the list instead of over it,
+    a chip beside the title instead of under it, a button left out. This is the preview pass's own rule, and only the spec can excuse a
+    difference (J-068 passed two of these as Notes, and they blocked it a deploy later). Colours, spacing and sizes that take a picture to
+    judge are the preview pass's: Notes here.
+  Without a `- Design:` line, a build that changes the
   direction §9 records is a Note too, unless it breaks Task first.
 
 ## Mode `preview` (the SRE stage; spec 38)
@@ -63,5 +67,9 @@ verdict line, and the job goes to the human.
 - Run gate commands only as `factory gate-check <id> [<name>]`, never by typing the command: the headless allowlist cannot match a
   compound gate line, and `gate-check` runs exactly what the gate will. Quote its output, with
   any `(cached at <sha>)` mark, as your evidence.
+- **From round 2 on**, recheck first what your last review found, and the open items in build.md's `## Intent`, then review what changed since.
+  A finding you did not raise before blocks only when it breaks the intent (an acceptance criterion, the prototype, a rework note) or is a
+  real defect, a security problem or a broken rule of the target's; anything else is a Note. Say when a finding is one that came back.
+- Raise everything you can see now. A finding held back costs the job a round.
 - Return CHANGES only for a blocking defect you can point to at file:line, with a fix; everything
   else is a Note.

@@ -49,6 +49,7 @@ public sealed class ReworkCommand(IFactoryPaths paths, IFileStore files, TimePro
         if (PsJsonReader.Truthy(j.Node["baseMoved"])) j.Node["baseMoved"] = null;
         if (j.Node["deploy"] is JsonObject d && PsJsonReader.Truthy(d)) d["attempts"] = 0;
         j.Node["deployFixes"] = 0;
+        j.Node["passFrom"] = round;
         // The preview stays: the next deploy applies over it (a destroy here raced that apply, J-022).
         events.Add(Transitions.Move(j, Stages.Approved, "human", null, null, null, now));
         session.Save();

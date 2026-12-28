@@ -5,7 +5,7 @@ namespace Factory.Core;
 
 /// <summary>
 /// The verdict headers (contract, "Files"): a review's first line is exactly <c>Verdict: PASS</c> or
-/// <c>Verdict: CHANGES</c>, a decision's <c>Decision: APPROVE</c> or <c>Decision: ESCALATE</c>, and an
+/// <c>Verdict: CHANGES</c>, a decision's <c>Decision: APPROVE|CHANGES|ESCALATE</c>, and an
 /// evaluation's <c>Rating: good|mixed|poor</c>. Anything else is no verdict.
 /// </summary>
 public static partial class Verdicts
@@ -27,11 +27,11 @@ public static partial class Verdicts
 
     /// <summary>
     /// <c>read-reviews</c>: records each role's verdict from its review's first line, then moves the job:
-    /// all PASS to deploy (deployable) or approve, CHANGES at round 1 to a new build round, CHANGES at round 2
-    /// to ready or blocked with <c>max-rounds</c>. A missing verdict exits 2 and keeps the verdicts it read.
+    /// all PASS to deploy (deployable) or approve, CHANGES to a new build round while a pass is left (contract, "Passes"), else
+    /// to ready or blocked with <c>max-rounds</c> and what <paramref name="open"/> says is still open. A missing verdict exits 2 and keeps the verdicts it read.
     /// </summary>
     public static IReadOnlyList<JsonObject> ReadReviews(Job job, Func<string, string?> firstLineOfReview, bool deploysOn, DateTimeOffset now,
-        bool targetHasInfra = true)
+        bool targetHasInfra = true, int maxPasses = Passes.Default, Func<IReadOnlyList<string>, string?>? open = null)
     {
         Transitions.RequireStage(job, [Stages.Review], "read-reviews");
         if (job.Node["reviews"] is not JsonObject reviews) job.Node["reviews"] = reviews = [];
@@ -53,22 +53,23 @@ public static partial class Verdicts
             if (deploysOn) return [Transitions.Move(job, Stages.Deploy, "orchestrator", null, null, null, now)];
             return [Transitions.Move(job, Stages.Approve, "orchestrator", null, null, null, now), Note(job, "deploy skipped: deploys are off (FACTORY_DEPLOYS in .env)", now)];
         }
-        if (job.Round < 2)
-        {
-            job.Node["round"] = job.Round + 1;
-            Transitions.ResetReviews(job);
-            return [Transitions.Move(job, Stages.Build, "orchestrator", null, null, null, now)];
-        }
-        return [Transitions.Move(job, Transitions.EscalationStage(job, deploysOn), "orchestrator", "max-rounds",
-            $"CHANGES from {string.Join(", ", changes)} at round {job.Round}", null, now)];
+        return [Again(job, Transitions.EscalationStage(job, deploysOn), changes, now, maxPasses, open)];
+    }
+
+    /// <summary>The next round while a pass is left, else <paramref name="stop"/> flagged <c>max-rounds</c>.</summary>
+    static JsonObject Again(Job job, string stop, IReadOnlyList<string> asked, DateTimeOffset now, int maxPasses, Func<IReadOnlyList<string>, string?>? open)
+    {
+        if (!Passes.Left(job, maxPasses)) return Transitions.Move(job, stop, "orchestrator", "max-rounds", Passes.RanOut(job, asked), open?.Invoke(asked), now);
+        Passes.Next(job);
+        return Transitions.Move(job, Stages.Build, "orchestrator", null, null, null, now);
     }
 
     /// <summary>
-    /// <c>read-decision</c>: APPROVE moves the job to gate; ESCALATE to ready with <c>escalated</c>, the
-    /// decision's <c>## Escalation reason</c> as the flag's <c>why</c> and its first line as <c>detail</c>.
-    /// A missing or malformed decision line exits 2.
+    /// <c>read-decision</c>: APPROVE moves the job to gate; CHANGES (an AC or its evidence is missing) to a new build round while a
+    /// pass is left; ESCALATE to ready with <c>decision</c>, the question as <c>detail</c> and the <see cref="HumanDecision"/> as
+    /// <c>why</c>. A missing or malformed decision line, or an ESCALATE that does not say what to decide, exits 2.
     /// </summary>
-    public static JsonObject ReadDecision(Job job, string? decisionText, DateTimeOffset now)
+    public static JsonObject ReadDecision(Job job, string? decisionText, DateTimeOffset now, int maxPasses = Passes.Default, Func<IReadOnlyList<string>, string?>? open = null)
     {
         Transitions.RequireStage(job, [Stages.Approve], "read-decision");
         switch (SpecText.FirstLine(decisionText))
@@ -77,10 +78,12 @@ public static partial class Verdicts
                 job.Node["decision"] = "APPROVE";
                 return Transitions.Move(job, Stages.Gate, "orchestrator", null, null, null, now);
             case "Decision: ESCALATE":
+                var d = HumanDecision.Read(decisionText, "decision.md");
                 job.Node["decision"] = "ESCALATE";
-                var why = SpecText.Section(decisionText, "Escalation reason");
-                var detail = why is null ? "approver escalated; see decision.md" : why.Split('\n')[0].Trim();
-                return Transitions.Move(job, Stages.Ready, "orchestrator", "escalated", detail, why, now);
+                return Transitions.Move(job, Stages.Ready, "orchestrator", "decision", d.Question, d.Text, now);
+            case "Decision: CHANGES":
+                job.Node["decision"] = "CHANGES";
+                return Again(job, Stages.Ready, ["approver"], now, maxPasses, open);
             default:
                 throw new FactoryException("no decision line in decision.md", 2);
         }
@@ -88,11 +91,12 @@ public static partial class Verdicts
 
     /// <summary>
     /// <c>read-sre</c> (spec 27; contract, "The SRE stage"): the SRE agent's sre.md. PASS moves the job to approve;
-    /// CHANGES to a new build round while round &lt; 2, else to blocked with <c>max-rounds</c>. The verdict is kept in
+    /// CHANGES to a new build round while a pass is left, else to blocked with <c>max-rounds</c>. The verdict is kept in
     /// the job's <c>sre</c> field for the card, cleared when a new round starts. A job with a prototype (spec 38) needs the UI
     /// reviewer's verdict on the live preview too, kept as its <c>ui</c> review. A missing verdict line exits 2.
     /// </summary>
-    public static IReadOnlyList<JsonObject> ReadSre(Job job, string? sreText, DateTimeOffset now, string? previewReview = null, bool hasPrototype = false)
+    public static IReadOnlyList<JsonObject> ReadSre(Job job, string? sreText, DateTimeOffset now, string? previewReview = null, bool hasPrototype = false,
+        int maxPasses = Passes.Default, Func<IReadOnlyList<string>, string?>? open = null)
     {
         Transitions.RequireStage(job, [Stages.Sre], "read-sre");
         var verdict = Review(SpecText.FirstLine(sreText)) ?? throw new FactoryException("no verdict line in sre.md", 2);
@@ -105,13 +109,7 @@ public static partial class Verdicts
         }
         string[] asked = [.. new[] { (Who: "sre", Verdict: verdict), (Who: "ui", Verdict: preview) }.Where(x => x.Verdict == "CHANGES").Select(x => x.Who)];
         if (asked.Length == 0) return [Transitions.Move(job, Stages.Approve, "orchestrator", null, null, null, now)];
-        if (job.Round < 2)
-        {
-            job.Node["round"] = job.Round + 1;
-            Transitions.ResetReviews(job);
-            return [Transitions.Move(job, Stages.Build, "orchestrator", null, null, null, now)];
-        }
-        return [Transitions.Move(job, Stages.Blocked, "orchestrator", "max-rounds", $"CHANGES from {string.Join(", ", asked)} at round {job.Round}", null, now)];
+        return [Again(job, Stages.Blocked, asked, now, maxPasses, open)];
     }
 
     static JsonObject Note(Job job, string detail, DateTimeOffset now) =>

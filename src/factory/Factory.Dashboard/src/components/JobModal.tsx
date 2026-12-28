@@ -5,10 +5,11 @@ import { useUi } from '@/app/ui'
 import { Button } from '@/components/ui/button'
 import { control } from '@/components/ui/control'
 import { api, enc, getJson, getText } from '@/lib/api'
-import { blockedFromDeploy, BUILDING, preview, usageLimited } from '@/lib/board'
+import { blockedFromDeploy, BUILDING, passOf, preview, usageLimited } from '@/lib/board'
 import { cn } from '@/lib/cn'
 import { FLAG_MEANS, resetTime } from '@/lib/flags'
 import { md } from '@/lib/markdown'
+import { type OpenNote, openNotes, withNotes } from '@/lib/notes'
 import type { FactoryEvent, Job } from '@/lib/types'
 import { Actions, Body, CloseButton, FlagBox, Head, Md, SubMeta, Tabs, Title } from './Modal'
 import { OutputPane } from './OutputPane'
@@ -37,7 +38,7 @@ export function JobModal({ id, focusRework }: { id: string; focusRework: boolean
   if (!j) return <><Head><CloseButton /><p>{id} is not on the board.</p></Head><Tabs tabs={TABS} tab={tab} onTab={setTab} /><Body>{null}</Body></>
   return (
     <>
-      <JobHead j={j} focusRework={focusRework} />
+      <JobHead j={j} files={files} focusRework={focusRework} />
       <Tabs tabs={TABS} tab={tab} onTab={setTab} />
       <Body>
         {tab === 'spec' && <SpecTab j={j} spec={spec} onEdit={edit} />}
@@ -49,7 +50,23 @@ export function JobModal({ id, focusRework }: { id: string; focusRework: boolean
   )
 }
 
-function JobHead({ j, focusRework }: { j: Job; focusRework: boolean }) {
+/** The last round's open Notes, for a job the human can send back (spec 43). */
+function useOpenNotes(j: Job, files: string[]): OpenNote[] {
+  const reviews = files.filter((f) => f.startsWith(`round-${j.round}/review-`) && f.endsWith('.md')).sort()
+  return useQuery({
+    queryKey: ['open-notes', j.id, ...reviews],
+    enabled: reviews.length > 0 && (j.stage === 'ready' || j.stage === 'blocked'),
+    queryFn: async () => (await Promise.all(reviews.map(async (f) => {
+      const role = f.slice(f.indexOf('/review-') + '/review-'.length, -'.md'.length)
+      return openNotes(await getText(`/state/jobs/${j.id}/${f}`)).map((text) => ({ role, text }))
+    }))).flat(),
+  }).data ?? []
+}
+
+function JobHead({ j, files, focusRework }: { j: Job; files: string[]; focusRework: boolean }) {
+  const { config } = useData()
+  const notes = useOpenNotes(j, files)
+  const [unticked, setUnticked] = useState<ReadonlySet<string>>(new Set())
   const { moving, move, closeModal, toast, isDirty, refresh } = useUi()
   const merging = useMerging(j.id)
   const [now] = useState(() => Date.now())
@@ -89,7 +106,7 @@ function JobHead({ j, focusRework }: { j: Job; focusRework: boolean }) {
   }
   const rework = () => {
     if (!note.trim()) { toast('A rework needs a note', true); return }
-    run('rework', () => move(j.id, 'approved', note.trim()))
+    run('rework', () => move(j.id, 'approved', withNotes(note.trim(), notes.filter((n) => !unticked.has(key(n))))))
   }
   const copyPaths = async () => {
     try { await navigator.clipboard.writeText([...(m?.added ?? []), ...(m?.modified ?? [])].join('\n')); toast('Paths copied') } catch { toast('Copy failed', true) }
@@ -110,7 +127,7 @@ function JobHead({ j, focusRework }: { j: Job; focusRework: boolean }) {
       <CloseButton />
       <Title>{j.title}</Title>
       <SubMeta>
-        {j.id} · {j.stage} · round {j.round}{j.idea && ` · from ${j.idea}`}{j.costUsd != null && ` · $${Number(j.costUsd).toFixed(2)}`}{!!j.durationMs && ` · ${Math.round(j.durationMs / 1000)}s`}
+        {j.id} · {j.stage} · round {j.round}{config.maxPasses && j.stage !== 'backlog' && ` · pass ${passOf(j)} of ${config.maxPasses}`}{j.idea && ` · from ${j.idea}`}{j.costUsd != null && ` · $${Number(j.costUsd).toFixed(2)}`}{!!j.durationMs && ` · ${Math.round(j.durationMs / 1000)}s`}
         {j.target && <><br />target <code>{j.target}</code></>}
         {j.pr?.url && <> · <a data-pr href={j.pr.url} target="_blank" rel="noopener" className="text-brand">PR #{j.pr.number}</a></>}
         {gate && <> · gate <span data-gate>{gate}</span></>}
@@ -139,6 +156,18 @@ function JobHead({ j, focusRework }: { j: Job; focusRework: boolean }) {
           <textarea id="rework-note" ref={noteRef} rows={2} value={note} onChange={(e) => setNote(e.target.value)}
             placeholder="Rework: what should change? The note goes to the builder."
             className={cn(control, 'font-mono text-[12.5px]')} />
+          {notes.length > 0 && (
+            <fieldset className="mt-1.5 mb-0 max-h-[18vh] overflow-auto rounded-control border border-border-subtle px-2.5 py-1.5 text-[12.5px]">
+              <legend className="px-1 text-content-muted">Open notes from the reviews, sent with the rework</legend>
+              {notes.map((n) => (
+                <label key={key(n)} data-open-note className="flex cursor-pointer items-start gap-2 py-0.5">
+                  <input type="checkbox" className="mt-0.5" checked={!unticked.has(key(n))}
+                    onChange={() => setUnticked((was) => { const next = new Set(was); if (!next.delete(key(n))) next.add(key(n)); return next })} />
+                  <span><b>{n.role}</b>: {n.text}</span>
+                </label>
+              ))}
+            </fieldset>
+          )}
           <Actions><Button id="rework-btn" variant="secondary" disabled={merging || busy === 'rework' || !note.trim()} title={note.trim() ? undefined : 'Write what should change first'}
             onClick={rework}>{busy === 'rework' ? 'Reworking…' : 'Rework'}</Button></Actions>
         </div>
@@ -146,6 +175,8 @@ function JobHead({ j, focusRework }: { j: Job; focusRework: boolean }) {
     </Head>
   )
 }
+
+const key = (n: OpenNote) => `${n.role}: ${n.text}`
 
 /** A link styled as the template's secondary button. */
 function btn(text: string) {

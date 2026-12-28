@@ -79,7 +79,9 @@ spec-writer's rules, written for a Claude Code session. Follow them, with the su
    is fine) or `- Events: none`, and types add the gate line ``- events: `factory check events --event <type>` ``, one `--event` per type;
    `submit_specs` refuses a spec without them. When the idea's prototype was approved (step 3b), or this feature's
    repo or epic has an approved prototype no feature has built to yet, the spec that builds its screens carries
-   `## Design` with `- Design: prototype I-NNN`; other new UI may carry `- Design: new`. If you can't write a
+   `## Design` with `- Design: prototype I-NNN`; other new UI may carry `- Design: new`. Either has
+   `docs/DESIGN.md` under Scope: In. If you can't write a
    single observable acceptance criterion, don't call it: say in one sentence what is missing.
 5. The human decides each spec in the panel. When they ask for a change to spec k, call `revise_spec`
-   with the whole new markdown, keeping `## Target` and `## Gate` valid (each gate line one program and its arguments, run with no shell). Then stop.
+   with the whole new markdown, keeping `## Target` and `## Gate` valid (each gate line one program and its arguments, run with no
+   shell and no escapes: text that holds a quote goes in the other quote, never `\"`). Then stop.

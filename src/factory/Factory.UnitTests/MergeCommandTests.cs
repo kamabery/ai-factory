@@ -126,6 +126,7 @@ public class MergeCommandTests : CommandTestBase
     [Theory]
     [InlineData("escalated")]
     [InlineData("usage-limit")]
+    [InlineData("decision")]
     public void A_job_that_never_built_is_refused_before_the_gate_and_keeps_its_flag(string reason)
     {
         _work.GateGreen(Arg.Any<Job>()).Returns(false);

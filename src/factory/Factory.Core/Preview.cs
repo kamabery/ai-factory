@@ -10,7 +10,6 @@ public static partial class Preview
     public const int MaxAttempts = 5;
 
     /// <summary>Deploy-fix rounds a job may take before the next one blocks it.</summary>
-    public const int MaxDeployFixes = 2;
 
     /// <summary>Preview-Env: <c>j</c> and the job id's digits (J-012 is j012; the canary is j000).</summary>
     public static string Env(string id) => "j" + NonDigits().Replace(id, "");

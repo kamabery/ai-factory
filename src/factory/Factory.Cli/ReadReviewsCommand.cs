@@ -24,7 +24,8 @@ public sealed class ReadReviewsCommand(IFactoryPaths paths, IFileStore files, ID
         try
         {
             events = Verdicts.ReadReviews(j, role => SpecText.FirstLine(files.ReadText(Path.Combine(dir, $"review-{role}.md"))),
-                Deploys.On(dotEnv), clock.GetUtcNow(), hasInfra);
+                Deploys.On(dotEnv), clock.GetUtcNow(), hasInfra, MaxPasses.Of(dotEnv),
+                asked => OpenItems.Why(asked.Select(r => (r, files.ReadText(Path.Combine(dir, $"review-{r}.md")))), files.ReadText(Path.Combine(dir, "build.md"))));
         }
         catch (FactoryException e) when (e.KeepChanges)
         {

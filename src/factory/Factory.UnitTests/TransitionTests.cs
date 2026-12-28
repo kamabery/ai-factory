@@ -37,7 +37,12 @@ public class TransitionTests
             { "approved", "review", null },
             { "approved", "approve", null },
             { "approve", "gate", null },
+            { "approve", "ready", "decision" },
+            { "approve", "ready", "max-rounds" },
             { "approve", "ready", "escalated" },
+            { "approve", "build", null },
+            { "gate", "build", null },
+            { "build", "build", null },
             { "gate", "ready", null },
             { "gate", "ready", "gate-failed" },
             { "gate", "ready", "escalated" },
@@ -57,12 +62,13 @@ public class TransitionTests
         };
         foreach (var to in new[] { "ready", "blocked" })
         {
-            foreach (var r in new[] { "out-of-scope", "spec-stale" }) d.Add("build", to, r);
-            d.Add("review", to, "max-rounds");
-            foreach (var r in new[] { "deploy-fix-rounds", "deploy-failed", "environment", "github-permission" }) d.Add("deploy", to, r);
+            foreach (var r in new[] { "out-of-scope", "spec-stale", "max-rounds" }) d.Add("build", to, r);
+            { d.Add("review", to, "max-rounds"); d.Add("deploy", to, "max-rounds"); }
+            foreach (var r in new[] { "deploy-failed", "environment", "github-permission" }) d.Add("deploy", to, r);
             foreach (var from in new[] { "build", "review", "deploy", "sre", "approve" }) d.Add(from, to, "usage-limit");
         }
         foreach (var from in new[] { "build", "review", "deploy" }) { d.Add(from, "blocked", "escalated"); d.Add(from, "ready", "escalated"); }
+        foreach (var from in new[] { "build", "review", "deploy", "sre" }) { d.Add(from, "blocked", "decision"); d.Add(from, "ready", "decision"); }
         return d;
     }
 

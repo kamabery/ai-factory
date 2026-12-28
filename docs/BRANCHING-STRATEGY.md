@@ -123,8 +123,8 @@ the human hasn't seen. The card shows "conflicts resolved by builder" and the re
 
 | Loop | Cap | Past the cap |
 | --- | --- | --- |
-| review CHANGES → build | `round` < 2 (today) | `ready`, `max-rounds` |
-| gate red → build | shares `round` | `ready`, `gate-failed` |
+| review CHANGES → build | `FACTORY_MAX_PASSES`, 5 unless set (contract, "Passes") | `ready`, `max-rounds` |
+| gate red → build | shares the passes | `ready`, `gate-failed` |
 | integrate → resolve → integrate | 3 resolves per job | `ready`, `merge-blocked`, detail lists the paths that keep conflicting |
 
 ## Line endings and generated files (templates)

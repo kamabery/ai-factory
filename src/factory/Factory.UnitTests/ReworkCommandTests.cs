@@ -29,7 +29,7 @@ public class ReworkCommandTests : CommandTestBase
         Assert.Null(j["baseMoved"]);
         Assert.True(j.ContainsKey("baseMoved"));
         Assert.Equal((0, 0), ((int)j["deploy"]!["attempts"]!, (int)j["deployFixes"]!));
-        Assert.Equal("deployFixes", j.Last().Key);   // a new key goes last, as on factory.ps1's ordered hashtable
+        Assert.Equal(3, (int)j["passFrom"]!);   // all its passes again (spec 43)
         Assert.Equal("pending", (string?)j["reviews"]!["code"]);
         Assert.Equal("fix the tests" + Nl, Files.Text(JobFile("J-001", "rework-3.md")));
         Assert.Equal(["stage"], s.Kinds);

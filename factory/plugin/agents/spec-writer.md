@@ -36,6 +36,7 @@ id (the script assigns it).
   from the target's root and non-interactive. Each line is **one program and its arguments, run with no
   shell**, so it reads the same on every OS: no `;`, `|`, `&&`, `>`, `$`, no `cd`, and no PowerShell
   (`approve` refuses a line with any of them). Wrap an argument with spaces in `"..."`.
+  There are no escapes: text that holds a quote goes in the other quote (`--contains '"Tasks"'`), never `\"` (J-069).
   - Use the tool's own directory flag or path instead of a `cd`: `dotnet test src/todo.api.tests`,
     `npm --prefix src/ui/react run build`, `terraform -chdir=IaC validate`.
   - Check a file the job writes with `factory check file <path>`, plus `--heading <regex>`,
@@ -83,7 +84,8 @@ id (the script assigns it).
   built to it yet: the spec that builds its screens names it, and the builder builds to those files.
   `- Design: new` for new UI with no prototype: the builder picks a direction with the frontend-design skill, within
   the target's `docs/DESIGN.md` (§9, Task first). A spec that changes no UI, or only follows existing screens, has no
-  `## Design`. The dashboard session refuses a set with no spec built to an approved prototype, and a `- Design:` line
+  `## Design`. A spec with a `- Design:` line has `docs/DESIGN.md` under Scope: In, since the build records its direction there (J-068 was
+  stopped for doing so); the session refuses one without it. The dashboard session refuses a set with no spec built to an approved prototype, and a `- Design:` line
   of any other form.
 - **Risks** names the security, data, contract or UX risks the reviewers should look at first.
 - Respect the target's own `CLAUDE.md` rules, if it has one.

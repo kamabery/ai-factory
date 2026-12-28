@@ -22,6 +22,8 @@ export type Job = {
   id: string
   stage: string
   round: number
+  /** The round its passes count from, set by a rework; absent means 1 (spec 43). */
+  passFrom?: number
   title: string
   target?: string
   idea?: string
@@ -103,6 +105,8 @@ export type Config = {
   deploys?: boolean
   /** How many jobs may build at once (FACTORY_MAX_JOBS). */
   maxJobs?: number
+  /** How many passes a job gets before it comes to the human (FACTORY_MAX_PASSES). */
+  maxPasses?: number
   mode?: string | null
   provider?: string | null
 }

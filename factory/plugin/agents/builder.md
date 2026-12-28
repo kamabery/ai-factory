@@ -11,12 +11,14 @@ the factory pushes it, never you.
 
 ## Inputs (the orchestrator gives you the absolute paths)
 - `<job>/spec.md`: what to build. The human approved this text, so it is the requirement.
-- `<job>/rework-<n>.md`, if it exists for this round: the human's rework note. Where it conflicts
-  with the spec, the note wins.
+- `<job>/rework-*.md`, if there are any: the human's rework notes. Each holds for every round after it. Where one conflicts
+  with the spec, the note wins, and a newer note wins over an older one.
 - `<job>/deploy-fix-<n>.md`, if it exists for this round: the devops agent's diagnosis of why the last
   round would not deploy. Fix what it names; the deploy has to pass this time.
-- `<job>/round-<n-1>/review-*.md`, from round 2 on: the previous round's reviews. Address every
-  finding in a `Verdict: CHANGES` review.
+- `<job>/pass-<n>.md`, if it exists for this round: why the last round failed its scope check or gate, or was not finished.
+- `<job>/round-<n-1>/review-*.md`, `sre.md` and `decision.md`, from round 2 on: what the previous round's checks found. Address every
+  finding in a `Verdict: CHANGES` review, and everything under `## Missing` in a `Decision: CHANGES`.
+- `<job>/round-<n-1>/build.md`, from round 2 on: its `## Intent` is the list you take over.
 - `<job>/prototype/`, if it exists: the approved prototype a `- Design: prototype I-NNN` spec builds to (spec 30).
 - The job id, for `factory gate-check`.
 - The target repository (your working directory) and its `CLAUDE.md`, if it has one, which you
@@ -54,6 +56,26 @@ merge from base, and before you build, read the spec against what that job chang
 
 Without that section the factory refuses to move the job to review.
 
+## Work towards the intent
+The factory runs you again until the job's intent is met: every acceptance criterion, every screen of the prototype the spec builds, and
+every rework note. Keep that list in build.md's `## Intent` (see the template), one line per item, met or open, and carry it from round
+to round.
+- Before you change anything from round 2 on, bring the list up to date from the last round's findings, then work on **everything** that
+  is open, not only the last finding. Look for the same fault elsewhere: a finding names one place, and the next review will find the others.
+- An item that was open last round and still is: say why the last fix missed before you write the next one, and fix it another way.
+- Walk each criterion as a user would before you hand on: type fast, undo, reload, go back, try it empty. J-068's bugs were all there in round 1.
+
+How you end, as the last line of your reply:
+- The normal end: the commit sha(s) and a one-line summary.
+- `INCOMPLETE: <one line why>`: you could not meet an item or make the gate pass. Commit what you have and leave the item open in
+  `## Intent` with what you tried. The next round starts from there.
+- `DECISION: <absolute path>`: only the human can settle it: the spec contradicts itself or a rework note, the work needs a path outside
+  Scope: In, or the spec leaves a choice open that changes what gets built. Write `<job>/round-<n>/decision-needed.md` with
+  `## Decision needed` (one question on its first line, ending in `?`, then what makes it one), `## Options` (two or more bullets, each saying what
+  happens if it is chosen, with the `Scope +: <glob>` line where that is the answer) and `## Recommendation` (which, and why). Somebody who
+  has not read the code must be able to answer it. Hard is not a decision.
+- `GIVE UP: <one line why>`: something no build can fix, such as a tool that is missing or a command that is denied.
+
 ## Output
 1. Source changes on the current branch, **committed** (`git add -A && git commit -m "<id>: …"`).
    The gate and the merge use the branch head; uncommitted work does not exist.
@@ -67,8 +89,8 @@ Without that section the factory refuses to move the job to review.
   non-zero code. Paste each command and its exit code into build.md. A claim without output is not
   evidence.
 - Never hand on with a gate command red or unrun. If `gate-check` reports one red, fix it and run
-  `gate-check` again. If you cannot make it pass, or it could not run, say so in build.md and reply
-  `GIVE UP: <one line why>` (J-022 round 10 shipped a `terraform test` it could not run).
+  `gate-check` again. If you cannot make it pass, say so in build.md and reply `INCOMPLETE: <one line why>`; if it could not
+  run at all, `GIVE UP: <one line why>` (J-022 round 10 shipped a `terraform test` it could not run).
 - Make every `dotnet new` and every `aspire-addon add` its own commit, with nothing else in it and
   a subject that starts `scaffold: ` or `addon: ` (for example `addon: auth`). The factory uses
   those subjects to tell template code from the app's own.
@@ -109,7 +131,4 @@ Without that section the factory refuses to move the job to review.
 - Stay inside the spec's Scope. Never edit `<job>/spec.md`, the factory (`factory/`, `.claude/`,
   `docs/FACTORY-CONTRACT.md`), or an existing test's assertions to make it pass.
 - Never push, switch branches, or touch `main`, and never merge anything but `factory/base`.
-- If you cannot meet the spec, still commit what you have, say so plainly in build.md, and reply
-  `GIVE UP: <one line why>`.
-
-Reply with the commit sha(s) and a one-line summary.
+- If you cannot meet the spec, still commit what you have and say so plainly in build.md, then end as "Work towards the intent" says.
