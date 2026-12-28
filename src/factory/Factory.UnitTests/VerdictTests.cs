@@ -122,17 +122,35 @@ public class VerdictTests
         Assert.Equal("""{"security":"pending","code":"pending","ux":"pending","ui":"pending"}""", j.Node["reviews"]!.ToJsonString());
     }
 
+    // Spec 43: the loop works towards the intent, and stops only when its passes run out.
+    [Theory]
+    [InlineData(4, null, 5, "build")]
+    [InlineData(5, null, 5, "blocked")]
+    [InlineData(1, null, 1, "blocked")]
+    [InlineData(6, null, 7, "build")]
+    [InlineData(8, 5, 5, "build")]     // reworked at round 5: round 8 is pass 4
+    [InlineData(9, 5, 5, "blocked")]
+    public void Changes_start_the_next_pass_until_none_is_left(int round, int? passFrom, int max, string stage)
+    {
+        var j = InReview(round);
+        if (passFrom is { } from) j.Node["passFrom"] = from;
+
+        Verdicts.ReadReviews(j, Verdicts_(ux: "Verdict: CHANGES"), true, Now, maxPasses: max);
+
+        Assert.Equal((stage, stage == "build" ? round + 1 : round), (j.Stage, j.Round));
+    }
+
     [Theory]
     [InlineData(true, "blocked")]
     [InlineData(false, "ready")]
-    public void Changes_at_round_2_stop_the_job_with_max_rounds(bool deploysOn, string stage)
+    public void When_the_passes_run_out_the_flag_says_who_asked_after_how_many_and_what_is_open(bool deploysOn, string stage)
     {
-        var j = InReview(round: 2);
+        var j = InReview(round: 5);
 
-        Verdicts.ReadReviews(j, Verdicts_(code: "Verdict: CHANGES", ui: "Verdict: CHANGES"), deploysOn, Now);
+        Verdicts.ReadReviews(j, Verdicts_(code: "Verdict: CHANGES", ui: "Verdict: CHANGES"), deploysOn, Now, open: asked => $"open: {string.Join("+", asked)}");
 
         Assert.Equal(stage, j.Stage);
-        Assert.Equal("""{"reason":"max-rounds","detail":"CHANGES from code, ui at round 2"}""", j.Node["flag"]!.ToJsonString());
+        Assert.Equal("""{"reason":"max-rounds","detail":"CHANGES from code, ui after 5 passes","why":"open: code\u002Bui"}""", j.Node["flag"]!.ToJsonString());
     }
 
     [Fact]
@@ -147,25 +165,41 @@ public class VerdictTests
     }
 
     [Fact]
-    public void Escalate_copies_the_escalation_reason_into_the_flag()
+    public void Escalate_puts_the_question_the_options_and_the_recommendation_in_the_flag()
     {
         var j = TransitionTests.NewJob("approve");
 
-        Verdicts.ReadDecision(j, "Decision: ESCALATE\r\n\r\n## Escalation reason\r\n  The preview 500s.  \r\nMore detail.\r\n\r\n## Notes\r\nx", Now);
+        Verdicts.ReadDecision(j, "Decision: ESCALATE\r\n\r\n## Basis\r\nx\r\n\r\n" + HumanDecisionTests.Good.Replace("\n", "\r\n"), Now);
 
-        Assert.Equal("ready", j.Stage);
-        Assert.Equal("ESCALATE", (string?)j.Node["decision"]);
-        Assert.Equal("""{"reason":"escalated","detail":"The preview 500s.","why":"The preview 500s.  \nMore detail."}""", j.Node["flag"]!.ToJsonString());
+        Assert.Equal(("ready", "ESCALATE"), (j.Stage, (string?)j.Node["decision"]));
+        Assert.Equal(("decision", "Should a guest see prices?"), (j.Flag?.Reason, j.Flag?.Detail));
+        Assert.Equal(HumanDecisionTests.Good.Trim(), (string?)j.Node["flag"]!["why"]);
     }
 
     [Fact]
-    public void Escalate_with_no_reason_points_at_decision_md()
+    public void Escalate_without_a_clear_decision_exits_2_and_moves_nothing()
     {
         var j = TransitionTests.NewJob("approve");
 
-        Verdicts.ReadDecision(j, "Decision: ESCALATE\n## Escalation reason\nN/A", Now);
+        var x = Assert.Throws<FactoryException>(() => Verdicts.ReadDecision(j, "Decision: ESCALATE\n## Escalation reason\nThe preview 500s.", Now));
 
-        Assert.Equal("""{"reason":"escalated","detail":"approver escalated; see decision.md"}""", j.Node["flag"]!.ToJsonString());
+        Assert.Equal((2, "approve", null), (x.ExitCode, j.Stage, (string?)j.Node["decision"]));
+        Assert.StartsWith("decision.md has no '## Decision needed'", x.Message);
+    }
+
+    [Theory]
+    [InlineData(4, "build", null, null)]
+    [InlineData(5, "ready", "max-rounds", "CHANGES from approver after 5 passes")]
+    public void The_approver_sends_missing_evidence_back_to_the_builder(int round, string stage, string? reason, string? detail)
+    {
+        var j = TransitionTests.NewJob("approve");
+        j.Node["round"] = round;
+
+        Verdicts.ReadDecision(j, "Decision: CHANGES\n## Missing\n- AC3 has no test", Now);
+
+        Assert.Equal((stage, reason, detail), (j.Stage, j.Flag?.Reason, j.Flag?.Detail));
+        Assert.Equal(stage == "build" ? round + 1 : round, j.Round);
+        Assert.Equal(stage == "build" ? null : "CHANGES", (string?)j.Node["decision"]);
     }
 
     [Theory]
@@ -225,13 +259,13 @@ public class VerdictTests
     }
 
     [Fact]
-    public void Read_sre_CHANGES_at_round_2_blocks_the_job_max_rounds()
+    public void Read_sre_CHANGES_on_the_last_pass_blocks_the_job_max_rounds()
     {
-        var j = InSre(round: 2);
+        var j = InSre(round: 5);
 
         Verdicts.ReadSre(j, "Verdict: CHANGES", Now);
 
-        Assert.Equal(("blocked", "max-rounds", "CHANGES from sre at round 2"), (j.Stage, j.Flag?.Reason, j.Flag?.Detail));
+        Assert.Equal(("blocked", "max-rounds", "CHANGES from sre after 5 passes"), (j.Stage, j.Flag?.Reason, j.Flag?.Detail));
         Assert.Equal("CHANGES", (string?)j.Node["sre"]);
     }
 
@@ -270,12 +304,12 @@ public class VerdictTests
     }
 
     [Theory]
-    [InlineData("Verdict: PASS", "Verdict: CHANGES", "CHANGES from ui at round 2")]
-    [InlineData("Verdict: CHANGES", "Verdict: CHANGES", "CHANGES from sre, ui at round 2")]
-    [InlineData("Verdict: CHANGES", "Verdict: PASS", "CHANGES from sre at round 2")]
-    public void At_the_round_cap_the_flag_names_who_asked(string sre, string ui, string detail)
+    [InlineData("Verdict: PASS", "Verdict: CHANGES", "CHANGES from ui after 5 passes")]
+    [InlineData("Verdict: CHANGES", "Verdict: CHANGES", "CHANGES from sre, ui after 5 passes")]
+    [InlineData("Verdict: CHANGES", "Verdict: PASS", "CHANGES from sre after 5 passes")]
+    public void On_the_last_pass_the_flag_names_who_asked(string sre, string ui, string detail)
     {
-        var j = InSre(round: 2);
+        var j = InSre(round: 5);
 
         Verdicts.ReadSre(j, sre, Now, ui, hasPrototype: true);
 

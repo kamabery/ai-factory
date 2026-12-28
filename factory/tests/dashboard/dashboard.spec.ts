@@ -204,18 +204,20 @@ test.describe.serial('factory dashboard', () => {
     }
   });
 
-  test('an escalated card says why it was escalated, and its modal shows the approver\'s reason', async ({ page }) => {
+  test('a card that needs a decision asks the question, and its modal shows the options and the advice', async ({ page }) => {
     const id = board().jobs.find((j: { title: string }) => j.title === 'Keycloak sign-in').id;
     await page.goto('/');
     const c = column(page, 'ready').locator(`[data-card="${id}"]`);
-    await expect(c.locator('[data-flag]')).toHaveText('escalated');
+    await expect(c.locator('[data-flag]')).toHaveText('decision');
+    await expect(c.locator('[data-flag-detail]')).toContainText('is that acceptable before merge?');
     await expect(c.locator('[data-flag]')).toHaveAttribute('title', /AC8 \(manual\) has no evidence/);
     await c.click();
     const box = modal(page).locator('[data-flagbox]');
     await expect(box).toContainText('needs your decision');            // what the reason code means
     await expect(box).toContainText('is that acceptable before merge?');
-    await expect(box.locator('ol li')).toHaveCount(2);                   // the options, as markdown
-    await expect(box.locator('strong')).toHaveText('Verify first');
+    await expect(box.locator('ul li')).toHaveCount(2);                   // the options, as markdown
+    await expect(box.locator('strong').first()).toHaveText('Verify first');
+    await expect(box).toContainText('Recommendation');
   });
 
   test('an agent left running by an escalated job is not shown as active', async ({ page }) => {
@@ -668,7 +670,7 @@ test.describe.serial('factory dashboard', () => {
     expect(ids).toEqual([...ids].sort((a, b) => b - a));
     expect(ids).toEqual(expect.arrayContaining([8, 7, 2]));
     await expect(page.locator('#lessons [data-lesson="J-008"] [data-gaps]')).toHaveText(/1 template gap/);
-    await expect(page.locator('#lessons [data-lesson="J-007"] .flag')).toHaveText(/escalated/);
+    await expect(page.locator('#lessons [data-lesson="J-007"] .flag')).toHaveText(/decision/);
 
     await page.locator('#lessons [data-lesson="J-008"] .title').click();
     await expect(page.locator('[data-lesson-body]')).toContainText('empty-state');

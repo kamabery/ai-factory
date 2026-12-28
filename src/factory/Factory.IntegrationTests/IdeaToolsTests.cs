@@ -323,6 +323,34 @@ public sealed class IdeaToolsTests : IDisposable
         Assert.Equal(new ToolAnswer("spec 2 revised"), Call("revise_spec", $$"""{"k":2,"markdown":{{Json("# Spec: B\n## Design\n- Design: new\n")}}}"""));
     }
 
+    /// <summary>Spec 43: J-069's session wrote a gate line only approve refused, so the human got the error.</summary>
+    [Fact]
+    public void A_gate_line_approve_would_refuse_is_answered_as_a_tool_error()
+    {
+        Session("""{"id":"S-001","target":"a/b","checkout":"CHECKOUT","idea":"I-001","scaffold":null,"specs":[]}""");
+        var bad = Json("# Spec: A\n## Gate\n- outputs: `factory check file a.tf --contains \"\\\"Tasks\\\"\"`\n");
+        var good = Json("# Spec: A\n## Gate\n- outputs: `factory check file a.tf --contains '\"Tasks\"'`\n");
+
+        var refused = Call("submit_specs", $$"""{"specs":[{"k":1,"markdown":{{bad}}}]}""");
+        Assert.True(refused.IsError);
+        Assert.StartsWith("spec 1's gate runs with no shell: outputs: `\\\"` is a shell escape", refused.Text);
+        Assert.False(Call("submit_specs", $$"""{"specs":[{"k":1,"markdown":{{good}}}]}""").IsError);
+        Assert.True(Call("revise_spec", $$"""{"k":1,"markdown":{{bad}}}""").IsError);
+    }
+
+    /// <summary>Spec 43: J-068's build recorded its design in docs/DESIGN.md, as told, and was stopped for it.</summary>
+    [Fact]
+    public void A_design_spec_has_the_design_document_in_scope()
+    {
+        Session("""{"id":"S-001","target":"a/b","checkout":"CHECKOUT","idea":"I-001","scaffold":null,"specs":[]}""");
+        static string Spec(string glob) => Json($"# Spec: A\n## Design\n- Design: new\n## Scope\n- In:\n  - `src/**`\n  - `{glob}`\n");
+
+        Assert.Equal(new ToolAnswer("spec 1 has a '- Design:' line, so its Scope: In needs `docs/DESIGN.md`: the build records its direction there", true),
+            Call("submit_specs", $$"""{"specs":[{"k":1,"markdown":{{Spec("tests/**")}}}]}"""));
+        Assert.False(Call("submit_specs", $$"""{"specs":[{"k":1,"markdown":{{Spec("docs/**")}}}]}""").IsError);
+        Assert.True(Call("revise_spec", $$"""{"k":1,"markdown":{{Spec("tests/**")}}}""").IsError);
+    }
+
     [Fact]
     public void Without_an_approved_prototype_a_spec_set_needs_no_design_line()
     {

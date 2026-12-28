@@ -17,6 +17,13 @@ the spec needs, for the human to rework with.>
 ## What changed
 <Files and the reason for each.>
 
+## Intent
+<!-- What the job still has to be, one line per item: each acceptance criterion, each prototype screen the spec builds, each rework
+     note. Carry the list over from the last round's build.md. For an open item, say what was tried in which round and why it missed:
+     the human reads this list if the passes run out. -->
+- AC1: met: <where it is proven>
+- Rework 2, "<note>": open: round 2 tried <x>, which missed because <y>
+
 ## Evidence
 <!-- Paste command + exit code. Claims without output are not evidence. -->
 - `dotnet test <name>.slnx` → exit <code>
@@ -27,9 +34,6 @@ the spec needs, for the human to rework with.>
 - Built to: <prototype I-NNN (the job's prototype/) | a new direction chosen with /aspire-starter:frontend-design>
 - Recorded in: docs/DESIGN.md §9 <what it now says: subject, typefaces, palette intent, composition>
 - Task first: <how the primary task stays the most visible thing, with no hero and no added click>
-
-## Acceptance criteria status
-- AC1: <met / not met> — <where it is proven>
 
 ## Template gaps
 <!-- From round 2 on. Run `F provenance <id>` before you hand on: it prints the files this round

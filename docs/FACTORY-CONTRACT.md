@@ -461,7 +461,7 @@ human. So, when the session's clone (`session.json.checkout`) has a `flags.json`
   rule is the idea skill's check and the spec-writer's instructions; nothing refuses there.
 - The builder, given `- Flag: <key>`, adds the key to `flags.json` (`"default": false`), reads it through the
   template's flag client on the server and in the UI, and tests the feature off and on. The approver checks the
-  line was honoured: `ESCALATE` when the feature is reachable with the flag off. Factory jobs never write a flag's
+  line was honoured: `CHANGES` when the feature is reachable with the flag off. Factory jobs never write a flag's
   value in any environment (roadmap 28, F16).
 
 **A feature on an events repo names its events (spec 29).** A repo with an `events/asyncapi.yaml` (a template-projects
@@ -705,7 +705,7 @@ own last write.
 | Tool | Kind | Effect |
 | --- | --- | --- |
 | `read_file`, `list_dir`, `grep` | server, read-only | fenced to the session's clone of the target (`checkout`, when the target exists) and `factory/templates`; any other path is refused |
-| `submit_specs { specs: [{ k, markdown }] }` (1..5) · `revise_spec { k, markdown }` | server | write `ideas/<I>/spec-<k>.md` and the session's `specs`; refused until the brief is confirmed (the session has an idea), for an ambiguous Scope line (see [Scope](#scope)), and for a new app's set with no Home decision (see [Ideas](#ideas)) |
+| `submit_specs { specs: [{ k, markdown }] }` (1..5) · `revise_spec { k, markdown }` | server | write `ideas/<I>/spec-<k>.md` and the session's `specs`; refused until the brief is confirmed (the session has an idea), for an ambiguous Scope line (see [Scope](#scope)), for a gate line `approve` would refuse ([Gate](#gate); J-069), for a `- Design:` line without `docs/DESIGN.md` under Scope: In (the build records its direction there; J-068), and for a new app's set with no Home decision (see [Ideas](#ideas)) |
 | `write_prototype { files: [{ path, content }] }` (spec 30) | server | writes `ideas/<I>/prototype/<path>`, replacing what is there; refused unless the phase is `prototype`, for a path that is absolute, has `..` or is not `.html`, `.css`, `.js`, `.svg` or `.json`, for more than 20 files or 1 MiB in all, and for a file that loads anything over the network (an `http:`, `https:` or `//` URL in `src`, `href`, `url(` or `import`) |
 | `submit_prototype { summary }` (spec 30) | UI | refused without `ideas/<I>/prototype/index.html`; the panel shows the prototype with **Approve** and **Change**, as a brief has Confirm and Correct |
 | `ask_questions { questions }` (AskUserQuestion's shape) · `propose_scaffold { repo?, name, resource, db, ui, events }` (`repo`, a repo name, is required while the session has no target) · `submit_brief { markdown, epic? }` (`epic`, the epic document, only on an existing target and not in a feature session; with it the brief's Shape is `epic of <N>`; an epic [Ideas](#ideas) refuses is a tool error) · `submit_product { markdown }` (a repo session's in place of `submit_brief`; a product [Ideas](#ideas) refuses is a tool error, and `submit_brief` is one there) | UI | a valid call becomes `session.json.pending`, the model is told to end its turn, and any later tool call in the turn is refused; the human's answer is the next turn's prompt |
@@ -854,22 +854,25 @@ the sessions that are not `closed` and have no turn running:
 | deploy | blocked | the [canary](#canary) failed, before the deploy or after a failed attempt; no attempt is used, and `flag.log` names its log | `canary-failed` |
 | canary | discarded | human `discard <id>`, as from `backlog` | |
 | build | review | `round-<n>/build.md` exists and the [build checks](#build-checks) pass | |
-| build | ready / blocked | `set-stage review` found a file outside the spec's Scope: In (`ready` if not deployable, else `blocked`) | `out-of-scope` |
+| build | build | `set-stage review` found a file outside the spec's Scope: In, and a [pass](#passes) is left: a new round, with `pass-<n>.md` naming the paths | |
+| build | ready / blocked | the same with no pass left (`ready` if not deployable, else `blocked`) | `out-of-scope` |
+| build | build | `set-stage <id> build -Reason incomplete -Detail <line>`: the builder could not finish the round, and a pass is left: a new round, with the line in `pass-<n>.md` | |
+| build | ready / blocked | the same with no pass left | `max-rounds` |
 | build | ready / blocked | `set-stage review`: the job has `baseMoved` and build.md's `## Spec against base` says `Spec holds: no` | `spec-stale` |
-| review | build | all 4 verdicts in, at least one `CHANGES`, round < 2; round += 1, reviews reset to `pending` | |
-| review | ready | at least one `CHANGES` at round ≥ 2, and the job is not deployable | `max-rounds` |
-| review | blocked | at least one `CHANGES` at round ≥ 2, and the job is deployable | `max-rounds` |
+| review | build | all 4 verdicts in, at least one `CHANGES`, and a [pass](#passes) is left; round += 1, reviews reset to `pending` | |
+| review | ready | at least one `CHANGES`, no pass left, and the job is not deployable | `max-rounds` |
+| review | blocked | at least one `CHANGES`, no pass left, and the job is deployable | `max-rounds` |
 | review | deploy | all 4 verdicts are `PASS`, and the job is deployable (see [Deploy](#deploy)) | |
 | review | approve | all 4 verdicts are `PASS`, and deploys are off or the job is a bootstrap (its `deploy.yml` reaches `main`, where GitHub looks for workflows, only when it merges); a `note` event says which | |
 | deploy | approve | `factory deploy` on a bootstrap job (one that reached `deploy` before this rule): skips the preview, attempts aside, with a `note` | |
 | deploy | approve | `factory deploy` saw the preview applied for the branch head and its smoke check pass, and only then; it makes the move. Only when the job does not [qualify for `sre`](#the-sre-stage), with a `note` saying why | |
 | deploy | sre | `factory deploy` passed as above, and the job qualifies for [the SRE stage](#the-sre-stage) (spec 27) | |
 | sre | approve | `read-sre`: `round-<n>/sre.md`'s first line is `Verdict: PASS`, and so is `round-<n>/review-ui-preview.md`'s for a job with a prototype (spec 38) | |
-| sre | build | `read-sre`: `Verdict: CHANGES` in either at round < 2; round += 1, reviews reset to `pending`, `sre` cleared | |
-| sre | blocked | `read-sre`: `Verdict: CHANGES` in either at round ≥ 2 | `max-rounds` |
+| sre | build | `read-sre`: `Verdict: CHANGES` in either, and a pass is left; round += 1, reviews reset to `pending`, `sre` cleared | |
+| sre | blocked | `read-sre`: `Verdict: CHANGES` in either, and no pass left | `max-rounds` |
 | sre | blocked | `probe dependency` could not restore the API's connection secret (the preview is broken) | `environment` |
-| deploy | build | `factory deploy-fix <id> -File <diagnosis>`: the last attempt failed, the devops agent judged the change at fault, and `deployFixes` < 2. Writes `jobs/<id>/deploy-fix-<n>.md` for the new round n, round += 1, `deployFixes` += 1, reviews reset to `pending`, `deploy.attempts` back to 0 | |
-| deploy | blocked | `deploy-fix` when `deployFixes` is already 2 | `deploy-fix-rounds` |
+| deploy | build | `factory deploy-fix <id> -File <diagnosis>`: the last attempt failed, the devops agent judged the change at fault, and a pass is left. Writes `jobs/<id>/deploy-fix-<n>.md` for the new round n, round += 1, `deployFixes` += 1, reviews reset to `pending`, `deploy.attempts` back to 0 | |
+| deploy | blocked | `deploy-fix` with no pass left (jobs from before spec 43 may still carry `deploy-fix-rounds`) | `max-rounds` |
 | deploy | blocked | the fifth failed `deploy` of the round; the preview is left up for diagnosis | `deploy-failed` |
 | deploy | blocked | `factory block <id> -Detail <line>`: the last attempt failed and the devops agent judged the environment or the factory at fault (a credential, a quota, a factory bug), not the change | `environment` |
 | deploy | blocked | GitHub refused a call because the GitHub App lacks a permission; the attempt is not counted, and the detail names the permission | `github-permission` |
@@ -880,7 +883,11 @@ the sessions that are not `closed` and have no turn running:
 | approved | deploy | runner; the job has `resume: "deploy"` and is next in the queue (as for `build`). Clears `resume`; `/factory run` then starts at its deploy step | |
 | approved | build / review / deploy / sre / approve | runner; the job was queued by `resume`, its `resume` names this stage, and it is next in the queue. Clears `resume` and `resumeSession`, keeps `roundStart` and the reviews; the runner then continues the stopped claude session (see [Runner](#runner)) | |
 | approve | gate | `decision.md` first line is `Decision: APPROVE` | |
-| approve | ready | `Decision: ESCALATE` | `escalated` |
+| approve | build | `Decision: CHANGES` (an acceptance criterion or its evidence is missing), and a pass is left; round += 1, reviews reset, `round-<n>/decision.md` kept for the builder | |
+| approve | ready | `Decision: CHANGES` with no pass left | `max-rounds` |
+| approve | ready | `Decision: ESCALATE`, with a well-formed [decision](#a-decision-for-the-human) | `decision` |
+| build / review / deploy / sre / approve | ready / blocked | `set-stage <id> ready -Reason decision -File <path>`: only the human can decide it ([A decision for the human](#a-decision-for-the-human)); `ready` or `blocked` as for `escalated` | `decision` |
+| gate | build | `gate <id> -Loop` (the orchestrator's), a gate command exited non-zero, and a pass is left; round += 1, reviews reset, `pass-<n>.md` names the red commands | |
 | gate | ready | every gate command exited 0 (no flag), or any one did not. Run by the orchestrator, or by the runner when claude ended with the job in `gate` | `gate-failed` |
 | build / review / deploy / sre | blocked | the job is deployable, and the orchestrator gives up or the runner's `claude` process ends with the job still here | `escalated` |
 | build / review / deploy / approve / gate | ready | the job is not deployable (or is in `approve` or `gate`, so its preview is up), and the orchestrator gives up or the runner's `claude` process ends with the job still here; or `gate` could not run its commands (no work directory, no gate commands), with that error as the detail | `escalated` |
@@ -888,7 +895,7 @@ the sessions that are not `closed` and have no turn running:
 | ready / blocked | approved | `resume <id>`, when the flag is `usage-limit`: a human, or the watchdog (`-By watchdog`) once the limit has reset (see [Runner](#runner)). Sets `resume` to the flag's `stage`, `resumeSession` to its `session`, and `approvedAt`; round, reviews, `deploy.attempts` and `deployFixes` are unchanged | |
 | ready | done | human `merge`, or `sync-prs` after the human merged the PR on GitHub; see [Gate and merge](#gate-and-merge). Merges the PR (or records the GitHub merge) and deletes the work directory. A bootstrap job's merge moves its idea `waiting` → `drafting` and prints `released <ideaId>` | |
 | ready | ready | human `merge` refused: nothing to merge, uncommitted changes in the work directory, PR not mergeable / red gate | `merge-blocked` / `gate-failed` |
-| ready | approved | human `rework <id> <note>`; writes `jobs/<id>/rework-<n>.md`, round += 1, reviews reset to `pending`, `sre` cleared, `deployFixes` back to 0, sets `approvedAt`. A `Scope +:` line in the note widens the spec (see [Build checks](#build-checks)) | |
+| ready | approved | human `rework <id> <note>`; writes `jobs/<id>/rework-<n>.md`, round += 1, reviews reset to `pending`, `sre` cleared, `deployFixes` back to 0, `passFrom` set to the new round (all its [passes](#passes) again), sets `approvedAt`. A `Scope +:` line in the note widens the spec (see [Build checks](#build-checks)) | |
 | ready | discarded | human; closes the PR, deletes branch `factory/<id>` on GitHub and the work directory | |
 
 `done` and `discarded` are terminal. `flag` is cleared on every move out of `ready` or `blocked`.
@@ -900,6 +907,41 @@ is never a failed move: it is recorded on the job, shown on its card, and retrie
 leaves the preview up: the next round's `deploy` applies over it, on the same state. A destroy
 there raced that apply, which then rebuilt from nothing behind it (J-022).
 
+### Passes
+
+A job works towards its **intent**: the spec's acceptance criteria, the approved prototype's screens and the human's rework notes
+(spec 43). A **pass** is one round's build and whatever checks follow it. While something the builder can fix is missing, the factory
+starts the next round by itself; it comes to the human when the passes run out, or for a [decision](#a-decision-for-the-human).
+
+- **How many.** `FACTORY_MAX_PASSES` in `.env`, 5 when unset or not a whole number above 0. The first build is
+  pass 1. `passFrom` on the job is the round the count starts from (absent means 1), so the job is on pass `round - passFrom + 1`.
+  `rework` sets it, so each rework gets all the passes again.
+- **What fails a pass:** a build the builder could not finish (`incomplete`), `CHANGES` from any review, the SRE stage or the approver; a path outside Scope: In; a deploy the devops agent
+  put down to the change (`deploy-fix`); a red gate the orchestrator ran. **What does not:** a usage limit, a missing permission, a failed
+  canary, a deploy attempt the devops agent fixes in `IaC/`, or anything flagged `environment`. No pass is used, and no round starts.
+- **What the builder gets.** Every earlier round's build.md and reviews. For a scope or gate failure, `pass-<n>.md` (n is the new round),
+  written by the CLI: what failed, and what to do about it. The builder keeps the list in build.md's `## Intent`: each item, met or open,
+  its evidence, and for an open one what was tried. A finding that survives two passes needs a different fix, and why the last one missed.
+- **What a review may block on.** Reviewers recheck the open items first, then what changed. From pass 2 a new finding blocks only when it
+  breaks the intent, or is a defect, a security problem or a broken rule of the target's; anything else is a Note.
+- **When they run out.** The flag's `detail` says who still asked for changes, after how many passes, and its `why` is what is still
+  open (each `CHANGES` file's `## Findings`) and the last build.md's `## Intent`.
+
+The runner's own `gate` (claude ended with the job in `gate`) has no session left to build in, so it never loops.
+
+### A decision for the human
+
+A job stops early only for something nobody but the human can decide: a spec that contradicts itself or its rework note, work that needs a
+path outside Scope: In, or a choice the spec leaves open. The agent writes it as a file with three sections, and the CLI refuses one
+without them (exit 2, nothing moves):
+
+- `## Decision needed`: one question, ending in `?`. Its first line is the flag's `detail`, shown on the card.
+- `## Options`: at least two bullets, each saying what happens if it is chosen.
+- `## Recommendation`: which one, and why.
+
+The three sections are the flag's `why`. The approver's `Decision: ESCALATE` carries the same three in decision.md. `escalated` is left for
+a job the factory gave up on (an agent failed, claude ended early).
+
 ### Blocked
 
 `blocked` is where a deployable job waits for a human when the factory cannot get it deployed. It
@@ -907,8 +949,8 @@ stays in the Building column, so Ready for review means "there is a live preview
 not counted as building: The runner takes the next Approved job while a job is blocked, and the
 blocked job keeps its work directory, its PR (the runner publishes it) and its preview, which
 `factory sweep` removes after 24 hours. Its flag is one of `max-rounds`, `deploy-fix-rounds`,
-`deploy-failed`, `canary-failed`, `environment`, `github-permission`, `out-of-scope`, `spec-stale`, `escalated` or
-`usage-limit`.
+`deploy-failed`, `canary-failed`, `environment`, `github-permission`, `out-of-scope`, `spec-stale`, `escalated`,
+`decision` or `usage-limit`.
 
 The human has four ways out:
 
@@ -936,7 +978,7 @@ In `sre`, `/factory run` runs the `sre` agent against the live preview. It reads
 with `check telemetry <id> -Read <path>`, judges their requests and logs (`CHANGES` when a page of the job's own leaves
 no request, no log on its miss read, or a log without `entity.type`, or `enduser.id` when signed in), runs `probe
 dependency <id>` and reads the configuration for resilience (advisory only), and writes `round-<n>/sre.md`. Then
-`read-sre <id>` moves the job: `PASS` to `approve`; `CHANGES` back to `build` while round < 2, as a review's would,
+`read-sre <id>` moves the job: `PASS` to `approve`; `CHANGES` back to `build` while a [pass](#passes) is left, as a review's would,
 else to `blocked` with `max-rounds`. A missing or malformed verdict line exits 2 and moves nothing. The job's `sre`
 field holds the verdict (`PASS` or `CHANGES`) for the card's chip, and is cleared when a new round starts.
 
@@ -982,7 +1024,8 @@ of them is an agent's judgment.
 
 **1. Scope.** `git diff --name-only factory/base...HEAD` in the work directory (the job's own
 changes, with the base's merged work excluded) is compared with the spec's Scope: In globs
-([Targets](#targets)). Any path that matches none of them escalates the job with flag `out-of-scope`,
+([Targets](#targets)). Any path that matches none of them starts the next [pass](#passes), with the
+paths in `pass-<n>.md` for the builder to put back; with no pass left the job stops with flag `out-of-scope`,
 detail `<n> paths outside Scope: In: <first path>, ...`, and `why` listing every path. The devops
 agent's `IaC/` and workflow edits are checked like the builder's: J-022's stray `IaC/adopt.tf` was
 in `IaC/`. A path whose every commit on the branch (`factory/base..HEAD`) is the factory's own
@@ -1106,9 +1149,7 @@ as for `eval`; the rest is free text. It copies the file to `evals/<id>.feedback
 `feedback` event whose `detail` is the rating. Running it again replaces both. A re-`eval` keeps
 `human`.
 
-The round cap applies to automated loops only. A reworked job gets one build and one review pass
-at its new round. If the reviewers still return `CHANGES`, it comes back to Ready for review
-flagged `max-rounds`.
+A reworked job gets all its [passes](#passes) again.
 
 Approval of a spec, the approver's `APPROVE`, a green gate and a completed merge are four separate
 facts. The board records each one on its own. Only a human drag to Done merges.
@@ -1186,6 +1227,7 @@ session. A human marks one `applied` once the fix has merged. `purge` never touc
     spec.md                    copied from the idea, then edited by the human while in backlog
     prototype/                 the approved prototype its `- Design: prototype I-NNN` line names, copied by add-spec
     rework-<n>.md              the human's rework note for round n
+    pass-<n>.md                why the last pass failed its scope check or gate, the builder's input for round n (spec 43)
     deploy-fix-<n>.md          the devops agent's diagnosis of a failed deploy, the builder's input for round n
     round-<n>/
       build.md
@@ -1220,7 +1262,7 @@ factory/plugin/                the agents, the /factory, /factory:idea, grill an
 ```
 
 Each review's first line must be exactly `Verdict: PASS` or `Verdict: CHANGES`. The decision's
-first line must be exactly `Decision: APPROVE` or `Decision: ESCALATE`. `factory` parses
+first line must be exactly `Decision: APPROVE`, `Decision: CHANGES` or `Decision: ESCALATE`. `factory` parses
 those lines and nothing else; if one is missing or malformed, the script treats it as no verdict.
 
 ## `board.json`
@@ -1276,11 +1318,9 @@ those lines and nothing else; if one is missing or malformed, the script treats 
   `ready` or `blocked` job carries one. A `usage-limit` flag also has `"stage"` (the Building stage
   claude stopped in), `"session"` (claude's `session_id`) and, when known, `"resetsAt"` (ISO time the limit resets;
   spec 38). `set-stage` leaves out a time that is not ahead of now, so a stale one can never resume a job in a loop.
-- `deployFixes` is the number of rounds started by `deploy-fix` since the last rework, 0..2; absent
-  means 0. When the approver escalates, `read-decision` copies the decision's
-  `## Escalation reason` section into the flag: its first line is `detail`, and the whole section
-  is `why` (markdown). An empty or `N/A` section leaves `detail` as `approver escalated; see
-  decision.md` and no `why`. The job modal shows what the reason code means, then `detail`, then `why`.
+- `passFrom` is the round the job's [passes](#passes) count from, set by `rework`; absent means 1.
+- `deployFixes` is the number of rounds started by `deploy-fix` since the last rework; absent means 0. It has no limit of its own.
+- A `decision` flag's `detail` is the question and its `why` the whole [decision](#a-decision-for-the-human). The job modal shows what the reason code means, then `detail`, then `why`.
 - `merged` is `null` until a merge, then `{ "sha": "<merge commit>", "repo": "<owner/name>", "pr": "<PR url>", "added": ["<repo-relative path>", ...], "modified": [...] }`,
   from `git diff --name-status --no-renames <sha>^1 <sha>` in the work directory after fetching the merge.
 - `pr` is `null` (or absent) until `publish` opens the job's pull request.
@@ -1834,7 +1874,7 @@ it writes no specs.
 | `gate-check <id> [<name>]` (runs the spec's gate commands, or the one named, in the job's work directory exactly as `gate` does, and records nothing on the board; prints the output and exits with the first non-zero code; see [Gate and merge](#gate-and-merge)) · `provenance <id>` (prints this round's template-sourced paths) | the builder, the reviewers, the approver, `/factory run` |
 | `sync-prs` (moves each `ready` job whose PR was merged on GitHub to `done`; prints their ids) | the server (PR sync) |
 | `next` (prints the next runnable approved id, or nothing; nothing while `FACTORY_MAX_JOBS` jobs are in Building, nor at all while any job is flagged `usage-limit`, since the limit holds for every job until that one is resumed; `next -NeedsCanary` prints `canary` while `canary.json` says `retry`) · `checkout <id>` (creates the GitHub repo if needed, then clones or reuses `<work>\jobs\<id>` on `factory/<id>`, fetches, and points `factory/base` at the base branch; prints the work directory. It builds on a `factory/<id>` already on GitHub only when the job has a PR, that is, when this board published it; otherwise the branch is another board's job of the same id, and checkout fails with `<owner/name> already has factory/<id>, which this board never published (another board's job?); delete or rename that branch, then approve the job again`, before anything is built or pushed) · `publish <id>` (`ready` or `blocked`: pushes `factory/<id>` and opens the job's PR if it has none; prints the PR url) · `set-cost <id> <usd> <ms>` | the runner |
-| `set-stage <id> <to> [-By] [-Reason] [-Detail] [-Session]` · `set-review <id> <role> <state>` · `read-reviews <id>` · `read-sre <id>` (spec 27; see [The SRE stage](#the-sre-stage)) · `read-decision <id>` · `gate <id>` | `/factory run` |
+| `set-stage <id> <to> [-By] [-Reason] [-Detail] [-File] [-Session]` · `set-review <id> <role> <state>` · `read-reviews <id>` · `read-sre <id>` (spec 27; see [The SRE stage](#the-sre-stage)) · `read-decision <id>` · `gate <id> [-Loop]` (`-Loop`: a red gate starts the next [pass](#passes) while one is left) | `/factory run` |
 | `deploy <id>` (deploy only) · `deploy-log <id>` (prints the last failed attempt's log) · `deploy-fix <id> -File <diagnosis>` · `block <id> -Detail <line>` (both deploy only, after a failed attempt) | `/factory run`, the devops agent (`deploy-log` also the approver) |
 | `redeploy <id>` (`blocked` from `deploy`, or `ready` from `deploy` before `blocked` existed: back to Approved with `resume: deploy` and a fresh attempt budget once the cause is fixed; the runner resumes it at deploy) | the server (**Retry deploy**), a human |
 | `resume <id> [-By watchdog]` (`ready` or `blocked` with flag `usage-limit`: back to Approved, to continue its claude session in the stage it stopped in) | the server (**Resume**, and its watchdog after `resetsAt`), a human |
@@ -1946,7 +1986,7 @@ every `ready` job with a PR that GitHub reports merged, and prints each one's id
 
 `factory merge <id>` otherwise runs in the job's work directory, after `git fetch origin`:
 
-- **Never built (spec 38).** It refuses a job flagged `escalated` or `usage-limit` whose `history` never went from `build` to
+- **Never built (spec 38).** It refuses a job flagged `escalated`, `decision` or `usage-limit` whose `history` never went from `build` to
   `review`: `merge refused: <id> was never built (<the flag's detail>); Rework it`. No gate runs, and the job keeps its flag,
   so the card still names the first cause (J-061's "GitHub 502" was replaced by `gate-failed`).
 
@@ -2269,8 +2309,7 @@ the first real error as one of three, and acts:
 | the environment | a federated credential, a quota, a region outage, a factory bug | `block <id> -Detail "<one line>"`. No agent can fix these; a human fixes the cause and retries |
 
 `deploy-fix` and `block` are refused unless the job is in `deploy` and its last attempt failed, so
-an agent cannot skip the deploy. A deploy-fix round is like a rework round: one build and one review
-pass, and a `CHANGES` verdict then blocks the job `max-rounds`.
+an agent cannot skip the deploy. A deploy-fix round is a [pass](#passes) like any other.
 
 **A missing GitHub App permission is not a failed attempt.** When GitHub answers 403 with an
 `X-Accepted-GitHub-Permissions` header, the error reads `the GitHub App needs <permission> (add it in the App's settings, then accept it on the installation)`. `deploy` then gives the

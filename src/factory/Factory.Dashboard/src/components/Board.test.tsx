@@ -477,3 +477,19 @@ describe('the canary due chip', () => {
     expect(calls.some((c) => c.url === '/api/canary' && c.method === 'GET')).toBe(false)
   })
 })
+
+// Spec 43: the loop towards the intent.
+describe('a job in the loop', () => {
+  it('shows its pass from the second one on, and a decision for the human as the question, wherever it waits', async () => {
+    fakeServer({ 'GET /api/ideate/config': { ...config, maxPasses: 5 } }, { jobs: [
+      job('J-1', 'build', { round: 1 }), job('J-2', 'review', { round: 3 }),
+      job('J-3', 'ready', { flag: { reason: 'decision', detail: 'Should a guest see prices?' } }),
+      job('J-4', 'blocked', { flag: { reason: 'decision', detail: 'Keep the export?' } }),
+    ], ideas: [] })
+    const { $ } = renderApp()
+    await waitFor(() => expect($('[data-card="J-2"] [data-pass]')).toHaveTextContent('pass 3 of 5'))
+    expect($('[data-card="J-1"] [data-pass]')).toBeNull()
+    expect($('[data-card="J-3"] [data-flag-detail]')).toHaveTextContent('Should a guest see prices?')
+    expect($('[data-card="J-4"] [data-flag-detail]')).toHaveTextContent('Keep the export?')
+  })
+})

@@ -57,7 +57,7 @@ public static partial class MergeRules
     /// to gate, and its flag says why.
     /// </summary>
     public static bool NeverBuilt(Job job) =>
-        PsJsonReader.In(job.Flag?.Reason, "escalated", "usage-limit")
+        PsJsonReader.In(job.Flag?.Reason, "escalated", "usage-limit", "decision")
         && job.Node["history"] is JsonArray { Count: > 0 } history
         && !history.Any(h => PsJsonReader.Is(PsJsonReader.Str(h?["from"]), Stages.Build) && PsJsonReader.Is(PsJsonReader.Str(h?["to"]), Stages.Review));
 

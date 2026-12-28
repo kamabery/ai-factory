@@ -252,6 +252,7 @@ public sealed partial class IdeaTools(IdeaFiles files, string session, Func<Json
         {
             if (Title(Text(sp?["markdown"])) is null) throw new FactoryException($"spec {Text(sp?["k"])} has no '# Spec: <title>' line");
             RequireClearScope(Text(sp?["markdown"])!);
+            RequireRunnableGate(Text(sp?["k"]), Text(sp?["markdown"])!);
         }
         RequireHome(s, specs.Select(sp => Text(sp?["markdown"])!));
         foreach (var sp in specs) RequireFlag(s, Text(sp?["k"]), Text(sp?["markdown"])!);
@@ -279,6 +280,7 @@ public sealed partial class IdeaTools(IdeaFiles files, string session, Func<Json
         var md = Text(input["markdown"]);
         if (Title(md) is not { } title) throw new FactoryException("the new markdown has no '# Spec: <title>' line");
         RequireClearScope(md!);
+        RequireRunnableGate(Text(input["k"]), md!);
         RequireFlag(s, Text(input["k"]), md!);
         RequireEvents(s, Text(input["k"]), md!);
         var idea = Path.Combine(Home, "ideas", Text(s["idea"]) ?? "");
@@ -305,8 +307,14 @@ public sealed partial class IdeaTools(IdeaFiles files, string session, Func<Json
     {
         var set = specs.ToList();
         foreach (var (k, md) in set)
-            if (SpecText.DesignLine(PsText.Lines(md)) is { } v && !SpecText.DesignValid(v))
-                throw new FactoryException($"spec {k} has a '- Design:' line that is neither 'prototype I-NNN' nor 'new'");
+        {
+            var lines = PsText.Lines(md);
+            if (SpecText.DesignLine(lines) is not { } v) continue;
+            if (!SpecText.DesignValid(v)) throw new FactoryException($"spec {k} has a '- Design:' line that is neither 'prototype I-NNN' nor 'new'");
+            // The builder records the direction there (spec 43): J-068's was stopped for doing as it was told.
+            if (SpecText.ScopeIn(lines).Globs is { Count: > 0 } globs && Core.Glob.Strays(globs, [DesignDocument]).Count > 0)
+                throw new FactoryException($"spec {k} has a '- Design:' line, so its Scope: In needs `{DesignDocument}`: the build records its direction there");
+        }
         if (Text(s["idea"]) is not { Length: > 0 } idea) return;
         if (DesignRule.Required(Board(), idea, j => files.Text(Path.Combine(Home, "jobs", j, "spec.md"))) is not { } cited) return;
         if (set.Any(x => SpecText.DesignPrototype(SpecText.DesignLine(PsText.Lines(x.Markdown))) == cited)) return;
@@ -370,6 +378,16 @@ public sealed partial class IdeaTools(IdeaFiles files, string session, Func<Json
             .SelectMany(a => Enumerable.Range(3, a.Count - 3).Where(i => a[i] == "--event" && i + 1 < a.Count).Select(i => a[i + 1]));
         if (types.Except(gated).ToList() is { Count: > 0 } missing)
             throw new FactoryException($"spec {k} names {string.Join(", ", missing)}, so its ## Gate needs a 'factory check events{string.Concat(missing.Select(t => $" --event {t}"))}' line");
+    }
+
+    private const string DesignDocument = "docs/DESIGN.md";
+
+    /// <summary>A gate line approve would refuse is answered here, so the model rewrites it and the human never sees it (contract, "Gate"; J-069).</summary>
+    private static void RequireRunnableGate(string? k, string md)
+    {
+        var bad = SpecText.Meta(PsText.Lines(md)).Gate.Select(g => (g.Name, Problem: GateLine.Problem(g.Cmd))).Where(g => g.Problem is not null)
+            .Select(g => $"{g.Name}: {g.Problem!.Reason}, so {g.Problem.Hint}").ToList();
+        if (bad.Count > 0) throw new FactoryException($"spec {k}'s gate runs with no shell: {string.Join("; ", bad)}");
     }
 
     /// <summary>A path written after other words on a Scope line is refused, so the model rewrites it (contract, "Targets").</summary>

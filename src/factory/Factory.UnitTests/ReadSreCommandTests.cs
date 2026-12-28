@@ -6,7 +6,7 @@ namespace Factory.UnitTests;
 /// <summary><c>read-sre &lt;id&gt;</c> (spec 27): the SRE agent's round-&lt;n&gt;/sre.md moves the job on.</summary>
 public class ReadSreCommandTests : CommandTestBase
 {
-    private ReadSreCommand Sut => new(Paths, Files, Clock);
+    private ReadSreCommand Sut => new(Paths, Files, DotEnv, Clock);
 
     [Fact]
     public void Reads_this_rounds_sre_md_moves_the_job_and_prints_its_stage()

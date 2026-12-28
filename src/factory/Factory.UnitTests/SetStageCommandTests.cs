@@ -162,6 +162,7 @@ public class SetStageCommandTests : CommandTestBase
     [Fact]
     public void Build_to_review_with_paths_outside_scope_lands_a_job_that_is_not_deployable_in_ready()
     {
+        DotEnv.Get("FACTORY_MAX_PASSES").Returns("1");
         var s = FakeSession.With(Jobs.New("J-001", "build"));
         Files.Put(JobFile("J-001", "round-1/build.md"), "# Build");
         Files.Put(JobFile("J-001", "spec.md"), "## Scope\n- In:\n  - `src/**`\n");
@@ -175,6 +176,76 @@ public class SetStageCommandTests : CommandTestBase
             ((string?)s.Job("J-001")["flag"]!["reason"], (string?)s.Job("J-001")["flag"]!["why"]));
     }
 
+    /// <summary>Spec 43: J-068 stopped for a human in round 1 over one file the builder could have put back.</summary>
+    [Fact]
+    public void Build_to_review_with_paths_outside_scope_starts_the_next_pass_naming_them()
+    {
+        var s = FakeSession.With(Jobs.New("J-001", "build"));
+        Files.Put(JobFile("J-001", "round-1/build.md"), "# Build");
+        Files.Put(JobFile("J-001", "spec.md"), "## Scope\n- In:\n  - `src/**`\n");
+        Clone("J-001");
+        Diff("src/a.cs", "README.md");
+
+        Assert.Equal(["build"], Sut.Run(Args("set-stage", "J-001", "review"), s).Out);
+
+        Assert.Equal((2, null), ((int)s.Job("J-001")["round"]!, s.Job("J-001")["flag"]));
+        var note = Files.Text(JobFile("J-001", "pass-2.md"));
+        Assert.Contains("- `README.md`", note);
+        Assert.Contains("## Decision needed", note);
+    }
+
+    [Theory]
+    [InlineData("build", "on", "blocked")]
+    [InlineData("review", null, "ready")]
+    [InlineData("sre", "on", "blocked")]
+    [InlineData("approve", "on", "ready")]
+    public void A_decision_only_the_human_can_make_stops_the_job_with_the_question(string from, string? deploys, string stage)
+    {
+        DotEnv.Get("FACTORY_DEPLOYS").Returns(deploys);
+        var s = FakeSession.With(Jobs.New("J-001", from));
+        var file = JobFile("J-001", "round-1/decision-needed.md");
+        Files.Put(file, HumanDecisionTests.Good);
+
+        Sut.Run(Args("set-stage", "J-001", "ready", "-Reason", "decision", "-File", file), s);
+
+        var flag = s.Job("J-001")["flag"]!;
+        Assert.Equal((stage, "decision", "Should a guest see prices?"), ((string?)s.Job("J-001")["stage"], (string?)flag["reason"], (string?)flag["detail"]));
+        Assert.Contains("## Options", (string?)flag["why"]);
+    }
+
+    /// <summary>Spec 43: a builder that could not finish has failed a pass, not the job.</summary>
+    [Theory]
+    [InlineData(1, "build", 2, null)]
+    [InlineData(5, "ready", 5, "max-rounds")]
+    public void An_incomplete_build_starts_the_next_pass_while_one_is_left(int round, string stage, int after, string? reason)
+    {
+        var s = FakeSession.With(Jobs.New("J-001", "build", round: round));
+        Files.Put(JobFile("J-001", $"round-{round}/build.md"), "# Build\n## Intent\n- AC2: open, tried a retry");
+
+        Assert.Equal([stage], Sut.Run(Args("set-stage", "J-001", "build", "-Reason", "incomplete", "-Detail", "AC2 still times out"), s).Out);
+
+        var j = s.Job("J-001");
+        Assert.Equal((stage, after, reason), ((string?)j["stage"], (int)j["round"]!, (string?)j["flag"]?["reason"]));
+        if (stage == "build") Assert.Contains("AC2 still times out", Files.Text(JobFile("J-001", "pass-2.md")));
+        else
+        {
+            Assert.Equal("the build is not finished after 5 passes: AC2 still times out", (string?)j["flag"]!["detail"]);
+            Assert.Contains("- AC2: open, tried a retry", (string?)j["flag"]!["why"]);
+        }
+    }
+
+    [Fact]
+    public void A_decision_that_is_not_clear_is_refused_and_moves_nothing()
+    {
+        var s = FakeSession.With(Jobs.New("J-001", "build"));
+        var file = JobFile("J-001", "round-1/decision-needed.md");
+        Files.Put(file, "The spec is unclear.");
+
+        var x = Assert.Throws<FactoryException>(() => Sut.Run(Args("set-stage", "J-001", "ready", "-Reason", "decision", "-File", file), s));
+
+        Assert.Equal((2, 0, "build"), (x.ExitCode, s.Saves, (string?)s.Job("J-001")["stage"]));
+    }
+
     /// <summary>J-056 (2026-12-15): checkout's own commit of the epic document blocked the epic's first feature.</summary>
     [Theory]
     [InlineData("factory@localhost", "review")]
@@ -183,6 +254,7 @@ public class SetStageCommandTests : CommandTestBase
     [InlineData("", "ready")]
     public void A_path_only_the_factory_committed_is_not_outside_scope(string authors, string stage)
     {
+        DotEnv.Get("FACTORY_MAX_PASSES").Returns("1");
         var s = FakeSession.With(Jobs.New("J-001", "build"));
         Files.Put(JobFile("J-001", "round-1/build.md"), "# Build");
         Files.Put(JobFile("J-001", "spec.md"), "## Scope\n- In:\n  - `src/**`\n");
@@ -200,6 +272,7 @@ public class SetStageCommandTests : CommandTestBase
     [InlineData("src/other/.terraform.lock.hcl", "ready")]
     public void The_provider_lock_file_alone_is_never_outside_scope(string path, string stage)
     {
+        DotEnv.Get("FACTORY_MAX_PASSES").Returns("1");
         var s = FakeSession.With(Jobs.New("J-001", "build"));
         Files.Put(JobFile("J-001", "round-1/build.md"), "# Build");
         Files.Put(JobFile("J-001", "spec.md"), "## Scope\n- In:\n  - `docs/**`\n");
@@ -212,6 +285,7 @@ public class SetStageCommandTests : CommandTestBase
     [Fact]
     public void Build_to_review_with_paths_outside_scope_blocks_a_deployable_job_listing_them()
     {
+        DotEnv.Get("FACTORY_MAX_PASSES").Returns("1");
         DotEnv.Get("FACTORY_DEPLOYS").Returns("on");
         var s = FakeSession.With(Jobs.New("J-001", "build"));
         Files.Put(JobFile("J-001", "round-1/build.md"), "# Build");

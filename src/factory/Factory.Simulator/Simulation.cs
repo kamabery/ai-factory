@@ -66,6 +66,10 @@ public sealed class Simulation(string repoRoot, string stateDir, double speed, T
             envFile = Path.Combine(stateDir, "github.env");
             File.WriteAllLines(envFile, ["GITHUB_OWNER=sim", $"GITHUB_API_URL=http://localhost:{port}", $"FACTORY_GIT_BASE=file:///{gitBase.Replace('\\', '/')}", "FACTORY_EVALS=off"]);
         }
+        // Two passes, so J-002 shows running out of them without five simulated rounds (contract, "Passes").
+        var simEnv = Path.Combine(stateDir, "sim.env");
+        File.WriteAllLines(simEnv, [.. File.ReadAllLines(envFile).Where(l => !l.StartsWith("FACTORY_MAX_PASSES=", StringComparison.Ordinal)), "FACTORY_MAX_PASSES=2"]);
+        envFile = simEnv;
         _f.Env["FACTORY_ENV_FILE"] = envFile;
         // Signed in as the stub's GitHub App, the only GitHub credential, in whichever stub the .env points at (its own,
         // or the one Playwright started): seeded after any --reset, into FACTORY_SECRET_DIR, else <state>/secrets.
@@ -190,11 +194,11 @@ public sealed class Simulation(string repoRoot, string stateDir, double speed, T
         _f.F("read-reviews", id);
     }
 
-    private void SimApprove(string id, string decision = "APPROVE", string reason = "N/A")
+    private void SimApprove(string id, string decision = "APPROVE", string reason = "")
     {
         Ev(id, "agent-start", "approver");
         Tick(2);
-        Put(Path.Combine(stateDir, "jobs", id, "decision.md"), $"Decision: {decision}\n\n# Decision: {id}\n\n## Basis\nEvery AC evidenced; every review PASS.\n\n## Escalation reason\n{reason}");
+        Put(Path.Combine(stateDir, "jobs", id, "decision.md"), $"Decision: {decision}\n\n# Decision: {id}\n\n## Basis\nEvery AC evidenced; every review PASS.\n\n{reason}");
         Ev(id, "agent-stop", "approver");
         _f.Must("read-decision", id);
     }
@@ -227,7 +231,7 @@ public sealed class Simulation(string repoRoot, string stateDir, double speed, T
         Tick();
         _f.Must("merge", a[0]);
 
-        // J-002: CHANGES twice → max-rounds; a human rework; CHANGES again → max-rounds.
+        // J-002: CHANGES twice → max-rounds; a human rework, which has both passes again; CHANGES twice → max-rounds.
         var ui = new Dictionary<string, string> { ["ui"] = "CHANGES" };
         _f.Must("approve", a[1]);
         SimStart(a[1]); SimBuild(a[1]); SimReview(a[1], ui);
@@ -235,6 +239,7 @@ public sealed class Simulation(string repoRoot, string stateDir, double speed, T
         Tick();
         _f.Must("rework", a[1], "use the colour tokens from docs/DESIGN.md");
         SimStart(a[1]); SimBuild(a[1]); SimReview(a[1], ui);
+        SimBuild(a[1]); SimReview(a[1], ui);
 
         // J-003: green, but its work dir has an uncommitted edit at merge → merge-blocked. Then "the human" cleans up.
         _f.Must("approve", a[2]);
@@ -262,7 +267,7 @@ public sealed class Simulation(string repoRoot, string stateDir, double speed, T
         var d = SimIdea("Sign in with Keycloak", ("Keycloak sign-in", "Users sign in through Keycloak."));
         _f.Must("approve", d[0]);
         SimStart(d[0]); SimBuild(d[0]); SimReview(d[0]);
-        SimApprove(d[0], "ESCALATE", "AC8 (manual) has no evidence: is that acceptable before merge?\n\nOptions:\n1. **Verify first** under `aspire run`.\n2. Accept as is.");
+        SimApprove(d[0], "ESCALATE", "## Decision needed\nAC8 (manual) has no evidence: is that acceptable before merge?\n\n## Options\n- **Verify first**, under `aspire run`: it merges once you have seen it work.\n- **Accept as is**: it merges unproven.\n\n## Recommendation\nVerify first: it takes a minute.");
 
         // J-008: deploys on for this one job (the rest keep them off). Every review PASS, the preview is applied through
         // the GitHub Actions stub, the approver and the gate pass, and it waits in Ready for review with a live

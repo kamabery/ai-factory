@@ -47,7 +47,7 @@ cost per card from step 2 onward. Those numbers are half of the "validated" bar.
 - `next` returns the oldest `approvedAt`, and returns nothing while any job is in build/review/approve/gate.
 - `approved → build` is refused while another job is in Building; `build → review` is refused until `round-<n>/build.md` exists.
 - Four `PASS` → `review → approve`. One `CHANGES` at round 1 → `build`, round 2, reviews reset to `pending`.
-  `CHANGES` at round 2 → `ready` with flag `max-rounds`.
+  `CHANGES` with no pass left (`FACTORY_MAX_PASSES`, 5 unless set) → `ready` with flag `max-rounds`.
 - A missing or malformed verdict line counts as no verdict, and the job doesn't move.
 - `Decision: ESCALATE` → `ready` with flag `escalated`; `APPROVE` → `gate`.
 - `gate` green → `ready` with no flag and `gate.sha` set. A red gate → `ready`, flag `gate-failed`, exit codes on `gate`, output in `gate.log`.

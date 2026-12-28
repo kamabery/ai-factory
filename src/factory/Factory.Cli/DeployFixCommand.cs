@@ -9,7 +9,7 @@ namespace Factory.Cli;
 
 /// <summary>
 /// <c>deploy-fix &lt;id&gt; -File &lt;diagnosis&gt;</c>: the devops agent judged the change at fault, so the job goes back to the
-/// builder as a new round with its diagnosis; the third time blocks it deploy-fix-rounds instead (contract, "The deploy loop").
+/// builder as a new round with its diagnosis; with no pass left it blocks max-rounds instead (contract, "The deploy loop", "Passes").
 /// </summary>
 public sealed class DeployFixCommand(IFactoryPaths paths, IFileStore files, IDotEnv dotEnv, IOptions<FactoryOptions> options, TimeProvider clock) : ICommand
 {
@@ -23,17 +23,15 @@ public sealed class DeployFixCommand(IFactoryPaths paths, IFileStore files, IDot
         var full = file.Length == 0 ? null : Path.GetFullPath(file, options.Value.WorkingDirectory);
         var text = full is null ? null : files.ReadText(full);
         if (text is null) throw new FactoryException($"deploy-fix refused: diagnosis file not found: {file}");
-        if (PsJsonReader.Int(j.Node["deployFixes"]) >= Preview.MaxDeployFixes)
+        if (!Passes.Left(j, MaxPasses.Of(dotEnv)))
         {
-            var first = SpecText.FirstLine(text)?.TrimEnd();
-            BoardMoves.Move(session, j, Transitions.EscalationStage(j, Deploys.On(dotEnv)), "orchestrator", clock, "deploy-fix-rounds", first);
+            BoardMoves.Move(session, j, Transitions.EscalationStage(j, Deploys.On(dotEnv)), "orchestrator", clock, "max-rounds",
+                $"the deploy still fails after {Passes.Count(j)}: {SpecText.FirstLine(text)?.TrimEnd()}");
             return CommandResult.Ok(j.Stage);
         }
-        var round = j.Round + 1;
-        j.Node["round"] = round;
+        var round = Passes.Next(j);
         files.CopyFile(full!, Path.Combine(paths.JobDir(j.Id), $"deploy-fix-{round}.md"));
         j.Node["deployFixes"] = PsJsonReader.Int(j.Node["deployFixes"]) + 1;
-        Transitions.ResetReviews(j);
         j.Node["deploy"]!["attempts"] = 0;
         BoardMoves.Move(session, j, Stages.Build, "orchestrator", clock);
         return CommandResult.Ok(j.Stage);

@@ -628,15 +628,27 @@ public class DeployCommandsTests : CommandTestBase
     }
 
     [Fact]
-    public void The_third_deploy_fix_blocks_the_job_with_its_first_line_and_starts_no_round()
+    public void A_deploy_fix_on_the_last_pass_blocks_the_job_with_its_first_line_and_starts_no_round()
     {
-        var s = FailedDeploy(fixes: 2);
+        DotEnv.Get("FACTORY_MAX_PASSES").Returns("1");
+        var s = FailedDeploy();
         Files.Put(Path.Combine(Work, "diag.md"), "The migration fails.  \nmore");
 
         Assert.Equal(["blocked"], Fix.Run(Args("deploy-fix", "J-001", "-File", "diag.md"), s).Out);
 
         var j = s.Job("J-001");
-        Assert.Equal(("deploy-fix-rounds", "The migration fails.", 1), ((string?)j["flag"]!["reason"], (string?)j["flag"]!["detail"], (int)j["round"]!));
+        Assert.Equal(("max-rounds", "the deploy still fails after 1 pass: The migration fails.", 1), ((string?)j["flag"]!["reason"], (string?)j["flag"]!["detail"], (int)j["round"]!));
+    }
+
+    /// <summary>Spec 43: deploy fixes share the job's passes and have no limit of their own.</summary>
+    [Fact]
+    public void A_third_deploy_fix_goes_back_to_build_while_a_pass_is_left()
+    {
+        var s = FailedDeploy(fixes: 2);
+        s.Job("J-001")["round"] = 3;
+        Files.Put(Path.Combine(Work, "diag.md"), "The migration fails.");
+
+        Assert.Equal(["build"], Fix.Run(Args("deploy-fix", "J-001", "-File", "diag.md"), s).Out);
     }
 
     [Fact]

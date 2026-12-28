@@ -312,4 +312,63 @@ public sealed class PluginTests
             Assert.Contains(text, prompt);
         Assert.Contains("end the turn with `submit_prototype`", prompt);
     }
+
+    // --- the loop towards the intent (spec 43) ----------------------------------------------------
+
+    private static string Template(string name) => File.ReadAllText(GitHubStub.RepoFile("factory", "templates", name));
+
+    [Fact]
+    public void The_orchestrator_loops_a_red_gate_and_hands_a_human_decision_over_as_one()
+    {
+        var skill = File.ReadAllText(Plugin("skills", "factory", "SKILL.md"));
+
+        Assert.Contains("`F gate <id> -Loop`", skill);
+        Assert.Contains("-Reason decision -File", skill);
+        Assert.Contains("-Reason incomplete", skill);
+        Assert.Contains("`<job>/pass-<round>.md`", skill);
+        Assert.Contains("every `<job>/rework-*.md`", skill[skill.IndexOf("1. **Build.**", StringComparison.Ordinal)..skill.IndexOf("2. `F set-stage", StringComparison.Ordinal)]);   // a rework note holds for each later pass too
+        Assert.Contains("`<job>/round-<round-1>/decision.md`", skill);
+        Assert.DoesNotContain("round cap", skill);
+    }
+
+    [Fact]
+    public void The_builder_keeps_the_list_of_what_the_intent_still_needs()
+    {
+        Assert.Contains("## Intent", Template("build.md"));
+        var builder = File.ReadAllText(Plugin("agents", "builder.md"));
+        Assert.Contains("`## Intent`", builder);
+        Assert.Contains("DECISION: ", builder);
+    }
+
+    [Theory]
+    [InlineData("security-reviewer")]
+    [InlineData("code-reviewer")]
+    [InlineData("ux-reviewer")]
+    [InlineData("ui-reviewer")]
+    public void From_pass_2_a_reviewer_rechecks_the_open_items_first(string agent) =>
+        Assert.Contains("**From round 2 on**", File.ReadAllText(Plugin("agents", $"{agent}.md")));
+
+    [Fact]
+    public void The_approver_sends_missing_evidence_back_and_asks_the_human_only_for_a_decision()
+    {
+        foreach (var text in new[] { File.ReadAllText(Plugin("agents", "approver.md")), Template("decision.md") })
+            Assert.All(["Decision: CHANGES", "## Decision needed", "## Options", "## Recommendation"], x => Assert.Contains(x, text));
+    }
+
+    /// <summary>J-068: the diff's review passed two moved things as Notes, and the preview's review blocked on them a deploy later.</summary>
+    [Fact]
+    public void Both_ui_reviews_block_on_the_same_differences_from_the_prototype()
+    {
+        var agent = File.ReadAllText(Plugin("agents", "ui-reviewer.md"));
+
+        Assert.Contains("missing, somewhere else, or behaves differently", agent);
+        Assert.DoesNotContain("Smaller visual differences from the prototype are Notes", agent);
+    }
+
+    [Fact]
+    public void A_design_specs_scope_names_the_design_document_and_a_quote_in_a_gate_line_goes_in_the_other_quote()
+    {
+        foreach (var f in new[] { Plugin("agents", "spec-writer.md"), Plugin("prompts", "idea-api.md") })
+            Assert.All(["`docs/DESIGN.md` under Scope: In", "never `\\\"`"], x => Assert.Contains(x, File.ReadAllText(f)));
+    }
 }

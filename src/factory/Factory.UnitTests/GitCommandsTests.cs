@@ -107,7 +107,7 @@ public class GitCommandsTests : CommandTestBase
 
     // --- gate ------------------------------------------------------------------------------------
 
-    private GateJobCommand Gate => new(_work, Clock);
+    private GateJobCommand Gate => new(Paths, Files, DotEnv, _work, Clock);
 
     [Fact]
     public void A_green_gate_lands_in_ready_unflagged()
@@ -129,6 +129,26 @@ public class GitCommandsTests : CommandTestBase
 
         Assert.Equal((1, 0, 0), (r.ExitCode, r.Out.Count, r.Err.Count));
         Assert.Equal("gate-failed", (string?)s.Job("J-001")["flag"]!["reason"]);
+    }
+
+    /// <summary>Spec 43: the orchestrator's gate loops; the runner's (no -Loop) has no session left to build in.</summary>
+    [Theory]
+    [InlineData(1, 0, "build", 2)]
+    [InlineData(5, 1, "ready", 5)]
+    public void A_red_gate_run_with_Loop_starts_the_next_pass_while_one_is_left(int round, int exit, string stage, int after)
+    {
+        var s = FakeSession.With(Jobs.New("J-001", "gate", round: round).With("decision", "APPROVE")
+            .With("gate", new JsonObject { ["build"] = 0, ["ui"] = 2, ["sha"] = "abc", ["at"] = "x" }));
+
+        var r = Gate.Run(Args("gate", "J-001", "-Loop"), s);
+
+        Assert.Equal((exit, stage, after), (r.ExitCode, (string?)s.Job("J-001")["stage"], (int)s.Job("J-001")["round"]!));
+        if (stage != "build") return;
+        Assert.Equal(["build"], r.Out);
+        Assert.Null(s.Job("J-001")["decision"]);
+        var note = Files.Text(JobFile("J-001", "pass-2.md"));
+        Assert.Contains("`ui` exited 2", note);
+        Assert.DoesNotContain("`build`", note);
     }
 
     [Fact]

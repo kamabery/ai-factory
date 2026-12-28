@@ -1,6 +1,6 @@
 import { fireEvent, waitFor } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { fakeServer, find, job, renderApp, writes } from '@/test/server'
+import { config, fakeServer, find, job, renderApp, writes } from '@/test/server'
 
 let confirmAnswer = true
 beforeEach(() => { confirmAnswer = true; vi.stubGlobal('confirm', () => confirmAnswer) })
@@ -122,6 +122,33 @@ describe('a ready card', () => {
     expect($('#merge-btn')).toHaveTextContent('Merging…')
     await waitFor(() => expect($('#backdrop')).not.toHaveClass('open'))
     expect(writes(calls).at(-1)).toEqual({ method: 'POST', url: '/api/jobs/J-2/move', body: { to: 'done' } })
+  })
+
+  // Spec 43: both of J-068's round 2 notes were left out of the rework, and blocked a deploy later.
+  it("lists the last round's open notes, ticked, and sends the ones left ticked with the rework", async () => {
+    const calls = fakeServer({
+      'GET /api/jobs/J-3/files': ['round-1/review-ui.md', 'round-2/review-code.md', 'round-2/review-ui.md', 'round-2/build.md'],
+      'GET /state/jobs/J-3/round-1/review-ui.md': '## Notes\n- An old one',
+      'GET /state/jobs/J-3/round-2/review-code.md': '## Notes\n- Rename the hook',
+      'GET /state/jobs/J-3/round-2/review-ui.md': '## Notes\n- Move the toggle up',
+    }, { jobs: [job('J-3', 'ready', { round: 2 })], ideas: [] })
+    const { $, $$ } = renderApp()
+    await open('J-3')
+    await waitFor(() => expect($$('[data-open-note]')).toHaveLength(2))
+    expect($$('[data-open-note]').map((n) => n.textContent)).toEqual(['code: Rename the hook', 'ui: Move the toggle up'])
+    expect($$('[data-open-note] input').every((i) => (i as HTMLInputElement).checked)).toBe(true)
+    expect($('#rework-btn')).toBeDisabled() // the notes alone never send a rework
+    fireEvent.click($$('[data-open-note] input')[0])
+    fireEvent.change($('#rework-note')!, { target: { value: 'Fix undo' } })
+    fireEvent.click($('#rework-btn')!)
+    await waitFor(() => expect(writes(calls)[0]?.body).toEqual({ to: 'approved', note: 'Fix undo\n\nAlso fix these notes from the reviews:\n- [ui] Move the toggle up' }))
+  })
+
+  it('says which pass of how many the job is on, counted from the last rework', async () => {
+    fakeServer({ 'GET /api/ideate/config': { ...config, maxPasses: 5 } }, { jobs: [job('J-3', 'ready', { round: 6, passFrom: 5 })], ideas: [] })
+    const { $ } = renderApp()
+    await open('J-3')
+    await waitFor(() => expect($('#modal')).toHaveTextContent('round 6 · pass 2 of 5'))
   })
 
   it('a refused merge or rework keeps the modal and the button comes back', async () => {

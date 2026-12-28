@@ -29,6 +29,9 @@ export const BUILDING = ['build', 'review', 'deploy', 'sre', 'approve', 'gate']
 
 /** A job blocked from deploy or sre (spec 27) can retry the deploy; one blocked from build or review never had a passing round. */
 export const blockedFromDeploy = (j: Job) => j.stage === 'blocked' && ['deploy', 'sre'].includes((j.history ?? []).at(-1)?.from ?? '')
+/** The pass the job is on (contract, "Passes"): its rounds since the human last started it. */
+export const passOf = (j: Job) => Math.max(1, j.round - (j.passFrom ?? 1) + 1)
+
 export const usageLimited = (j: Job) => j.flag?.reason === 'usage-limit'
 
 export const leaf = (p: string | undefined) => String(p ?? '').split(/[\\/]/).filter(Boolean).pop() ?? ''

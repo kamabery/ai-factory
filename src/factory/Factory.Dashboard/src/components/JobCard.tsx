@@ -6,7 +6,7 @@ import { useUi } from '@/app/ui'
 import { Button, LinkButton } from '@/components/ui/button'
 import { Spinner } from '@/components/ui/spinner'
 import { api, enc } from '@/lib/api'
-import { blockedFromDeploy, BUILDING, elapsed, leaf, preview, queued, reviewsPassed, ROLES, usageLimited, waitReason } from '@/lib/board'
+import { blockedFromDeploy, BUILDING, elapsed, leaf, preview, passOf, queued, reviewsPassed, ROLES, usageLimited, waitReason } from '@/lib/board'
 import { evalState } from '@/lib/evals'
 import { resetTime } from '@/lib/flags'
 import { cn } from '@/lib/cn'
@@ -151,7 +151,10 @@ export function JobCard({ j, now, onDragStart, onDragEnd }: {
           <a className="chip pr" data-pr href={j.pr.url} target="_blank" rel="noopener" draggable={false} onClick={stop}>PR #{j.pr.number}</a>
         )}
         {BUILDING.includes(j.stage) || j.stage === 'blocked'
-          ? <span className="sub">{j.stage} r{j.round}{j.stage === 'deploy' && j.deploy ? ` · ${j.deploy.attempts}/5` : ''}</span>
+          ? <>
+            <span className="sub">{j.stage} r{j.round}{j.stage === 'deploy' && j.deploy ? ` · ${j.deploy.attempts}/5` : ''}</span>
+            {config.maxPasses && passOf(j) > 1 && <span className="chip kind" data-pass title="builds since you last started it; it comes to you when they run out">pass {passOf(j)} of {config.maxPasses}</span>}
+          </>
           : queued(j) && <>
             <span className="chip kind font-semibold" data-approved>Approved</span>
             <span className="sub" data-wait>{waitReason(j, board.jobs, config.maxJobs)}</span>
@@ -164,7 +167,7 @@ export function JobCard({ j, now, onDragStart, onDragEnd }: {
         {j.stage === 'done' && evalState(j) && <span className={j.eval?.status === 'failed' ? 'flag' : 'sub'} data-eval-state title={j.eval?.detail}>{evalState(j)}</span>}
         {j.costUsd != null && <span data-cost>${Number(j.costUsd).toFixed(2)}</span>}
       </div>
-      {j.stage === 'blocked' && j.flag?.detail && <p data-flag-detail className="my-1 line-clamp-4 text-[12.5px] break-words">{j.flag.detail}</p>}
+      {(j.stage === 'blocked' || j.flag?.reason === 'decision') && j.flag?.detail && <p data-flag-detail className="my-1 line-clamp-4 text-[12.5px] break-words">{j.flag.detail}</p>}
       <PreviewBar j={j} now={now} />
       <ReadyBar j={j} now={now} merging={!!merging} />
       <BlockedBar j={j} />

@@ -1,6 +1,6 @@
 # 43: Fewer reworks: problems found early, and together
 
-**Status:** drafted 2026-12-24, not grilled. **Branch:** none yet. **Depends on:** 30 (the prototype and the UI review), 38 (the preview
+**Status:** grilled 2026-12-24. Part 1 built, no live proof yet; part 2 not started. **Branch:** `feature/43-fewer-reworks`. **Depends on:** 30 (the prototype and the UI review), 38 (the preview
 review).
 
 ## Why
@@ -22,33 +22,33 @@ Two rules cause most of it:
 - **The two UI reviews disagree.** On the diff, "smaller visual differences from the prototype are Notes". On the preview, a thing that
   "is somewhere else" is `CHANGES`, and only the spec can excuse it. The same difference passes first and blocks after a deploy.
 
-## Proposed (to grill)
+## Decided (Kurt, 2026-12-24)
 
-1. **A stop that is not a review does not use the automatic fix.** To decide: count only rounds that were reviewed, or give the job one
-   automatic fix again after each human rework. The second also covers J-068's round 3. Either way there must still be a hard limit, so
-   a job cannot loop at the subscription's cost.
-2. **One rule for differences from the prototype.** The diff's UI review uses the preview review's rule: missing, somewhere else, or
-   behaving differently is `CHANGES` unless the spec excuses it. Colours, spacing and sizes that need a picture stay with the preview.
-3. **The app is used before the deploy.** The UI reviewer, or the builder, runs it locally with sample data and takes the prototype's
-   screens (`factory screens` does this against a preview today), including typing quickly and undoing. To decide: which agent; how it
-   starts and stops the app and its containers; the time it adds; what a board without Docker does. This would catch the most and costs
-   the most.
-4. **A spec with a `- Design:` line always has `docs/DESIGN.md` in Scope: In.** The spec writer adds it, and `submit_specs` refuses a spec
-   without it, so an agent's slip cannot bring it back.
+The draft proposed one automatic fix after each human step. Kurt wanted a loop instead: "working towards an intent, if the loop fails five
+times then we surface for rework".
 
-Also to decide:
+- **L1. The loop.** A job works towards its intent: the acceptance criteria, the prototype's screens, the rework notes. Anything the builder
+  can fix starts the next pass by itself: review findings, a path out of scope, a red gate, a deploy its change broke, missing evidence, a
+  build it could not finish. Azure, GitHub and usage-limit faults use no pass.
+- **L2. What stops it early.** Only what Kurt alone can decide, "and it needs to be clear what I'm deciding": one question, the options with
+  what each leads to, and a recommendation. The CLI refuses a stop without them.
+- **L3. A finding that comes back** does not stop it. It keeps going to the count, and the builder has to say why its last fix missed.
+- **L4. A rework** gives all the passes again.
+- **L5. The count is a setting**, `FACTORY_MAX_PASSES`, 5 unless set. The first build is pass 1.
+- **P. One rule for the prototype.** The diff's UI review blocks on what the preview's would: missing, somewhere else, or behaving
+  differently. Colours, spacing and sizes that need a picture stay with the preview.
+- **D. `docs/DESIGN.md`** is in Scope for every spec with a `- Design:` line; `submit_specs` refuses one without it.
+- **N. Open notes** from the last reviews are listed in the Rework box, ticked. Reviewers keep what they found right under `## Checked`.
+- **G. Gate lines** are checked when the session submits a spec, not first at Approve (J-069's `\"`, found while this was built).
+- **A. The app is used before the deploy.** The UI reviewer runs it locally, only for a job with new screens; a board without Docker skips it
+  and says so. Part 2, its own PR.
 
-- **A rework carries the open Notes.** The Rework box could offer the last reviews' Notes to tick, so a known difference is not left
-  out of the human's note, as both of round 2's were.
-- **Smaller specs.** J-068 was one spec for the data model, ownership, history, a new home page and the task dialog. Whether the
-  grill should split such a feature, given that each spec then has its own build, reviews and deploy.
+Not answered: whether the grill should suggest splitting a spec that has both a data model change and more than one new screen.
 
-1, 2 and 4 are small and could go first, in one PR. 3 is a piece of its own.
+A price to know: J-068's later passes took about 45 minutes and $4 to $5 each, so five can reach four hours and $30.
 
 ## Done when
 
-- Each test is seen red, then green. The contract changes first ("Transitions", "Build checks").
-- A job stopped for scope in round 1, then reworked, fixes its first review's findings without a human.
-- A difference in placement from the prototype blocks at the diff's UI review.
-- A design spec without `docs/DESIGN.md` in Scope is refused when it is submitted.
-- Proven live on one job with a prototype. Compare its human stops with J-068's three.
+- Each test is seen red, then green. The contract changes first ("Passes", "A decision for the human").
+- Proven live on one job with a prototype: a pass that fails starts the next one with no human. Compare its human stops with J-068's three.
+- Part 2: a job with new screens is used locally before its first deploy.
