@@ -1364,7 +1364,7 @@ those lines and nothing else; if one is missing or malformed, the script treats 
   has the stage it stopped in (`build`, `review`, `deploy` or `approve`) and `resumeSession`, the
   claude session to continue; the runner moves it to that stage and clears both.
 - `deploy` is `null` (or absent) until the first `deploy`, then
-  `{ "env": "j001", "status": "canary|waking|applying|up|failed|destroying|down", "attempts": 1, "canaryFor": null | "deploy" | "failure", "code": "<the deploy code of the last attempt that passed>", "sha": "<the last head dispatched>", "run": "<GitHub run url>", "urls": { "frontend": "...", "api": "...", "health": "..." }, "appliedAt": "...", "destroyAt": "...", "round": 2, "destroyStartedAt": "...", "destroyError": null, "destroyFailures": 0 }`. The last three exist once a destroy has started; a successful destroy clears the error and the count.
+  `{ "env": "j001", "status": "canary|waking|applying|up|failed|destroying|down", "attempts": 1, "canaryFor": null | "deploy" | "failure", "code": "<the deploy code of the last attempt that passed>", "sha": "<the last head dispatched>", "run": "<GitHub run url>", "urls": { "frontend": "...", "api": "...", "health": "..." }, "appliedAt": "...", "destroyAt": "...", "round": 2, "destroyStartedAt": "...", "destroyError": null, "destroyFailures": 0, "teardownRound": 1 }`. `teardownRound` exists once step 9a has run. The three before it exist once a destroy has started; a successful destroy clears the error and the count.
   `round` is the round the last attempt was for (spec 38): the card shows a preview only when that is the job's round, since a
   new round's build says nothing about the last one's preview; a failed destroy is always shown, and a record with no `round`
   (an older factory's) always is. A failed attempt keeps the `urls` it got as far as reading.
@@ -2327,7 +2327,19 @@ which owns that app and holds Graph's `Application.ReadWrite.OwnedBy`, so it can
 9. Failure: writes `deploy-<a>.log` (the failed GitHub jobs' logs, Terraform's among them, then the smoke results if it got that far), records
    `status: failed`, keeps the last `sha` that was pushed (a `destroy` needs it),
    appends a `deploy` event, runs the canary when "When one runs", case 2, says so, and exits 1 - or, when that was attempt 5, moves the job to `blocked`
-   with flag `deploy-failed`. The preview is left up either way, for diagnosis.
+   with flag `deploy-failed`. The preview is left up either way, for diagnosis, except in step 9a.
+9a. **A half-made preview (spec 45).** A create that fails can leave its resource in Azure and not in the Terraform state, and then no
+   later apply can work (J-070). So before the canary of step 9, `deploy` takes the job's preview down, as `factory destroy` does,
+   and makes the next attempt in the same call, when all of these hold:
+   - the log has Terraform's `a resource with the ID "<id>" already exists - to be managed via Terraform this resource needs to be imported`,
+     and every such `<id>` is in the job's own resource group, `rg-<project>-j<NNN>`;
+   - `deploy.appliedAt` is empty: the preview has not been up since it was last taken down;
+   - `deploy.teardownRound` is not the job's round: it is the round of the last such teardown, so there is one a round;
+   - it was not attempt 5.
+
+   The failed attempt counts, and keeps its log. A `note` event says `taking the half-made preview down before the next attempt: <id> was left behind`. When the
+   teardown fails, step 9 goes on as for any failed attempt. A call whose process died during that teardown finishes it when `deploy`
+   runs again, and does not wait for it as step 0b would.
 
 **The shell limit.** A deploy can run for up to an hour, and Claude Code cuts a shell call off at 10
 minutes by default (J-023). The runner's headless settings raise that with `BASH_MAX_TIMEOUT_MS` (90
@@ -2356,7 +2368,7 @@ queues the job in Approved to resume at `deploy`. The factory never grants itsel
 Every new round starts with `attempts` back at 0. A rework or a deploy-fix round leaves the old
 preview up, and the next `deploy` applies over it.
 
-**`factory destroy <id>`** takes the job's preview down, and records `status: down` and a `destroy` event. Without a `deploy`,
+**`factory destroy <id>`** takes the job's preview down, records `status: down` and a `destroy` event, and clears `appliedAt`. Without a `deploy`,
 or when it is already `down`, it does nothing. It never moves the job.
 - With no state file there is nothing to destroy, so nothing is dispatched.
 - Otherwise it dispatches the target's `destroy.yml` on its default branch, with `environment = j<NNN>` and `commit = <deploy.sha>`,

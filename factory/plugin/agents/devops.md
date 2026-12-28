@@ -32,7 +32,8 @@ lock file, and say so in `deploy.md`.
    longest timeout your shell allows (a Bash `timeout` of 5400000): a full apply takes about an hour, and the
    factory may run its canary first or after a failure (about 15 minutes; it says so in the job's events). If the call is cut off
    before it exits, run the same command again - it resumes the attempt in flight, waits on its
-   GitHub run, and is not counted again. Exit 0 means
+   GitHub run, and is not counted again. When an earlier attempt left a half-made resource behind, the call takes the preview down
+   and tries once more by itself. Exit 0 means
    the job has moved to approve. If it printed `skipped:` (a bootstrap: no preview until it merges; or a
    target with no `IaC/` and no `.aspirestarter.json`: nothing to preview), note that and finish. Otherwise the preview is up: smoke the printed URLs (`curl -sf --retry 6 --retry-delay 10 --retry-all-errors
    <front end>/api/openapi/v1.json`, or `<api>/openapi/v1.json` with no front end, and the front end

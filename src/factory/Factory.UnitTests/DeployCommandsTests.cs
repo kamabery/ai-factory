@@ -721,6 +721,126 @@ public class DeployCommandsTests : CommandTestBase
         Assert.Throws<FactoryException>(() => new RedeployCommand(Clock).Run(Args("redeploy", "J-001"), FakeSession.With(Jobs.New("J-001", "approved"))));
     }
 
+    // --- deploy: a half-made preview (spec 45) -------------------------------------------------------
+
+    private const string Orphan = "/subscriptions/s/resourceGroups/rg-todo-j001/providers/Microsoft.App/containerApps/ca-todo-j001-api";
+
+    private static string LeftBehind(string id = Orphan) =>
+        $"## GitHub\n│ Error: a resource with the ID \"{id}\" already exists - to be managed via Terraform this resource needs to be imported into the State.";
+
+    private static JsonObject FailedOnce() => new() { ["env"] = "j001", ["status"] = "failed", ["attempts"] = 1, ["sha"] = "sha-1", ["appliedAt"] = null };
+
+    [Fact]
+    public void A_half_made_preview_is_taken_down_and_deployed_again_in_the_same_call()
+    {
+        // J-070. The factory's code is unproven here, which without the teardown would have started a canary.
+        LastPass("i", "t", "old");
+        var s = InDeploy(FailedOnce());
+        _deploy.Attempt(default!, default!, default, default).ReturnsForAnyArgs(Failed(LeftBehind()), Passed());
+        string? during = null;
+        _deploy.Destroy(default!, default!).ReturnsForAnyArgs(_ => { during = s.Saved; return null; });
+
+        Deploy.Run(Args("deploy", "J-001"), s);
+
+        Assert.Contains("\"status\":\"destroying\"", during);
+        var j = s.Job("J-001");
+        Assert.Equal(("sre", "up", 3, 1), ((string?)j["stage"], (string?)j["deploy"]!["status"], (int)j["deploy"]!["attempts"]!, (int?)j["deploy"]!["teardownRound"]));
+        Assert.Equal(["deploy", "note", "destroy", "deploy", "stage"], s.Kinds);
+        Assert.Equal($"taking the half-made preview down before the next attempt: {Orphan} was left behind", (string?)s.Events[1]["detail"]);
+        Assert.Contains(Orphan, Files.Text(JobFile("J-001", "deploy-2.log")));
+        _deploy.Received(1).Destroy(s, Arg.Any<Job>());
+        _canaryRun.DidNotReceiveWithAnyArgs().ForJob(default!, default!, default!);
+    }
+
+    [Theory]
+    [InlineData("another error")]
+    [InlineData("another group")]
+    [InlineData("was up")]
+    [InlineData("same round")]
+    [InlineData("fifth attempt")]
+    public void Nothing_is_taken_down_when_one_condition_fails(string which)
+    {
+        var d = FailedOnce();
+        if (which == "was up") d["appliedAt"] = "2026-11-10T11:00:00.000Z";
+        if (which == "same round") d["teardownRound"] = 1;
+        if (which == "fifth attempt") d["attempts"] = 4;
+        var s = InDeploy(d);
+        Attempt(Failed(which switch
+        {
+            "another error" => "Error: flags: ERROR: The specified entity already exists.",
+            "another group" => LeftBehind("/subscriptions/s/resourceGroups/rg-factory-platform/providers/x/y"),
+            _ => LeftBehind(),
+        }));
+
+        Assert.Throws<FactoryException>(() => Deploy.Run(Args("deploy", "J-001"), s));
+
+        _deploy.DidNotReceiveWithAnyArgs().Destroy(default!, default!);
+        _deploy.ReceivedWithAnyArgs(1).Attempt(default!, default!, default, default);
+        Assert.Equal("failed", (string?)s.Job("J-001")["deploy"]!["status"]);
+    }
+
+    [Fact]
+    public void A_new_round_may_take_a_half_made_preview_down_again()
+    {
+        var d = FailedOnce();
+        d["teardownRound"] = 1;
+        var s = InDeploy(d);
+        s.Job("J-001")["round"] = 2;
+        _deploy.Attempt(default!, default!, default, default).ReturnsForAnyArgs(Failed(LeftBehind()), Passed());
+
+        Deploy.Run(Args("deploy", "J-001"), s);
+
+        Assert.Equal(("up", 2), ((string?)s.Job("J-001")["deploy"]!["status"], (int?)s.Job("J-001")["deploy"]!["teardownRound"]));
+    }
+
+    [Fact]
+    public void A_preview_that_was_up_and_was_taken_down_since_is_recovered()
+    {
+        var d = FailedOnce();
+        d["status"] = "up";
+        d["appliedAt"] = "2026-11-10T11:00:00.000Z";
+        var s = InDeploy(d);
+        new DestroyCommand(_deploy, Clock).Run(Args("destroy", "J-001"), s);
+        _deploy.Attempt(default!, default!, default, default).ReturnsForAnyArgs(Failed(LeftBehind()), Passed());
+
+        Deploy.Run(Args("deploy", "J-001"), s);
+
+        Assert.Equal("up", (string?)s.Job("J-001")["deploy"]!["status"]);
+        _deploy.Received(2).Destroy(s, Arg.Any<Job>());
+    }
+
+    [Fact]
+    public void A_teardown_that_fails_leaves_the_attempt_failed_as_any_other()
+    {
+        var s = InDeploy(FailedOnce());
+        Attempt(Failed(LeftBehind()));
+        _deploy.Destroy(default!, default!).ReturnsForAnyArgs("destroy.yml ended failure: Error: rg");
+
+        var e = Assert.Throws<FactoryException>(() => Deploy.Run(Args("deploy", "J-001"), s));
+
+        Assert.StartsWith("deploy attempt 2 failed: Error: a resource with the ID", e.Message);
+        var d = s.Job("J-001")["deploy"]!;
+        Assert.Equal(("failed", 2, 1), ((string?)d["status"], (int)d["attempts"]!, (int)d["destroyFailures"]!));
+        _deploy.ReceivedWithAnyArgs(1).Attempt(default!, default!, default, default);
+    }
+
+    [Fact]
+    public void A_deploy_that_died_in_its_own_teardown_finishes_it_without_waiting()
+    {
+        var d = FailedOnce();
+        d["status"] = "destroying";
+        d["destroyStartedAt"] = Now;
+        d["teardownRound"] = 1;
+        var s = InDeploy(d);
+        Attempt(Passed());
+
+        Deploy.Run(Args("deploy", "J-001"), s);
+
+        Assert.Empty(_pause.Sleeps);
+        _deploy.Received(1).Destroy(s, Arg.Any<Job>());
+        Assert.Equal(("up", 2), ((string?)s.Job("J-001")["deploy"]!["status"], (int)s.Job("J-001")["deploy"]!["attempts"]!));
+    }
+
     // --- destroy ----------------------------------------------------------------------------------
 
     [Fact]
@@ -728,7 +848,7 @@ public class DeployCommandsTests : CommandTestBase
     {
         var s = FakeSession.With(Jobs.New("J-001", "done").With("deploy", new JsonObject
         {
-            ["status"] = "failed", ["urls"] = Urls.DeepClone(), ["destroyStartedAt"] = "x", ["destroyError"] = "old", ["destroyFailures"] = 2,
+            ["status"] = "failed", ["urls"] = Urls.DeepClone(), ["appliedAt"] = "t0", ["destroyStartedAt"] = "x", ["destroyError"] = "old", ["destroyFailures"] = 2,
         }));
         string? during = null;
         _deploy.Destroy(default!, default!).ReturnsForAnyArgs(_ => { during = s.Saved; return null; });
@@ -736,7 +856,7 @@ public class DeployCommandsTests : CommandTestBase
         Assert.Equal(["down"], new DestroyCommand(_deploy, Clock).Run(Args("destroy", "J-001"), s).Out);
 
         Assert.Contains("\"status\":\"destroying\"", during);
-        Assert.Equal("""{"status":"down","urls":null,"destroyStartedAt":"2026-11-10T12:00:00.000Z","destroyError":null,"destroyFailures":0}""", s.Job("J-001")["deploy"]!.ToJsonString());
+        Assert.Equal("""{"status":"down","urls":null,"appliedAt":null,"destroyStartedAt":"2026-11-10T12:00:00.000Z","destroyError":null,"destroyFailures":0}""", s.Job("J-001")["deploy"]!.ToJsonString());
         Assert.Equal(("destroy", "down"), ((string?)s.Events.Single()["kind"], (string?)s.Events.Single()["detail"]));
         Assert.Equal("done", (string?)s.Job("J-001")["stage"]);
     }

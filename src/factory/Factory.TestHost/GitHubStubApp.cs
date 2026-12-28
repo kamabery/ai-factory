@@ -24,7 +24,8 @@ namespace Factory.TestHost;
 /// (&lt;owner&gt;/&lt;name&gt;.oidc.json, else {use_default:true}) · POST|PATCH /repos/o/n/environments/&lt;e&gt;/variables[/&lt;name&gt;] ·
 /// POST|PATCH /repos/o/n/actions/variables[/&lt;name&gt;]. A write under /actions or /environments answers 403 with
 /// X-Accepted-GitHub-Permissions when &lt;owner&gt;/&lt;name&gt;.deny lists the permission it needs. A dispatched run completes at
-/// once: <c>failure</c> when the branch head has deploy-fail.txt (its text is the error), else <c>success</c>, which writes
+/// once: <c>failure</c> when the branch head has deploy-fail.txt (its text is the error) or &lt;owner&gt;/&lt;name&gt;.orphan exists (its text is
+/// the id of a resource that Azure has and the state does not; a destroy run deletes it), else <c>success</c>, which writes
 /// the preview's Terraform state (&lt;GitBase&gt;/tfstate/&lt;name&gt;/&lt;env&gt;.tfstate, which <see cref="ToolFake"/>'s az reads);
 /// a destroy run deletes it (&lt;owner&gt;/&lt;name&gt;.slow keeps a run in_progress until the file goes). A preview's urls are under /preview/&lt;o&gt;/&lt;n&gt;/&lt;env&gt;/: web/api/health
 /// answers 200 Healthy, or 503 while &lt;owner&gt;/&lt;name&gt;.unhealthy exists; api/health answers 401 and web 200. &lt;owner&gt;/&lt;name&gt;.telemetry adds
@@ -324,7 +325,10 @@ public sealed partial class GitHubStubApp(string gitBase, string login, int port
         var s = State();
         var id = NextId(s);
         var env = Str(inputs["environment"]) ?? "";
-        var conclusion = fail.Code == 0 ? "failure" : "success";
+        var orphan = Path.Combine(GitBase, o, n + ".orphan");
+        var error = fail.Code == 0 ? fail.Out : File.Exists(orphan)
+            ? $"a resource with the ID \"{File.ReadAllText(orphan)}\" already exists - to be managed via Terraform this resource needs to be imported into the State." : null;
+        var conclusion = error is null ? "success" : "failure";
         var run = new JsonObject
         {
             ["id"] = id, ["repo"] = $"{o}/{n}", ["head_branch"] = branch, ["head_sha"] = sha, ["event"] = "workflow_dispatch", ["status"] = "completed",
@@ -336,7 +340,7 @@ public sealed partial class GitHubStubApp(string gitBase, string login, int port
         var logs = s["logs"]!.AsObject();
         if (conclusion == "failure")
         {
-            logs[$"job-{id}"] = $"deploy\nRun terraform apply\nError: {fail.Out}\n##[error]Process completed with exit code 1.";
+            logs[$"job-{id}"] = $"deploy\nRun terraform apply\nError: {error}\n##[error]Process completed with exit code 1.";
         }
         else
         {
@@ -376,6 +380,7 @@ public sealed partial class GitHubStubApp(string gitBase, string login, int port
             ["conclusion"] = "success", ["display_title"] = $"destroy {env}", ["html_url"] = $"https://github.test/{o}/{n}/actions/runs/{id}", ["inputs"] = body["inputs"]!.DeepClone(),
         };
         File.Delete(TfState(n, env));
+        File.Delete(Path.Combine(GitBase, o, n + ".orphan"));
         Save(s);
         return new(204);
     }

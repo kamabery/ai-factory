@@ -157,6 +157,25 @@ public sealed class CliDeployTests(GitHubStub gh) : IDisposable
         Assert.Equal((0, "down\n", ""), Run("destroy", "J-001"));
     }
 
+    // Spec 45: J-070's second attempt, which could not have worked, and what a person did about it.
+    [Fact]
+    public void A_half_made_preview_is_taken_down_and_the_job_reaches_its_preview_with_no_human()
+    {
+        InDeploy();
+        var state = Path.Combine(gh.GitBase, "tfstate", Name, "j001.tfstate");
+        Directory.CreateDirectory(Path.GetDirectoryName(state)!);
+        File.WriteAllText(state, """{"version":4,"outputs":{}}""");
+        var orphan = Path.Combine(gh.GitBase, _repo + ".orphan");
+        File.WriteAllText(orphan, $"/subscriptions/s/resourceGroups/rg-{Name}-j001/providers/Microsoft.App/containerApps/ca-api");
+
+        var (code, _, err) = Run("deploy", "J-001");
+
+        Assert.True(code == 0, err);
+        Assert.Equal(("approve", "up", 2), ((string?)Job["stage"], (string?)Job["deploy"]!["status"], (int)Job["deploy"]!["attempts"]!));
+        Assert.Contains("needs to be imported", File.ReadAllText(Path.Combine(Home, "jobs", "J-001", "deploy-1.log")));
+        Assert.False(File.Exists(orphan));
+    }
+
     // Spec 41. The canary itself is refused here (no External ID settings), which stops the job as its failure would.
     [Fact]
     public void A_new_apps_first_deploy_with_no_canary_passed_stops_at_the_canary_and_an_app_that_deployed_before_does_not()

@@ -10,6 +10,26 @@ public class PreviewTests
     [InlineData("canary", "j")]
     public void Env_is_j_and_the_ids_digits(string id, string env) => Assert.Equal(env, Preview.Env(id));
 
+    // Spec 45: only Terraform's own refusal to create what is already there, and only in the preview's own group.
+    [Theory]
+    [InlineData("rg-todo-j012", "/subscriptions/s/resourceGroups/rg-todo-j012/providers/Microsoft.App/containerApps/ca")]
+    [InlineData("rg-my-app-j012", "/subscriptions/s/resourceGroups/rg-my-app-j012/providers/Microsoft.App/containerApps/ca")]
+    [InlineData("rg-todo-j0123", null)]
+    [InlineData("rg-factory-platform", null)]
+    public void LeftBehind_names_a_resource_Terraform_did_not_make_in_the_previews_own_group(string group, string? id) =>
+        Assert.Equal(id, Preview.LeftBehind(LeftBehindError(group), "j012"));
+
+    [Fact]
+    public void LeftBehind_is_null_when_a_teardown_could_not_remove_everything_that_was_left()
+    {
+        Assert.Null(Preview.LeftBehind(LeftBehindError("rg-todo-j012") + "\n" + LeftBehindError("rg-factory-platform"), "j012"));
+        Assert.Null(Preview.LeftBehind("Error: flags: az storage entity insert failed: ERROR: The specified entity already exists.", "j012"));
+        Assert.Null(Preview.LeftBehind(null, "j012"));
+    }
+
+    private static string LeftBehindError(string group) =>
+        $"2026-12-28T17:03:45.6585963Z \u001b[31m│\u001b[0m \u001b[1m\u001b[31mError: \u001b[0m\u001b[1ma resource with the ID \"/subscriptions/s/resourceGroups/{group}/providers/Microsoft.App/containerApps/ca\" already exists - to be managed via Terraform this resource needs to be imported into the State.";
+
     [Theory]
     [InlineData("o/todo", "todo")]
     [InlineData("noslash", "")]
