@@ -110,6 +110,7 @@ public static class Composition
         services.AddSingleton<IGateShell, GateShell>();
         services.AddSingleton<IFactoryLauncher, FactoryLauncher>();
         services.AddSingleton<IContainerRuntime, DockerRuntime>();
+        services.AddSingleton<ILocalApp, LocalApp>();
         services.AddSingleton<IJobWork, JobWork>();
         services.AddSingleton<IToolRunner, ToolRunner>();
         services.AddHttpClient<IHttpProbe, HttpProbe>();

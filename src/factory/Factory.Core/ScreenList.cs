@@ -12,8 +12,8 @@ public static partial class ScreenList
 {
     private const string Shape = "not a JSON array of 1 to 12 screens";
 
-    /// <summary>What is wrong with the list, or null.</summary>
-    public static string? Error(string? json)
+    /// <summary>What is wrong with the list, or null. With <paramref name="prototype"/> false the job has none, and no screen needs that side.</summary>
+    public static string? Error(string? json, bool prototype = true)
     {
         JsonArray? list;
         try { list = JsonNode.Parse(json ?? "") as JsonArray; }
@@ -25,15 +25,15 @@ public static partial class ScreenList
             if (list[i] is not JsonObject screen) return $"screen {i + 1} is not an object";
             if (Text(screen["name"]) is not { } name || !Name().IsMatch(name)) return $"screen {i + 1}'s name must be lower-case letters, digits and hyphens, at most 40";
             if (!names.Add(name)) return $"{name}: two screens have this name";
-            if ((Screen(screen) ?? Steps(screen["preview"], "preview") ?? Steps(screen["prototype"], "prototype")) is { } bad) return $"{name}: {bad}";
+            if ((Screen(screen, prototype) ?? Steps(screen["preview"], "preview") ?? (prototype ? Steps(screen["prototype"], "prototype") : null)) is { } bad) return $"{name}: {bad}";
         }
         return null;
     }
 
-    private static string? Screen(JsonObject screen)
+    private static string? Screen(JsonObject screen, bool prototype)
     {
         if (Text((screen["preview"] as JsonObject)?["path"]) is not { } page || !PagePath().IsMatch(page)) return "preview.path must start with /";
-        if (Text((screen["prototype"] as JsonObject)?["path"]) is not { } file || !FilePath().IsMatch(file) || file.Contains("..", StringComparison.Ordinal))
+        if (prototype && (Text((screen["prototype"] as JsonObject)?["path"]) is not { } file || !FilePath().IsMatch(file) || file.Contains("..", StringComparison.Ordinal)))
             return "prototype.path must be a file in the prototype folder";
         if (screen["theme"] is { } theme && Text(theme) is not ("light" or "dark")) return "theme must be light or dark";
         if (screen["width"] is { } width && !(width is JsonValue w && w.TryGetValue<int>(out var px) && px is >= 320 and <= 2560)) return "width must be 320 to 2560";

@@ -13,6 +13,14 @@ public class ScreenListTests
     public void A_well_formed_list_has_no_error(string extra) => Assert.Null(ScreenList.Error(One(extra)));
 
     [Fact]
+    public void A_job_with_no_prototype_lists_the_apps_side_only()
+    {
+        const string list = """[{"name":"a","preview":{"path":"/"}}]""";
+        Assert.Null(ScreenList.Error(list, prototype: false));
+        Assert.Equal("a: prototype.path must be a file in the prototype folder", ScreenList.Error(list));
+    }
+
+    [Fact]
     public void Steps_and_a_fragment_are_allowed() =>
         Assert.Null(ScreenList.Error("""[{"name":"dialog-2","preview":{"path":"/todos","do":[{"click":"Add todo"},{"fill":"Title","with":"a"},{"press":"Enter"}]},"prototype":{"path":"index.html#tags","do":[]}}]"""));
 

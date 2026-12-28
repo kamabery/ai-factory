@@ -81,6 +81,10 @@ count them, and never stop early because a finding came back.
    `<job>/round-<round>/review-<role>.md`; give the `ui-reviewer` `<job>/prototype/` if it exists too. If round > 1,
    also give each its own last review, `<job>/round-<round-1>/review-<role>.md` if it exists, every `<job>/rework-*.md`, and the `ui-reviewer`
    `<job>/round-<round-1>/review-ui-preview.md` if it exists.
+   If `<job>/spec.md` has a `- Design:` line and the job is no bootstrap, wait for all four, then run the **ui-reviewer** once more in mode `local`
+   (spec 43) with `<job>/spec.md`, `<job>/round-<round>/build.md`, `<job>/prototype/` if it exists, the template `<templates>/review.md`, the output path
+   `<job>/round-<round>/review-ui-local.md` and the job id; if round > 1, also `<job>/round-<round-1>/review-ui-local.md` and
+   `<job>/round-<round-1>/review-ui-preview.md` if they exist. Run it whatever the four said, and never beside them: it starts the app from the same folder.
 4. `F read-reviews <id>`. It prints the new stage:
    - `build`: the round went up by 1. Go back to step 1.
    - `deploy`: continue at step 5.

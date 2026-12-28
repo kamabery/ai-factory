@@ -1,6 +1,6 @@
 # 42: The telemetry check works for an app whose main page is `/`
 
-**Status:** grilled (T1 to T4) and built 2026-12-24; merged (ai-factory PR #70, template-projects PR #32); the live proof is J-069. **Branch:** `feature/42-telemetry-check-home-page`, here and in template-projects. **Depends on:** 26 (the telemetry proof), 27 (the miss read).
+**Status:** grilled (T1 to T4) and built 2026-12-24; merged (ai-factory PR #70, template-projects PR #32); done: proven live on J-069 (taskgantt, 2026-12-24), whose check read `/` and followed `GET /api/Tasks`. **Branch:** `feature/42-telemetry-check-home-page`, here and in template-projects. **Depends on:** 26 (the telemetry proof), 27 (the miss read).
 
 ## Why
 

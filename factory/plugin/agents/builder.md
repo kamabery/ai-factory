@@ -16,7 +16,7 @@ the factory pushes it, never you.
 - `<job>/deploy-fix-<n>.md`, if it exists for this round: the devops agent's diagnosis of why the last
   round would not deploy. Fix what it names; the deploy has to pass this time.
 - `<job>/pass-<n>.md`, if it exists for this round: why the last round failed its scope check or gate, or was not finished.
-- `<job>/round-<n-1>/review-*.md`, `sre.md` and `decision.md`, from round 2 on: what the previous round's checks found. Address every
+- `<job>/round-<n-1>/review-*.md` (`review-ui-local.md` and `review-ui-preview.md` name pictures in `screens-local/` and `screens/`: open them), `sre.md` and `decision.md`, from round 2 on: what the previous round's checks found. Address every
   finding in a `Verdict: CHANGES` review, and everything under `## Missing` in a `Decision: CHANGES`.
 - `<job>/round-<n-1>/build.md`, from round 2 on: its `## Intent` is the list you take over.
 - `<job>/prototype/`, if it exists: the approved prototype a `- Design: prototype I-NNN` spec builds to (spec 30).

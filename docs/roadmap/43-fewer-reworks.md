@@ -1,6 +1,6 @@
 # 43: Fewer reworks: problems found early, and together
 
-**Status:** grilled 2026-12-24. Part 1 built, no live proof yet; part 2 not started. **Branch:** `feature/43-fewer-reworks`. **Depends on:** 30 (the prototype and the UI review), 38 (the preview
+**Status:** grilled 2026-12-24. Part 1 merged 2026-12-28 (PR #71), on the board; part 2 built 2026-12-28, not merged. No live proof on a job yet. **Branch:** `feature/43-app-before-deploy`. **Depends on:** 30 (the prototype and the UI review), 38 (the preview
 review).
 
 ## Why
@@ -43,6 +43,8 @@ times then we surface for rework".
 - **A. The app is used before the deploy.** The UI reviewer runs it locally, only for a job with new screens; a board without Docker skips it
   and says so. Part 2, its own PR.
 
+Built with part 2 as well: the template gaps check runs on the rounds the loop starts by itself, and `check telemetry -Read .` reads `/` (J-069).
+
 Not answered: whether the grill should suggest splitting a spec that has both a data model change and more than one new screen.
 
 A price to know: J-068's later passes took about 45 minutes and $4 to $5 each, so five can reach four hours and $30.
@@ -52,3 +54,16 @@ A price to know: J-068's later passes took about 45 minutes and $4 to $5 each, s
 - Each test is seen red, then green. The contract changes first ("Passes", "A decision for the human").
 - Proven live on one job with a prototype: a pass that fails starts the next one with no human. Compare its human stops with J-068's three.
 - Part 2: a job with new screens is used locally before its first deploy.
+
+## Part 2, tried on taskgantt (2026-12-28)
+
+`screens <id> -Local` on a clone of taskgantt, with a board of its own: about 2 min 20 s with everything downloaded, 3 min 40 s from cold. That is
+what each round of a job with new screens gets longer by, before the agent's own reading. The tries found what the tests could not:
+
+- A picture taken while a save still ran showed a spinner and none of what was added. The script now waits for the page's requests.
+- `aspire stop` on Windows leaves the app's containers up until the next `aspire start`. The command removes its own.
+- A compile error in the API was known after 20 seconds, and the wait ran its whole 8 minutes and then printed a stack trace. A failed
+  resource now ends the wait, with its own log.
+- The flag store's emulator took 5 minutes to count as healthy in one start. It now starts only for a feature behind a flag.
+- The template's AppHost always read the `dev` flags, where a new flag is off, so a flagged feature would look missing. It now takes
+  `Flags:Environment` (template-projects, branch `feature/flags-environment`). An app scaffolded before that skips the local look for a flagged feature.
