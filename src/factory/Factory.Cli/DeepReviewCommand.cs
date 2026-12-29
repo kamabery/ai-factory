@@ -78,18 +78,27 @@ public sealed class DeepReviewCommand(IFactoryPaths paths, IFileStore files, IGi
         files.DeleteFile(log);
         var argv = DeepReviewClaude.Arguments(Path.Combine(dir, "spec.md"), checklist, settings, dir, items);
         IReadOnlyList<string> cmd = host.Get("FACTORY_CLAUDE_CMD") is { } fake ? CommandOverride.Parse("FACTORY_CLAUDE_CMD", fake) : [ClaudeCli.Executable()];
-        JsonObject? result = null;
+        JsonObject? result = null, handedIn = null;
         var (code, err) = claude.Run(cmd[0], [.. cmd.Skip(1), .. argv], wt, DeepReviewClaude.Environment(provider.ChildEnvironment()), "", line =>
         {
             files.AppendText(log, line + "\n");
-            if (Parse(line) is { } o && PsJsonReader.Is(PsJsonReader.Str(o["type"]), "result")) result = o;
+            if (Parse(line) is not { } o) return;
+            if (PsJsonReader.Is(PsJsonReader.Str(o["type"]), "result")) result = o;
+            else handedIn = HandedIn(o) ?? handedIn;
         });
         if (result?["total_cost_usd"] is JsonValue cost) spent(PsJsonReader.Number(cost));
         if (result is null) throw new FactoryException($"claude exited with exit {code}{(err.Length > 0 ? $": {err}" : "")}");
         if (PsJsonReader.Truthy(result["is_error"]))
             throw new FactoryException(PsJsonReader.Str(result["result"]) is { Length: > 0 } text ? text : PsJsonReader.Text(result["subtype"]));
-        return result["structured_output"] as JsonObject;
+        // The skill may run in an agent of its own that hands the answer in and stops: then the result line has none.
+        return result["structured_output"] as JsonObject ?? handedIn
+            ?? throw new FactoryException($"claude handed in no answer: {PsJsonReader.Text(result["result"]).Trim()}");
     }
+
+    /// <summary>The answer an assistant line hands in through the StructuredOutput tool, if it does.</summary>
+    private static JsonObject? HandedIn(JsonObject line) =>
+        ((line["message"] as JsonObject)?["content"] as JsonArray)?.OfType<JsonObject>()
+            .LastOrDefault(b => PsJsonReader.Is(PsJsonReader.Str(b["name"]), "StructuredOutput"))?["input"] as JsonObject;
 
     private void Record(IBoardSession session, Job j, string status, int round, string? verdict, string? detail, double? usd)
     {

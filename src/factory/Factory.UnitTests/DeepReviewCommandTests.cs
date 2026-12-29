@@ -19,6 +19,7 @@ public class DeepReviewCommandTests : CommandTestBase
     private sealed class FakeClaude : IIdeaClaude
     {
         public JsonObject? Result;
+        public readonly List<string> Before = [];
         public (int Code, string Err) Exit = (0, "");
         public Exception? Throws;
         public string File = "", WorkDir = "";
@@ -33,6 +34,7 @@ public class DeepReviewCommandTests : CommandTestBase
             if (Throws is not null) throw Throws;
             line("""{"type":"system","subtype":"init"}""");
             line("not json");
+            Before.ForEach(line);
             if (Result is not null) line(Result.ToJsonString());
             return Exit;
         }
@@ -183,7 +185,7 @@ public class DeepReviewCommandTests : CommandTestBase
     {
         { """{"type":"result","is_error":true,"subtype":"error_max_budget_usd","result":"Reached maximum budget","total_cost_usd":3.01}""", "Reached maximum budget" },
         { """{"type":"result","is_error":true,"subtype":"error_max_budget_usd","total_cost_usd":3.01}""", "error_max_budget_usd" },
-        { """{"type":"result","is_error":false,"result":"done","total_cost_usd":0.4}""", "the review's answer is out of shape" },
+        { """{"type":"result","is_error":false,"result":"done","total_cost_usd":0.4}""", "claude handed in no answer: done" },
     };
 
     [Theory]
@@ -201,6 +203,27 @@ public class DeepReviewCommandTests : CommandTestBase
         Assert.Equal(2 + (double)_claude.Result["total_cost_usd"]!, (double)s.Job("J-001")["costUsd"]!, 4);
         Assert.Null(Files.ReadText(JobFile("J-001", "round-1/review-deep.md")));
         Assert.Equal("approve", Read(s));
+    }
+
+    /// <summary>Seen live on 2026-12-29: the skill's forked agent handed its answer in and stopped, so the result line had none.</summary>
+    [Fact]
+    public void An_answer_only_the_skills_own_agent_handed_in_counts()
+    {
+        var answer = Answer(blocks: true)["structured_output"]!;
+        JsonObject Call(JsonNode input) => new()
+        {
+            ["type"] = "assistant", ["parent_tool_use_id"] = "forked-command-code-review",
+            ["message"] = new JsonObject { ["content"] = new JsonArray(new JsonObject { ["type"] = "text", ["text"] = "x" }, new JsonObject { ["type"] = "tool_use", ["name"] = "StructuredOutput", ["input"] = input }) },
+        };
+        _claude.Before.Add(Call(new JsonObject()).ToJsonString());
+        _claude.Before.Add(Call(answer.DeepClone()).ToJsonString());
+        _claude.Result!.Remove("structured_output");
+
+        Assert.Equal(["Verdict: CHANGES"], Deep(Board()).Out);
+
+        // What the result line says still comes first.
+        _claude.Result = Answer();
+        Assert.Equal(["Verdict: PASS"], Deep(Board()).Out);
     }
 
     [Fact]
