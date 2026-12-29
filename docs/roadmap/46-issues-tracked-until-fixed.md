@@ -31,6 +31,11 @@ The factory already writes most of them down. What is missing is what happens ne
 
 Every change goes through the `factory` CLI and leaves an event. `purge` never touches the entries.
 
+## Words (Kurt, 2026-12-29)
+
+- **Bug:** found while the job is in flight, before its merge. The factory's rounds fix it, or the person sends the job back with Rework.
+- **Issue:** found after the feature was merged. It goes on the Issues tab.
+
 ## Decisions (grilled 2026-12-29)
 
 | # | Decision |
