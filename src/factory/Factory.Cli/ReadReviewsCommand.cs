@@ -28,7 +28,7 @@ public sealed class ReadReviewsCommand(IFactoryPaths paths, IFileStore files, ID
         {
             events = [.. Verdicts.ReadReviews(j, role => SpecText.FirstLine(Text(role)),
                 Deploys.On(dotEnv), clock.GetUtcNow(), hasInfra, MaxPasses.Of(dotEnv),
-                asked => OpenItems.Why(asked.Select(r => (r, Text(r))), files.ReadText(Path.Combine(dir, "build.md"))), usesApp)];
+                asked => OpenItems.Why(asked.Select(r => (r, Text(r))), files.ReadText(Path.Combine(dir, "build.md"))), usesApp, DeepReviews.On(dotEnv))];
         }
         catch (FactoryException e) when (e.KeepChanges)
         {
@@ -40,6 +40,7 @@ public sealed class ReadReviewsCommand(IFactoryPaths paths, IFileStore files, ID
                 ("detail", $"the app was not used before the deploy: {PsText.Lines(Text(Verdicts.UiLocal)!).Skip(1).FirstOrDefault(l => l.Trim().Length > 0)?.Trim() ?? "no reason given"}")));
         session.Save();
         foreach (var e in events) session.AddEvent(e);
-        return CommandResult.Ok(j.Stage);
+        // Still in review with nothing to send it back: it owes its deep review (contract, "The deep review").
+        return CommandResult.Ok(PsJsonReader.Is(j.Stage, Stages.Review) ? Verdicts.DeepOwed : j.Stage);
     }
 }

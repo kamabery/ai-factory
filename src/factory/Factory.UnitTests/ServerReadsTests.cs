@@ -100,6 +100,53 @@ public class ServerReadsTests : ServerTestBase
     }
 
     [Fact]
+    public void The_checklist_is_every_item_on_or_off_and_what_waits_for_a_human()
+    {
+        Files.Put(Path.Combine(Home, "checklist.json"),
+            """{"items":[{"name":"async","lookFor":"x","on":false}],"proposals":[{"id":"C-1","change":"remove","name":"async","reason":"noise","by":"J-071","at":"t"}]}""");
+
+        var o = JsonNode.Parse(Reads.Checklist().Body)!;
+
+        Assert.Equal((11, "C-1"), (o["items"]!.AsArray().Count, (string?)o["proposals"]![0]!["id"]));
+        Assert.False((bool)o["items"]!.AsArray().Single(i => (string?)i!["name"] == "async")!["on"]!);
+    }
+
+    [Fact]
+    public void A_checklist_that_cannot_be_read_is_an_error_not_an_empty_list()
+    {
+        Files.Put(Path.Combine(Home, "checklist.json"), "{ not json");
+
+        Assert.Equal(500, Reads.Checklist().Status);
+        Assert.Contains("cannot be read", Reads.Checklist().Body);
+    }
+
+    [Theory]
+    [InlineData("""{"action":"add","name":"money","text":"A double","app":"o/r","reason":"it rounds"}""", "checklist|add|money|-Text|A double|-App|o/r|-Reason|it rounds")]
+    [InlineData("""{"action":"add","name":"money","text":"A double","app":"","reason":null}""", "checklist|add|money|-Text|A double")]
+    [InlineData("""{"action":"reword","name":"async","text":"y"}""", "checklist|reword|async|-Text|y")]
+    [InlineData("""{"action":"off","name":"async"}""", "checklist|off|async")]
+    [InlineData("""{"action":"accept","id":"C-1"}""", "checklist|accept|C-1")]
+    public void A_checklist_change_is_the_commands(string body, string expected)
+    {
+        Factory.Run(Arg.Any<string[]>()).Returns(CallResult.Done(""));
+
+        Assert.Equal(200, Reads.ChangeChecklist(body).Status);
+
+        Factory.Received(1).Run(Arg.Is<string[]>(a => string.Join('|', a) == expected));
+    }
+
+    /// <summary>record reads a file of this machine: the runner's, never the browser's.</summary>
+    [Theory]
+    [InlineData("""{"action":"record","name":"J-001","text":"x"}""")]
+    [InlineData("""{"name":"async"}""")]
+    [InlineData("[]")]
+    public void Any_other_checklist_action_is_refused(string body)
+    {
+        Assert.NotEqual(200, Reads.ChangeChecklist(body).Status);
+        Factory.DidNotReceiveWithAnyArgs().Run(default!);
+    }
+
+    [Fact]
     public void Feedback_goes_through_a_temp_file_that_is_gone_afterwards()
     {
         string? seen = null;

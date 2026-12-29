@@ -345,6 +345,36 @@ public sealed class PluginTests
         Assert.Contains("`-Read .`", File.ReadAllText(Plugin("agents", "sre.md")));
     }
 
+    /// <summary>Spec 44: the CLI asks for the deep review, once, after every other review passed and before the deploy.</summary>
+    [Fact]
+    public void The_orchestrator_runs_the_deep_review_when_the_cli_asks_and_the_code_reviewer_checks_its_findings()
+    {
+        var skill = File.ReadAllText(Plugin("skills", "factory", "SKILL.md"));
+        var step = skill[skill.IndexOf("4. `F read-reviews", StringComparison.Ordinal)..skill.IndexOf("5. **Deploy.**", StringComparison.Ordinal)];
+        Assert.Contains("`F deep-review <id>`", step);
+        Assert.Contains("`timeout`", step);
+        Assert.Contains("review-deep.md", File.ReadAllText(Plugin("agents", "code-reviewer.md")));
+        Assert.DoesNotContain("F checklist", skill);
+        // It runs once, so its findings are followed by its own round, however many rounds started since.
+        Assert.Equal(2, skill.Split("`<job>/round-<deepReview.round>/review-deep.md`").Length - 1);
+        Assert.DoesNotContain("round-<round-1>/review-deep.md", skill);
+    }
+
+    [Fact]
+    public void The_evaluator_recommends_checklist_changes_with_a_reason_the_cli_can_read()
+    {
+        var agent = File.ReadAllText(Plugin("agents", "evaluator.md"));
+        Assert.Contains("## Checklist", agent);
+        Assert.Contains("Why:", agent);
+        Assert.Contains("round-*/review-deep.md", agent);
+        Assert.Contains("checklistTaken", agent);
+
+        // The template's own examples are read as it says they are.
+        var (advice, skipped) = Factory.Core.ChecklistAdviceText.Read(Template("eval.md"));
+        Assert.Empty(skipped);
+        Assert.Equal(["add", "add", "reword", "remove"], advice.Select(a => a.Change));
+    }
+
     [Fact]
     public void The_builder_keeps_the_list_of_what_the_intent_still_needs()
     {

@@ -56,6 +56,9 @@ Use the existing factory approval flow for specs.
   no shell: a program and its arguments, with `factory check file` for file checks (contract, "Gate").
   **Tests run locally before a PR, never in CI**: the repo has no test workflows (Actions cost), and the
   PR description carries the local counts.
+- **Before a PR, review the branch** with `/code-review medium main...HEAD`, telling it to go through every item `factory checklist` prints as well.
+  Fix what one person using it normally would hit; say in the PR what you left. Jobs get the same review from `factory deep-review`
+  (contract, "The deep review").
 
 ## Commands
 
@@ -66,6 +69,7 @@ factory host status | stop | start           # the self-hosted board, a Windows 
 dotnet run --project src/factory/Factory.Cli -- host publish   # republish this checkout to it (stopped first); the republish skill
 factory idea <owner/name|I-NNN>              # CLI fallback for the dashboard's New idea: grill -> brief -> specs -> you approve
 factory runner                               # drains the Approved queue; the dashboard's watchdog starts it for you
+factory checklist                            # what the deep review never skips; add, reword, on, off, remove (the Checklist tab)
 factory status                               # the board as text; every command is in the contract's "factory commands"
 dotnet run --project src/factory/Factory.TestGates   # unit + integration tests, tier counts, coverage gates
 dotnet run --project src/factory/Factory.AppHost   # the dashboard (port 4317) and a runner together, under Aspire

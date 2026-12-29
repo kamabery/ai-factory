@@ -32,7 +32,7 @@ describe('the board', () => {
     expect($('[data-card="J-5"]')).toBeNull()
     expect($('[data-idea="I-1"]')).toHaveTextContent('/factory:idea I-1')
     expect($('[data-idea="I-2"]')).toBeNull()
-    expect($$('[data-node]').map((n) => n.dataset.node)).toContain('gate')
+    expect($$('[data-node]').map((n) => n.dataset.node)).toEqual(expect.arrayContaining(['deep-reviewer', 'gate']))
     expect($('[data-node="devops"]')).not.toHaveClass('active')
   })
 

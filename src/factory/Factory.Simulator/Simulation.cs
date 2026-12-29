@@ -64,7 +64,7 @@ public sealed class Simulation(string repoRoot, string stateDir, double speed, T
             stub = StubHost.Build(port, new GitHubStubApp(gitBase, "sim", port).Handle);
             await stub.StartAsync();
             envFile = Path.Combine(stateDir, "github.env");
-            File.WriteAllLines(envFile, ["GITHUB_OWNER=sim", $"GITHUB_API_URL=http://localhost:{port}", $"FACTORY_GIT_BASE=file:///{gitBase.Replace('\\', '/')}", "FACTORY_EVALS=off"]);
+            File.WriteAllLines(envFile, ["GITHUB_OWNER=sim", $"GITHUB_API_URL=http://localhost:{port}", $"FACTORY_GIT_BASE=file:///{gitBase.Replace('\\', '/')}", "FACTORY_EVALS=off", "FACTORY_DEEP_REVIEW=off"]);
         }
         // Two passes, so J-002 shows running out of them without five simulated rounds (contract, "Passes").
         var simEnv = Path.Combine(stateDir, "sim.env");

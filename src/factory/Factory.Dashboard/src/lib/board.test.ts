@@ -169,6 +169,15 @@ describe('the reviews', () => {
     expect(reviewsPassed(job('J-1', 'review', 0, { reviews: { ...pass, ui: 'pending' } }))).toBe(0)
     expect(reviewsPassed(job('J-1', 'build'))).toBe(0)
   })
+  // Spec 44: the deep review runs once, so a later round that passes has fixed what it asked for.
+  it('counts the deep review when it passed, and its open CHANGES means not all passed', () => {
+    const reviews = { security: 'PASS', code: 'PASS', ux: 'PASS', ui: 'PASS' }
+    const deep = (status: string, verdict: string | null) => ({ reviews, deepReview: { status, verdict, round: 1 } })
+    expect(reviewsPassed(job('J-1', 'ready', 0, deep('done', 'PASS')))).toBe(5)
+    expect(reviewsPassed(job('J-1', 'ready', 0, deep('done', 'CHANGES')))).toBe(0)
+    expect(reviewsPassed(job('J-1', 'ready', 0, { ...deep('done', 'CHANGES'), round: 2 }))).toBe(4)
+    expect(reviewsPassed(job('J-1', 'ready', 0, deep('unfinished', null)))).toBe(4)
+  })
 })
 
 describe('a drop on a column', () => {

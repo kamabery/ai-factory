@@ -32,6 +32,8 @@ writeFileSync(envFile, [
   'FACTORY_TEMPLATES_REPO=sim/sandbox',
   // The jobs the simulator merges are not evaluated by a runner while a test looks at them (spec 36).
   'FACTORY_EVALS=off',
+  // Nor deep reviewed: that starts a claude (spec 44).
+  'FACTORY_DEEP_REVIEW=off',
 ].join('\n'));
 
 // The dashboard runs against the simulator's state and its GitHub stub repos. Claude is Factory.TestHost's claude fake

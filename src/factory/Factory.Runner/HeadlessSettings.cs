@@ -1,4 +1,5 @@
 using System.Text.Json.Nodes;
+using Factory.Store;
 
 namespace Factory.Runner;
 
@@ -35,6 +36,8 @@ public static class HeadlessSettings
     [
         "git push*", "git merge main*", "git merge origin*", "git rebase*", "git reset --hard*", "git checkout main*", "git switch main*", "git branch -D*", "git worktree*",
         "terraform * apply*", "terraform * plan*", "terraform * destroy*",
+        // What the deep review holds a job to (spec 44) is the person's and the evaluations' to change.
+        "factory checklist*",
         "printenv*", "env*", "Get-ChildItem env:*", "Get-Item env:*", "Get-Content env:*",
     ];
 
@@ -49,6 +52,7 @@ public static class HeadlessSettings
             (JsonNode)$"Edit({RulePath(Path.Combine(factoryRoot, ".claude"))}/**)",
             (JsonNode)$"Edit({RulePath(Path.Combine(factoryRoot, "docs", "FACTORY-CONTRACT.md"))})",
             (JsonNode)$"Edit({RulePath(stateDir)}/jobs/*/spec.md)",
+            (JsonNode)$"Edit({RulePath(Path.Combine(stateDir, "checklist.json"))})",
             (JsonNode)$"Edit({RulePath(templatesRoot)}/**)",
             (JsonNode)$"Read({RulePath(Path.Combine(factoryRoot, ".env"))})"]);
         return new JsonObject
@@ -75,13 +79,7 @@ public static class HeadlessSettings
         },
     };
 
-    /// <summary>A Claude Code permission path: forward slashes, and '//d/...' for an absolute Windows path.</summary>
-    public static string RulePath(string path)
-    {
-        var p = Slashes(Path.GetFullPath(path));
-        if (p.Length >= 2 && p[1] == ':' && char.IsAsciiLetter(p[0])) p = "/" + char.ToLowerInvariant(p[0]) + p[2..];
-        return "/" + p;
-    }
+    public static string RulePath(string path) => ClaudeCli.RulePath(path);
 
     private static string Slashes(string path) => path.Replace('\\', '/');
 

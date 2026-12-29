@@ -29,6 +29,12 @@ One paragraph: did the factory turn the human's intent into mergeable work, and 
 - What to change in the factory (prompts, agents, contract, scripts) so the next run goes better.
   A human Claude Code session makes these; factory jobs never edit `factory/`.
 
+## Checklist
+- add `<name>` (this app): what to look for, in one line. Why: the job, the defect, who missed it, and what this would have caught.
+- add `<name>` (every app): the same, when it can happen in any app. Why: as above.
+- reword `<name>`: the new line. Why: as above.
+- remove `<name>`. Why: as above.
+
 ## Template lessons
 - What to change in `template-projects` (add-ons, IaC, the `aspire-addon` CLI, the `aspire-starter`
   skills) so the next scaffold needs no hand fix; "None." when there is nothing. The factory records this

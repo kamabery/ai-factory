@@ -1,20 +1,21 @@
 import { useConfig } from '@/app/data'
 import { AppAlerts } from '@/components/AppAlerts'
 import { CanaryDueChip } from '@/components/CanaryDueChip'
+import { useChecklistWaiting } from '@/components/Checklist'
 import { useEpicsWaiting } from '@/components/Epics'
 import { PlatformChip } from '@/components/PlatformChip'
 import { useUi, type View } from '@/app/ui'
 import { cn } from '@/lib/cn'
 import { modeChip, toggleTheme } from '@/lib/theme'
 
-const VIEWS: [View, string][] = [['board', 'Board'], ['epics', 'Epics'], ['evals', 'Evaluations'], ['lessons', 'Lessons']]
+const VIEWS: [View, string][] = [['board', 'Board'], ['epics', 'Epics'], ['evals', 'Evaluations'], ['lessons', 'Lessons'], ['checklist', 'Checklist']]
 
 export function Header() {
   const { view, setView } = useUi()
   const { config, loaded } = useConfig()
   const chip = loaded ? modeChip(config) : null
-  // The epics waiting on the human (spec 32), counted on the menu item from every page.
-  const waiting = useEpicsWaiting()
+  // What waits on the human in a view (the epics of spec 32, the checklist's changes of spec 44), counted on its menu item from every page.
+  const waiting: Partial<Record<View, number>> = { epics: useEpicsWaiting(), checklist: useChecklistWaiting() }
   return (
     <header className="flex flex-wrap items-start gap-3 border-b border-border-subtle bg-surface-raised px-4 py-3">
       <h1 className="mt-1.5 mr-2 text-base font-semibold whitespace-nowrap">Factory</h1>
@@ -23,7 +24,7 @@ export function Header() {
           <button key={v} type="button" data-view={v} onClick={() => setView(v)} aria-current={view === v || undefined}
             className={cn('-mb-px border-b-2 px-2.5 py-1 text-sm font-medium transition-colors duration-[var(--motion-fast)]',
               view === v ? 'on border-brand text-content' : 'border-transparent text-content-muted hover:text-content')}>
-            {v === 'epics' && waiting > 0 ? `${label} (${waiting})` : label}
+            {waiting[v] ? `${label} (${waiting[v]})` : label}
           </button>
         ))}
       </nav>

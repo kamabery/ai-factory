@@ -74,6 +74,12 @@ public sealed class EvalMarkCommand(IFactoryPaths paths, IFileStore files, TimeP
     private JsonObject Facts(Job j, DateTimeOffset now)
     {
         var facts = new EvalSnapshot(paths, files).Of(j, now);
+        facts["deepReview"] = j.Node["deepReview"]?.DeepClone();
+        var list = ChecklistFile.Read(paths, files);
+        var own = list.For(j.Target);
+        facts["checklist"] = new JsonArray([.. own.Select(i => (JsonNode)new JsonObject { ["name"] = i.Name, ["lookFor"] = i.LookFor })]);
+        // Another app's names, and those that are off: a new item with one of them would be refused.
+        facts["checklistTaken"] = new JsonArray([.. list.Items.Except(own).Select(i => (JsonNode)i.Name)]);
         facts["history"] = j.Node["history"]?.DeepClone();
         facts["events"] = new JsonArray([.. PsText.Lines(files.ReadText(paths.EventsPath)).Select(Parse)
             .Where(e => e is not null && PsJsonReader.Is(PsJsonReader.Str(e["job"]), j.Id))]);

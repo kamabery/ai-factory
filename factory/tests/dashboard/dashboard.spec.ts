@@ -735,6 +735,52 @@ test.describe.serial('factory dashboard', () => {
     await expect(page.locator('#lessons [data-lesson="J-008"] [data-status]')).toHaveText(/applied/);
   });
 
+  // Spec 44: the evaluation's section goes through the CLI as the runner sends it, and each click through the server and the CLI.
+  test('the Checklist tab takes an evaluation\'s addition, a decision on its reword, and the person\'s own changes', { tag: '@smoke' }, async ({ page }) => {
+    const evaluation = path.join(simDir, 'checklist-eval.md');
+    writeFileSync(evaluation, [
+      'Rating: good', '', '## Checklist',
+      '- add `link-bar` (this app): Something typed in a small form inside a bigger one. Why: J-008 dropped it.',
+      '- reword `query-cost`: A query per row of a list that grows. Why: noise in J-008.', '',
+    ].join('\n'));
+    execFileSync('dotnet', [cli, 'checklist', 'record', 'J-008', '-File', evaluation], { env: { ...process.env, ...factoryEnv } });
+    const state = () => JSON.parse(readFileSync(path.join(simDir, 'checklist.json'), 'utf8'));
+
+    await page.goto('/');
+    const menu = page.locator('#views [data-view="checklist"]');
+    await expect(menu).toHaveText('Checklist (1)');
+    await menu.click();
+    const item = (name: string) => page.locator(`[data-item="${name}"]`);
+    await expect(page.locator('[data-item]')).toHaveCount(12);
+    await expect(item('link-bar')).toContainText('only sandbox');
+    await expect(item('link-bar')).toContainText('J-008: J-008 dropped it.');
+
+    await page.locator('[data-proposal="C-1"] [data-accept]').click();
+    await expect(menu).toHaveText('Checklist');
+    await expect(item('query-cost')).toContainText('A query per row of a list that grows');
+
+    await item('async').getByRole('switch').click();
+    await expect(item('async').getByRole('switch')).not.toBeChecked();
+
+    await page.locator('[data-add]').click();
+    const form = page.locator('[data-add-form]');
+    await form.getByLabel('Name').fill('async');
+    await form.getByLabel('What to look for').fill('A price held as a double');
+    await page.keyboard.press('Enter');
+    await expect(form.getByRole('alert')).toHaveText('async is already on the checklist');
+    await form.getByLabel('Name').fill('money');
+    await page.keyboard.press('Enter');
+    await expect(form).toHaveCount(0);
+    await expect(item('money')).toContainText('A price held as a double');
+    await item('link-bar').getByRole('button', { name: 'Remove link-bar' }).click();
+    await expect(item('link-bar')).toHaveCount(0);
+
+    expect(state().items.map((i: { name: string; on: boolean }) => [i.name, i.on])).toEqual([['query-cost', true], ['async', false], ['money', true]]);
+    expect(state().proposals).toEqual([]);
+    await page.setViewportSize({ width: 390, height: 800 });
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
+  });
+
   test('a failed canary shows a banner with its error and log, and Run canary starts one', async ({ page }) => {
     const file = path.join(simDir, 'canary.json');
     writeFileSync(path.join(simDir, 'canary-4.log'), '## GitHub\nError: exec: "az": executable file not found in $PATH');

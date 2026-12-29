@@ -9,7 +9,7 @@ import { keys } from './data'
 
 export type OpenKind = 'job' | 'idea' | 'session' | 'new-session'
 export type Open = { kind: OpenKind; id: string | null; focusRework?: boolean; n: number }
-export type View = 'board' | 'epics' | 'evals' | 'lessons'
+export type View = 'board' | 'epics' | 'evals' | 'lessons' | 'checklist'
 /** A feature by its epic and its number in the epic's list. */
 export type FeatureAt = { epic: string; k: number }
 export type ToastState = { text: string; error: boolean; sticky: boolean; n: number } | null

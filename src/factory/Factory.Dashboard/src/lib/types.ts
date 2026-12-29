@@ -38,6 +38,8 @@ export type Job = {
   reviews?: Record<string, string>
   /** The SRE stage's verdict (spec 27): PASS or CHANGES. */
   sre?: string
+  /** The deep review (spec 44): once per job, in the round it names. */
+  deepReview?: { status: string; round: number; verdict?: string | null; detail?: string | null } | null
   costUsd?: number | null
   durationMs?: number
   pr?: { number: number; url: string } | null

@@ -1,6 +1,7 @@
 import { useUi } from '@/app/ui'
 import { Board } from '@/components/Board'
 import { CanaryBanner } from '@/components/CanaryBanner'
+import { Checklist } from '@/components/Checklist'
 import { Epics } from '@/components/Epics'
 import { Evals } from '@/components/Evals'
 import { Header } from '@/components/Header'
@@ -21,6 +22,7 @@ export function App() {
       {view === 'epics' && <Epics />}
       {view === 'evals' && <Evals />}
       {view === 'lessons' && <Lessons />}
+      {view === 'checklist' && <Checklist />}
       <Modal />
       <Toast />
       <SessionNotices />

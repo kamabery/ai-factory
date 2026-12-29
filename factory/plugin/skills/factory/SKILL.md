@@ -61,6 +61,8 @@ prints `build`, and you go back to step 1 with the new `round`. The CLI counts t
 count them, and never stop early because a finding came back.
 
 1. **Build.** Run the **builder** agent with: `<job>/spec.md`; every `<job>/rework-*.md`; `<job>/deploy-fix-<round>.md` if it exists; `<job>/pass-<round>.md` if it exists;
+   `<job>/round-<deepReview.round>/review-deep.md` if `F status -Json` shows the job with a `deepReview` from an earlier round and the file exists (it ran
+   once, so it stays in the round it ran in);
    `<job>/round-<round-1>/review-*.md`, and `<job>/round-<round-1>/sre.md` and `<job>/round-<round-1>/decision.md` if they exist, if round > 1; `<job>/round-<round-1>/build.md` if round > 1; `<job>/prototype/` if it exists; the template `<templates>/build.md`; the output
    path `<job>/round-<round>/build.md`; the job id. If `F status -Json` shows the job with a
    `baseMoved` (`{ by, sha }`), also tell the builder "base moved: <by> merged at <sha>", so it writes
@@ -79,13 +81,17 @@ count them, and never stop early because a finding came back.
    `security-reviewer`, `code-reviewer`, `ux-reviewer`, `ui-reviewer`. Give each `<job>/spec.md`,
    `<job>/round-<round>/build.md`, the template `<templates>/review.md`, and its output path
    `<job>/round-<round>/review-<role>.md`; give the `ui-reviewer` `<job>/prototype/` if it exists too. If round > 1,
-   also give each its own last review, `<job>/round-<round-1>/review-<role>.md` if it exists, every `<job>/rework-*.md`, and the `ui-reviewer`
+   also give each its own last review, `<job>/round-<round-1>/review-<role>.md` if it exists, the `code-reviewer` `<job>/round-<deepReview.round>/review-deep.md` if `F status -Json` shows the job with a
+   `deepReview` from an earlier round and the file exists, every `<job>/rework-*.md`, and the `ui-reviewer`
    `<job>/round-<round-1>/review-ui-preview.md` if it exists.
    If `<job>/spec.md` has a `- Design:` line and the job is no bootstrap, wait for all four, then run the **ui-reviewer** once more in mode `local`
    (spec 43) with `<job>/spec.md`, `<job>/round-<round>/build.md`, `<job>/prototype/` if it exists, the template `<templates>/review.md`, the output path
    `<job>/round-<round>/review-ui-local.md` and the job id; if round > 1, also `<job>/round-<round-1>/review-ui-local.md` and
    `<job>/round-<round-1>/review-ui-preview.md` if they exist. Run it whatever the four said, and never beside them: it starts the app from the same folder.
 4. `F read-reviews <id>`. It prints the new stage:
+   - `deep-review`: nothing asks for changes, and the job owes its one deep review (spec 44). Run `F deep-review <id>` with the longest `timeout`
+     your shell allows (1800000 or more; it starts a claude of its own and takes minutes), then `F read-reviews <id>` again, whatever it printed.
+     Never run it unasked, and never judge its findings yourself.
    - `build`: the round went up by 1. Go back to step 1.
    - `deploy`: continue at step 5.
    - `approve`: deploys are off for this factory; continue at step 6.

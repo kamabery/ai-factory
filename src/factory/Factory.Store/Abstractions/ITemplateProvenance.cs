@@ -7,4 +7,7 @@ namespace Factory.Store.Abstractions;
 public interface ITemplateProvenance
 {
     Provenance For(JsonObject board, Job job);
+
+    /// <summary>Which of <paramref name="files"/> a template put in the job's target, whatever round changed them.</summary>
+    IReadOnlyList<string> Of(JsonObject board, Job job, IEnumerable<string> files);
 }

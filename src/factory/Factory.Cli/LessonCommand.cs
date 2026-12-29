@@ -14,7 +14,7 @@ namespace Factory.Cli;
 
 /// <summary>
 /// <c>lesson &lt;id&gt; [-File &lt;eval.md&gt;]</c>: what a job that went bad taught, for the templates (contract, "Lessons"):
-/// its flag, each round's deploy.md and build.md <c>## Template gaps</c> (less "None" and the paths the builder judged
+/// its flag, each round's deploy.md, review-deep.md and build.md <c>## Template gaps</c> (less "None" and the paths the builder judged
 /// job-specific), and the evaluation. Writes <c>lessons/&lt;id&gt;.md</c> and <c>.json</c> (keeping a status already set) and
 /// prints the md's path; a clean job writes nothing and prints <c>no lessons</c>.
 /// </summary>
@@ -36,6 +36,8 @@ public sealed partial class LessonCommand(IFactoryPaths paths, IFileStore files,
             var dir = Path.Combine(paths.JobDir(j.Id), round);
             var deploy = SpecText.Section(files.ReadText(Path.Combine(dir, "deploy.md")), "Template gaps");
             if (deploy is not null && !None().IsMatch(deploy.Trim())) gaps.Add((round, deploy));
+            var deep = SpecText.Section(files.ReadText(Path.Combine(dir, "review-deep.md")), "Template gaps");
+            if (deep is not null && !None().IsMatch(deep.Trim())) gaps.Add(($"{round}, deep review", deep));
             // The builder's too, without the paths it judged job-specific (build checks, template provenance).
             var build = SpecText.Section(files.ReadText(Path.Combine(dir, "build.md")), "Template gaps");
             if (build is null) continue;

@@ -10,7 +10,7 @@ using Factory.Store.Abstractions;
 namespace Factory.Cli;
 
 /// <summary>
-/// The board facts an evaluation is stored with (contract, "Evaluations"): the job, its models' cost and tokens from the run logs,
+/// The board facts an evaluation is stored with (contract, "Evaluations"): the job, its models' cost and tokens from the run logs and the deep review's,
 /// and each agent's time and the gate's from events.jsonl. The evaluator is given the same ones.
 /// </summary>
 public sealed partial class EvalSnapshot(IFactoryPaths paths, IFileStore files)
@@ -119,6 +119,6 @@ public sealed partial class EvalSnapshot(IFactoryPaths paths, IFileStore files)
         catch (JsonException) { return null; }
     }
 
-    [GeneratedRegex(@"^run-.*\.jsonl$", RegexOptions.IgnoreCase)] private static partial Regex RunLog();
+    [GeneratedRegex(@"^(run-.*|deep-review)\.jsonl$", RegexOptions.IgnoreCase)] private static partial Regex RunLog();
     [GeneratedRegex(@"""type""\s*:\s*""result""")] private static partial Regex ResultLine();
 }

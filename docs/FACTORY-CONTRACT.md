@@ -71,7 +71,8 @@ focus and on a click or tap, and Escape closes it. The texts are in `lib/board.t
 and **Merge** (`data-merge`, the same `merge` as the drag). Without a preview to open, **Open PR** (`data-open-pr`) is there
 instead. Above them the card says whose move it is (`data-your-move`). A blocked card shows its flag's detail. A session in Prototype has **Open prototype** once there is one and no turn is changing it, and beside it **Approve
 prototype** (`data-approve-prototype`, as in the window) while `submit_prototype` waits for the human. When every review passed, the review chips are one,
-`all N reviews passed` (`data-reviews`); otherwise each role has its own.
+`all N reviews passed` (`data-reviews`); otherwise each role has its own. The [deep review](#the-deep-review-spec-44) counts among them when it passed;
+until what it asked for is fixed the card says `deep:CHANGES`, and `deep review did not finish`, with why, when it did not (`data-deep`).
 
 **No Backlog column (spec 22).** The `backlog` stage stays, as where an unapproved spec lives, but the board
 has no column for it. A spec in `backlog` is listed on its idea's card in Ideas (on the session card while its
@@ -871,10 +872,11 @@ the sessions that are not `closed` and have no turn running:
 | build | build | `set-stage <id> build -Reason incomplete -Detail <line>`: the builder could not finish the round, and a pass is left: a new round, with the line in `pass-<n>.md` | |
 | build | ready / blocked | the same with no pass left | `max-rounds` |
 | build | ready / blocked | `set-stage review`: the job has `baseMoved` and build.md's `## Spec against base` says `Spec holds: no` | `spec-stale` |
-| review | build | all 4 verdicts in, at least one `CHANGES`, and a [pass](#passes) is left; round += 1, reviews reset to `pending` | |
+| review | build | all 4 verdicts in, at least one `CHANGES` (the deep review's included), and a [pass](#passes) is left; round += 1, reviews reset to `pending` | |
 | review | ready | at least one `CHANGES`, no pass left, and the job is not deployable | `max-rounds` |
 | review | blocked | at least one `CHANGES`, no pass left, and the job is deployable | `max-rounds` |
-| review | deploy | all 4 verdicts are `PASS`, and the job is deployable (see [Deploy](#deploy)) | |
+| review | review | `read-reviews`: nothing asks for changes, and the job still owes its [deep review](#the-deep-review-spec-44); prints `deep-review` and moves nothing | |
+| review | deploy | all 4 verdicts are `PASS`, the deep review (if any) asks for nothing, and the job is deployable (see [Deploy](#deploy)) | |
 | review | approve | all 4 verdicts are `PASS`, and deploys are off or the job is a bootstrap (its `deploy.yml` reaches `main`, where GitHub looks for workflows, only when it merges); a `note` event says which | |
 | deploy | approve | `factory deploy` on a bootstrap job (one that reached `deploy` before this rule): skips the preview, attempts aside, with a `note` | |
 | deploy | approve | `factory deploy` saw the preview applied for the branch head and its smoke check pass, and only then; it makes the move. Only when the job does not [qualify for `sre`](#the-sre-stage), with a `note` saying why | |
@@ -960,6 +962,33 @@ undo that brought nothing back and its lost keystrokes were in the first build, 
   whose AppHost reads no `Flags:Environment`. `screens` then writes `Verdict: SKIPPED` and the reason itself, the only review that may say
   so, and `read-reviews` adds the note `the app was not used before the deploy: <reason>`. The preview's own pass still follows.
 - A bootstrap job has none.
+
+### The deep review (spec 44)
+
+The four reviewers ask whether the change meets its spec. The deep review asks what bugs are in it: Claude Code's own `/code-review` skill, held to
+[the checklist](#the-checklist-spec-44). It runs **once per job**, when nothing else asks for changes and before the deploy.
+
+- **Which jobs.** Every one but a bootstrap (template output, reviewed at its source) and one whose diff changes only documentation (every path is
+  `*.md` or under `docs/`; a `note` event says so). `FACTORY_DEEP_REVIEW=off` in `.env` turns it off for the board.
+- **When.** `read-reviews` prints `deep-review` in place of the next stage and moves nothing. The orchestrator runs `deep-review <id>`, then
+  `read-reviews <id>` again. `deepReview` on the job says it has run: a later round, a rework included, does not run it again.
+- **How.** `deep-review` starts a claude of its own in the work directory, on the run mode's provider: Sonnet, `/code-review medium` on
+  `refs/remotes/factory/base...HEAD`, no more than $3 (`--max-budget-usd`) and 30 minutes, read-only (Read, Grep, Glob, and Bash for `git` reads and
+  listings; never the factory's `.env`), with none of the person's own settings or MCP servers. Its output is held to a JSON schema (`--json-schema`): each finding's
+  file, line, summary, scenario, fix, `causedByDiff`, `normalUse` and `effect`, and one answer for **every** checklist item.
+- **The verdict is the CLI's, not the model's.** A finding blocks only when the diff caused it, one person using the app normally can hit it, and
+  its `effect` is `loses-data`, `stuck`, `other-persons-data` or `spec-not-met`. Going on working while a request still runs is normal use; a
+  second device, an expired session, an outage or a deploy at that moment is not. Everything else is a Note.
+- **What it leaves.** `round-<n>/review-deep.md`: the `Verdict:` line, `## Findings` (what blocks), `## Notes`, `## Checklist` (every item:
+  looked at, not applicable or failed, and what was read) and `## Template gaps`, the findings, Notes too, in a
+  [template-sourced](#build-checks) file, which `lesson` collects. `deepReview` on the job, the claude's cost added to the job's, an
+  `agent-start` and an `agent-stop` for `deep-reviewer`, and its log, `deep-review.jsonl`.
+- **When it does not finish** (the cap, the time limit, a usage limit, any error, an answer that leaves out a checklist item) the job carries on: `deepReview.status`
+  is `unfinished` with the reason as `detail`, the card says so, and it adds the note `the deep review did not finish: <reason>`.
+  The job is marked `running` before the claude starts. Found so on the next `deep-review`, it was killed: it becomes `unfinished` and is not paid
+  for again. An answer that still comes after that only adds its cost.
+- **After `CHANGES`** the builder and the `code-reviewer`, in every later round, get the review-deep.md of the round in `deepReview.round`, and the
+  `code-reviewer` checks that each of its findings is fixed.
 
 ### A decision for the human
 
@@ -1166,7 +1195,7 @@ Jobs done before this, and discarded jobs, get none.
   that a report asked for or said was not made, and that nobody made.
 - **Recording.** The runner records `eval.md` with `factory eval -By factory`, which refuses when an evaluation exists: the
   factory never replaces one. When its `## Template lessons` says anything but "None", the runner records that section with
-  `factory lesson <id> -File`.
+  `factory lesson <id> -File`. Then it runs `factory checklist record <id> -File eval.md` ([The checklist](#the-checklist-spec-44)).
 - **When it fails.** `factory eval-mark <id> running|failed|limited [-Detail <text>] [-Cost <usd>] [-ResetsAt <time>]` keeps
   `eval` on the job: `{ "status": "pending" | "running" | "failed", "attempts": 1, "at": "...", "detail": "...",
   "resetsAt": "...", "costUsd": 0.4 }`. A failed attempt goes back to `pending` once; the second is `failed`. A usage limit is no
@@ -1212,7 +1241,7 @@ scaffold does not need the same hand fix.
 say - no flag and no gaps - it writes nothing and prints `no lessons`. It reads the
 `## Template gaps` section of every `round-*/build.md` the same way, so a builder's fix to
 template-sourced code (see [Build checks](#build-checks)) becomes a lesson; a `job-specific` line is
-not a gap. With `-File` (an evaluation's template lessons, from the runner or a human session) it appends that file's text under `## From the evaluation`. Either way it appends a
+not a gap, and the section in `round-*/review-deep.md` (spec 44). With `-File` (an evaluation's template lessons, from the runner or a human session) it appends that file's text under `## From the evaluation`. Either way it appends a
 `lesson` event whose `detail` is the number of template gaps (`templateGaps`): the top-level bullets of those sections
 and of the evaluation's lessons, "None." aside. A gap that a report and the evaluation both name counts twice.
 
@@ -1229,6 +1258,55 @@ The runner calls `factory lesson <id>` after every pass that leaves the job in `
 **Propose template fix** starts an idea session (`POST /api/sessions`) on the repo `.env` names as
 `FACTORY_TEMPLATES_REPO` with the selected lessons as its text, then marks each `proposed` with that
 session. A human marks one `applied` once the fix has merged. `purge` never touches `lessons/`.
+
+### The checklist (spec 44)
+
+What the [deep review](#the-deep-review-spec-44) must never skip. It still looks for anything else. An item is a `name` (lower case, words joined by `-`,
+at most 40 characters), one line saying what to look for (at most 300), and the app it is for (`owner/name`, or none: every app).
+
+- **The standard items** ship with the factory: `lost-input`, `dead-end`, `late-answer`, `keyboard`, `concurrency`, `retry-safety`,
+  `data-migration`, `error-handling`, `async`, `query-cost`, `contract-break`.
+- **Everything else is state**, in `checklist.json`: the added items, and a standard item's new wording or its being off. `purge` never touches it.
+- **A job's list** is the items that are on, for every app or for its own target.
+
+```json
+{ "items": [ { "name": "money", "lookFor": "...", "app": "kamabery/shop" | null, "on": true, "by": "human" | "J-071", "reason": "...", "at": "..." } ],
+  "proposals": [ { "id": "C-1", "change": "reword" | "remove", "name": "async", "lookFor": "..." | null, "reason": "...", "by": "J-071", "at": "..." } ],
+  "lastProposal": 1 }
+```
+
+`lastProposal` is the highest number given, so a decided proposal's id is never used again. A `checklist.json` that cannot be read is refused by every
+command and shown as an error on the tab, never taken for an empty list. The list holds at most 40 items, the standard ones included: each is on the
+deep review's command line. A change is made under the machine's board lock on every backend, and saves the board, so that another machine
+sharing the state fetches the file.
+
+| Command | What it does |
+| --- | --- |
+| `checklist [-App <owner/name>] [-Json]` | prints the items that are on, as markdown bullets (a human session's review reads these); `-Json`: every item, on or off, with `standard`, and the proposals |
+| `checklist add <name> -Text <line> [-App <owner/name>] [-Reason <why>]` | refused when the name is taken |
+| `checklist reword <name> -Text <line> [-Reason <why>]` · `checklist on\|off <name>` | any item |
+| `checklist remove <name>` | an added item; a standard one is refused: turn it off |
+| `checklist accept\|reject <C-n>` | a proposal; accepting the removal of a standard item turns it off |
+| `checklist record <J-NNN> -File <eval.md>` | the runner, after an evaluation: its `## Checklist` section |
+
+**The evaluations manage it.** `eval-facts.json` holds the job's list and the names it may not use (`checklistTaken`: another app's, or off), and `eval.md` ends its recommendations in `## Checklist`, one bullet each, or "None.":
+
+```
+- add `name` (this app): <what to look for>. Why: <the job, the defect, who missed it, and what this would have caught>
+- add `name` (every app): ...
+- reword `name`: <the new line>. Why: ...
+- remove `name`. Why: ...
+```
+
+An addition goes in by itself, since it can only make the review stricter. A reword or a removal becomes a proposal that a human accepts. A bullet
+without a `Why:`, or that is malformed, is left out, printed as `skipped: <reason>` and logged by the runner. Every change appends a `checklist` event whose `detail`
+says what changed, by whom and why. An item's `by` is whoever wrote its line and reason, so turning it on or off leaves it.
+
+**The Checklist tab** lists every item with its switch, app, author and reason, filtered to one app's list if asked. A person adds an item, rewords any,
+and removes an added one. What the evaluations propose is on top under **Waiting for you**, the old line beside the new, with **Accept** and **Reject**, and
+the menu says how many wait: `Checklist (2)`.
+
+No agent of a job can write the list: `deny` in `headless-settings.json` covers the command and the file.
 
 ## Files
 
@@ -1268,6 +1346,7 @@ session. A human marks one `applied` once the fix has merged. `purge` never touc
       deploy.md                the devops agent's report: what it deployed, fixes after review, template gaps
       screens-local.json  screens-local/<name>-preview.png  screens-local/<name>-prototype.png   the app used on this machine (spec 43)
       review-ui-local.md       its verdict: Verdict: PASS|CHANGES|SKIPPED
+      review-deep.md           the deep review (spec 44), in the round it ran in
       screens.json  screens/<name>-preview.png  screens/<name>-prototype.png   the second UI pass's pictures (spec 38)
       review-ui-preview.md     its verdict: the live preview against the approved prototype
       sre.md                   the SRE agent's verdict (spec 27): Verdict: PASS|CHANGES, ## Telemetry, ## Resiliency (advisory)
@@ -1278,10 +1357,12 @@ session. A human marks one `applied` once the fix has merged. `purge` never touc
     telemetry-<a>.log          deploy step 7b's lines, when it passed or skipped
     resilience-<n>.log         probe dependency's lines for round n (spec 27)
     probe-secret.json          the Key Vault reference probe dependency is to put back; deleted once it has
+    deep-review.jsonl  deep-review-settings.json  deep-review-checklist.md   the deep review's claude: its log, its settings, its list
     run-<n>.jsonl              the claude -p stream-json output of each runner pass, written live
   evals/                       kept by purge (see Evaluations)
     <id>.md  <id>.json         the evaluation, and the board facts snapshotted when it was written
     <id>.feedback.md           the human's feedback on it, if any
+  checklist.json               kept by purge (see The checklist)
   lessons/                     kept by purge (see Lessons)
     <id>.md  <id>.json         what a job that went bad taught, for the templates
 
@@ -1353,6 +1434,8 @@ those lines and nothing else; if one is missing or malformed, the script treats 
   `ready` or `blocked` job carries one. A `usage-limit` flag also has `"stage"` (the Building stage
   claude stopped in), `"session"` (claude's `session_id`) and, when known, `"resetsAt"` (ISO time the limit resets;
   spec 38). `set-stage` leaves out a time that is not ahead of now, so a stale one can never resume a job in a loop.
+- `deepReview` is absent until the job's [deep review](#the-deep-review-spec-44), then `{ "status": "running" | "done" | "unfinished" | "skipped", "round": 2,
+  "verdict": "PASS" | "CHANGES" | null, "detail": "<why it did not finish or was skipped>" | null, "costUsd": 0.83, "at": "..." }`.
 - `passFrom` is the round the job's [passes](#passes) count from, set by `rework`; absent means 1.
 - `deployFixes` is the number of rounds started by `deploy-fix` since the last rework; absent means 0. It has no limit of its own.
 - A `decision` flag's `detail` is the question and its `why` the whole [decision](#a-decision-for-the-human). The job modal shows what the reason code means, then `detail`, then `why`.
@@ -1377,7 +1460,7 @@ those lines and nothing else; if one is missing or malformed, the script treats 
 - `kind` is `feature` (from a spec-writer spec) or `bootstrap` (generated by `new-idea`); absent means `feature`.
 - A job has no `provider`: the run mode decides it (see [Run mode and providers](#run-mode-and-providers)).
   One written by an older factory is ignored.
-- `costUsd` and `durationMs` are summed over every runner pass on the job.
+- `costUsd` and `durationMs` are summed over every runner pass on the job, and `costUsd` has the deep review's cost too.
 - Ids are `I-NNN` and `J-NNN`, allocated by the CLI, one above the larger of `seq` and the highest
   id on the board. `seq` records the highest id ever allocated, so a `purge` never frees an id. The simulator uses the same ids in its own
   state dir (`.factory-runs-sim/`), against Factory.TestHost's GitHub stub
@@ -1397,7 +1480,7 @@ now" pulses from this file.
 {"ts":"2026-10-12T14:08:00Z","job":"J-001","kind":"cost","costUsd":1.84,"durationMs":412000,"provider":"subscription"}
 ```
 
-`kind` is one of `idea | stage | agent-start | agent-stop | gate | merge | cost | note | eval | feedback | deploy | destroy | lesson | canary`.
+`kind` is one of `idea | stage | agent-start | agent-stop | gate | merge | cost | note | eval | feedback | deploy | destroy | lesson | checklist | canary`.
 A `canary` event has no `job`; its `detail` is `pass` or `failed: <first error line>`.
 A `deploy` event's `detail` is `up <frontend or api url>` or `failed (attempt <a>): <first error line>`; a
 `destroy` event's is `down` or `failed: <message>`. Spec-writer
@@ -1909,6 +1992,8 @@ it writes no specs.
 | `gate-check <id> [<name>]` (runs the spec's gate commands, or the one named, in the job's work directory exactly as `gate` does, and records nothing on the board; prints the output and exits with the first non-zero code; see [Gate and merge](#gate-and-merge)) · `provenance <id>` (prints this round's template-sourced paths) | the builder, the reviewers, the approver, `/factory run` |
 | `sync-prs` (moves each `ready` job whose PR was merged on GitHub to `done`; prints their ids) | the server (PR sync) |
 | `next` (prints the next runnable approved id, or nothing; nothing while `FACTORY_MAX_JOBS` jobs are in Building, nor at all while any job is flagged `usage-limit`, since the limit holds for every job until that one is resumed; `next -NeedsCanary` prints `canary` while `canary.json` says `retry`) · `checkout <id>` (creates the GitHub repo if needed, then clones or reuses `<work>\jobs\<id>` on `factory/<id>`, fetches, and points `factory/base` at the base branch; prints the work directory. It builds on a `factory/<id>` already on GitHub only when the job has a PR, that is, when this board published it; otherwise the branch is another board's job of the same id, and checkout fails with `<owner/name> already has factory/<id>, which this board never published (another board's job?); delete or rename that branch, then approve the job again`, before anything is built or pushed) · `publish <id>` (`ready` or `blocked`: pushes `factory/<id>` and opens the job's PR if it has none; prints the PR url) · `set-cost <id> <usd> <ms>` | the runner |
+| `deep-review <id>` (`review` only, once per job; see [The deep review](#the-deep-review-spec-44)) | `/factory run` |
+| `checklist ...` (see [The checklist](#the-checklist-spec-44)) | the server (the **Checklist** tab), the runner (`record`), a human |
 | `set-stage <id> <to> [-By] [-Reason] [-Detail] [-File] [-Session]` · `set-review <id> <role> <state>` · `read-reviews <id>` · `read-sre <id>` (spec 27; see [The SRE stage](#the-sre-stage)) · `read-decision <id>` · `gate <id> [-Loop]` (`-Loop`: a red gate starts the next [pass](#passes) while one is left) | `/factory run` |
 | `deploy <id>` (deploy only) · `deploy-log <id>` (prints the last failed attempt's log) · `deploy-fix <id> -File <diagnosis>` · `block <id> -Detail <line>` (both deploy only, after a failed attempt) | `/factory run`, the devops agent (`deploy-log` also the approver) |
 | `redeploy <id>` (`blocked` from `deploy`, or `ready` from `deploy` before `blocked` existed: back to Approved with `resume: deploy` and a fresh attempt budget once the cause is fixed; the runner resumes it at deploy) | the server (**Retry deploy**), a human |
@@ -1950,6 +2035,7 @@ Overrides, for tests: `$env:FACTORY_GATE_CMDS` (JSON `[{ "name", "cmd" }]`; wins
 | builder | opus | spec.md, previous round's reviews, rework note, deploy-fix diagnosis; for a `- Design:` line, the job's `prototype/` or the template workspace's `aspire-starter:frontend-design` skill (spec 30) | source on the job branch, round-n/build.md |
 | security-reviewer | opus | spec.md, the diff, build.md | round-n/review-security.md |
 | code-reviewer | sonnet | same | round-n/review-code.md |
+| (deep-reviewer) | sonnet | not an agent of the plugin: the claude `deep-review` starts (spec 44); the diff, spec.md, the checklist | nothing; the CLI writes round-n/review-deep.md |
 | ux-reviewer | sonnet | same | round-n/review-ux.md |
 | ui-reviewer | sonnet | same + the target's docs/DESIGN.md, if any, and the job's `prototype/`; for a `- Design:` line, `CHANGES` when build.md has no `## Design` or the screens leave the prototype (spec 30). A second pass in the SRE stage compares the live preview with the prototype (`screens`; spec 38), and before the deploy it uses the app on this machine (`screens -Local`; spec 43) | round-n/review-ui.md, round-n/review-ui-preview.md |
 | devops | sonnet | spec.md, the diff, build.md, `deploy-<a>.log`; loads the template workspace's `aspire-starter:deploy-app` skill | `IaC/` and `.github/workflows/` on the job branch, round-n/deploy.md, round-n/deploy-fix.md (the diagnosis it hands `deploy-fix`) |
@@ -2598,6 +2684,8 @@ it waits for the write before it, then holds only its own job. Meanwhile any oth
 | `POST /api/jobs/<id>/destroy` | `destroy`, started detached | **Tear down** on a card with a live preview; answers at once, the card shows `destroying` until the board says `down` |
 | `GET /api/jobs/<id>/qa-login` | `qa-login` | `{ ok, message }` with the user and password; the card's **QA login** shows it, never stores it |
 | `GET /api/merging` | (read-only) | the ids of the jobs this server is merging now, as a JSON array; empty after a restart |
+| `GET /api/checklist` | `checklist.json` over the standard items, as `checklist -Json` prints it | the **Checklist** tab |
+| `POST /api/checklist` `{ action, name?, text?, app?, reason?, id? }` | `checklist <action>`: `add`, `reword`, `on`, `off`, `remove`, `accept` or `reject` | |
 | `GET /api/lessons` | (read-only) | every `lessons/<id>.json`, newest job first; the markdown is at `/state/lessons/<id>.md` |
 | `POST /api/lessons/<id>/mark` `{ status, session? }` | `lesson-mark` | |
 | `GET /api/evals` | (read-only) | every `evals/<id>.json`, newest job first; the markdown is at `/state/evals/<id>.md` |

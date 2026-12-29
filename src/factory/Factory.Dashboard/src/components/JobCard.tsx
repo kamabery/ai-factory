@@ -164,6 +164,8 @@ export function JobCard({ j, now, onDragStart, onDragEnd }: {
         {passed > 0 && <span className="chip PASS" data-reviews>all {passed} reviews passed</span>}
         {reviews && ROLES.map((r) => <span key={r} className={cn('chip', j.reviews![r])} data-review={r} title={r}>{r}:{j.reviews![r]}</span>)}
         {!passed && j.sre && <span className={cn('chip', j.sre)} data-sre title="sre">sre:{j.sre}</span>}
+        {!passed && j.deepReview?.verdict === 'CHANGES' && <span className="chip CHANGES" data-deep title="the deep review">deep:CHANGES</span>}
+        {j.stage !== 'done' && j.deepReview?.status === 'unfinished' && <span className="chip border-transparent bg-intent-running-subtle text-intent-running" data-deep title={j.deepReview.detail ?? undefined}>deep review did not finish</span>}
         {j.stage === 'done' && evalState(j) && <span className={j.eval?.status === 'failed' ? 'flag' : 'sub'} data-eval-state title={j.eval?.detail}>{evalState(j)}</span>}
         {j.costUsd != null && <span data-cost>${Number(j.costUsd).toFixed(2)}</span>}
       </div>

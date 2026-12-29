@@ -1,6 +1,7 @@
 using System.Diagnostics;
 using System.Text;
 using Factory.Cli.Abstractions;
+using Factory.Core;
 
 namespace Factory.Cli;
 
@@ -9,7 +10,10 @@ public sealed class IdeaClaude : IIdeaClaude
 {
     private static readonly UTF8Encoding Utf8 = new(false);
 
-    public (int Code, string Err) Run(string file, IReadOnlyList<string> args, string workDir, IReadOnlyDictionary<string, string?> env, string stdin, Action<string> line)
+    public (int Code, string Err) Run(string file, IReadOnlyList<string> args, string workDir, IReadOnlyDictionary<string, string?> env, string stdin, Action<string> line) =>
+        Run(file, args, workDir, env, stdin, line, Timeout.InfiniteTimeSpan);
+
+    public (int Code, string Err) Run(string file, IReadOnlyList<string> args, string workDir, IReadOnlyDictionary<string, string?> env, string stdin, Action<string> line, TimeSpan limit)
     {
         var psi = new ProcessStartInfo(file)
         {
@@ -35,7 +39,13 @@ public sealed class IdeaClaude : IIdeaClaude
         p.BeginErrorReadLine();
         p.StandardInput.Write(stdin);
         p.StandardInput.Close();
-        p.WaitForExit();
+        if (!p.WaitForExit(limit))
+        {
+            p.Kill(entireProcessTree: true);
+            p.WaitForExit();
+            throw new FactoryException($"claude was stopped after {limit.TotalMinutes:0.#} minutes");
+        }
+        p.WaitForExit();   // what it printed last
         lock (gate) return (p.ExitCode, err.ToString().Trim());
     }
 }

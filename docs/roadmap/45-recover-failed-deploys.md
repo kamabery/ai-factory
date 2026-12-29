@@ -1,6 +1,6 @@
 # 45: The factory recovers from a failed deploy that is not the job's fault
 
-**Status:** grilled (R1 to R7 below) and built 2026-12-28, not merged. **Branch:** `feature/45-recover-failed-deploys`; the template half is `fix/user-flow-link-timeout`. **Depends on:** 41 (when a
+**Status:** grilled and built 2026-12-28; merged the same day in PR #74 and template-projects PR #37. Not seen live yet. **Depends on:** 41 (when a
 canary runs), 43 (passes).
 
 ## Why
