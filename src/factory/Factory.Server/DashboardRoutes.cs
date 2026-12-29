@@ -61,6 +61,8 @@ public static partial class DashboardRoutes
         Get(app, "/api/merging", (WriteGate g) => Reply.Data(new JsonArray([.. g.Merging.Select(id => (JsonNode)id)])));
         Get(app, "/api/lessons", (ReadsApi r) => r.Lessons());
         Map(app, "POST", $"/api/lessons/{Job}/mark", (ReadsApi r, string id, string body) => r.MarkLesson(id, body));
+        Get(app, "/api/checklist", (ReadsApi r) => r.Checklist());
+        app.MapPost("/api/checklist", async (HttpContext ctx, ReadsApi r) => await ReplyWriter.WriteAsync(ctx, r.ChangeChecklist(await Body(ctx))));
         Get(app, "/api/evals", (ReadsApi r) => r.Evals());
         Map(app, "PUT", $"/api/evals/{Job}/feedback", (ReadsApi r, string id, string body) => r.Feedback(id, body));
         Get(app, "/api/ideate/config", (ReadsApi r) => r.IdeateConfig());

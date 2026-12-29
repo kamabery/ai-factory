@@ -129,6 +129,18 @@ public class RunnerProviderTests
         Assert.Equal(2, s["permissions"]!["additionalDirectories"]!.AsArray().Count);
     }
 
+    // Spec 44: a job's agents are judged by the checklist, so none of them may change it.
+    [Fact]
+    public void Headless_settings_keep_the_checklist_from_the_jobs_agents()
+    {
+        var state = Path.Combine(Path.GetTempPath(), "home");
+        var deny = HeadlessSettings.Build(Path.Combine(Path.GetTempPath(), "fac"), "tp", state)["permissions"]!["deny"]!.AsArray().Select(r => (string?)r).ToList();
+
+        Assert.Contains("Bash(factory checklist*)", deny);
+        Assert.Contains("PowerShell(factory checklist*)", deny);
+        Assert.Contains($"Edit({HeadlessSettings.RulePath(state)}/checklist.json)", deny);
+    }
+
     // Spec 27: the SRE agent reads the live preview's container apps, and nothing else of az; Azure writes go through the
     // factory CLI (probe dependency), which restores what it changes.
     [Fact]

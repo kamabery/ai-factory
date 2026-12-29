@@ -28,6 +28,10 @@ public static partial class Verdicts
     /// <summary>The name of that review among the ones a round needs.</summary>
     public const string UiLocal = "ui-local";
 
+    /// <summary>The deep review (spec 44) among the ones that can send a job back, and what <c>read-reviews</c> prints while the job owes it.</summary>
+    public const string Deep = "deep";
+    public const string DeepOwed = "deep-review";
+
     public static string? Rating(string? firstLine) =>
         firstLine is not null && RatingLine().Match(firstLine) is { Success: true } m ? m.Groups[1].Value : null;
 
@@ -35,9 +39,11 @@ public static partial class Verdicts
     /// <c>read-reviews</c>: records each role's verdict from its review's first line, then moves the job:
     /// all PASS to deploy (deployable) or approve, CHANGES to a new build round while a pass is left (contract, "Passes"), else
     /// to ready or blocked with <c>max-rounds</c> and what <paramref name="open"/> says is still open. A missing verdict exits 2 and keeps the verdicts it read.
+    /// With <paramref name="deepReviews"/> on, a job nothing else sends back first gets its one deep review: no move, and no events.
     /// </summary>
     public static IReadOnlyList<JsonObject> ReadReviews(Job job, Func<string, string?> firstLineOfReview, bool deploysOn, DateTimeOffset now,
-        bool targetHasInfra = true, int maxPasses = Passes.Default, Func<IReadOnlyList<string>, string?>? open = null, bool usesApp = false)
+        bool targetHasInfra = true, int maxPasses = Passes.Default, Func<IReadOnlyList<string>, string?>? open = null, bool usesApp = false,
+        bool deepReviews = false)
     {
         Transitions.RequireStage(job, [Stages.Review], "read-reviews");
         if (job.Node["reviews"] is not JsonObject reviews) job.Node["reviews"] = reviews = [];
@@ -56,6 +62,12 @@ public static partial class Verdicts
         {
             changes.Add(UiLocal);
             reviews["ui"] = "CHANGES";
+        }
+        if (changes.Count == 0 && deepReviews && !job.IsBootstrap)
+        {
+            if (job.Node["deepReview"] is not JsonObject deep) return [];
+            // It ran once, in the round it names: a later round is the code reviewer's to check.
+            if (PsJsonReader.Int(deep["round"]) == job.Round && PsJsonReader.Is(PsJsonReader.Str(deep["verdict"]), "CHANGES")) changes.Add(Deep);
         }
         if (changes.Count == 0)
         {

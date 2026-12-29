@@ -156,6 +156,8 @@ public static class Composition
         services.AddSingleton<ICommand, FeedbackCommand>();
         services.AddSingleton<ICommand, LessonCommand>();
         services.AddSingleton<ICommand, LessonMarkCommand>();
+        services.AddSingleton<ICommand, ChecklistCommand>();
+        services.AddSingleton<ICommand, DeepReviewCommand>();
         services.AddSingleton<ICommand, StateMigrateCommand>();
         services.AddSingleton<ICommand, StatePullCommand>();
         services.AddSingleton<ICommand, StateImportCommand>();

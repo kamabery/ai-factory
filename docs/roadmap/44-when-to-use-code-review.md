@@ -109,7 +109,9 @@ standard items, the added ones for every app, and the added ones for its own app
 its reasons (S7). It can also propose to reword an item, or to remove one that only makes noise; those wait for a human. An added item is for the
 job's own app unless the defect could happen in any.
 
-**5. What it leaves.** A new agent runs the skill with the combined checklist and writes `round-<n>/review-deep.md`: the usual `Verdict:` line,
+**5. What it leaves.** `factory deep-review` runs the skill with the combined checklist and writes `round-<n>/review-deep.md`. It is a claude of its
+own, not an agent in the job's session, because only that can have its own $3 cap and read-only permissions. The findings come back in a fixed
+shape and the CLI applies S4, so the model does not grade itself. The file has the usual `Verdict:` line,
 then every item as looked at (with what was read), not applicable, or failed. `CHANGES` only for a finding that meets S4; the rest are Notes. It
 starts the next pass like any review (43, L1), and does not run on that pass (S8).
 

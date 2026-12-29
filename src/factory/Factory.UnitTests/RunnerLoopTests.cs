@@ -464,6 +464,27 @@ public class RunnerLoopTests : CommandTestBase
         Assert.Contains("- Seed the QA account", Files.Text(JobFile("J-001", "eval-lessons.md")));
     }
 
+    /// <summary>Spec 44: what an evaluation recommends for the checklist, recorded apart from the evaluation itself.</summary>
+    [Fact]
+    public void Its_checklist_changes_are_recorded_and_what_was_left_out_is_logged()
+    {
+        Owed("J-001");
+        Evaluator("Rating: good\n\n## Checklist\n- add `money` (every app): A double. Why: J-001.\n");
+        _factory.Answers["checklist record"] = new FactoryResult(0, "added money\nskipped: no reason given: x\n", "");
+
+        Sut.Run();
+
+        Assert.Contains($"checklist record J-001 -File {JobFile("J-001", "eval.md")}", _factory.Calls);
+        Assert.Contains("checklist J-001: added money; skipped: no reason given: x", _log);
+
+        Owed("J-002");
+        _factory.Answers["checklist record"] = new FactoryResult(2, "", "factory: boom");
+        Evaluator("Rating: good\n");
+        Sut.Run();
+        Assert.Contains("checklist J-002: factory: boom", _log);
+        Assert.DoesNotContain(_factory.Calls, c => c.StartsWith("eval-mark J-002 failed", StringComparison.Ordinal));
+    }
+
     [Fact]
     public void An_evaluation_that_wrote_nothing_or_was_refused_is_marked_failed_with_why()
     {

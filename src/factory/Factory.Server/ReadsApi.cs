@@ -30,6 +30,21 @@ public sealed partial class ReadsApi(IFactoryCalls factory, IFactoryPaths paths,
     /// <summary>Every evals/&lt;id&gt;.json, newest job first.</summary>
     public Reply Evals() => Reply.Data(NewestFirst(Path.Combine(paths.Home, "evals")));
 
+    /// <summary>What the deep review must never skip: every item, on or off, and the proposals that wait for a human.</summary>
+    public Reply Checklist() => Reply.Data(Core.Checklist.Parse(files.ReadText(Path.Combine(paths.Home, "checklist.json"))).View());
+
+    /// <summary>One change to it, as the command's. <c>record</c> is the runner's: it reads a file of this machine.</summary>
+    public Reply ChangeChecklist(string body)
+    {
+        var req = JsonNode.Parse(body) as JsonObject;
+        var action = BoardFile.Str(req, "action") ?? "";
+        if (action is not ("add" or "reword" or "on" or "off" or "remove" or "accept" or "reject")) return Reply.Error(400, $"unknown checklist action '{action}'");
+        List<string> args = ["checklist", action, BoardFile.Str(req, action is "accept" or "reject" ? "id" : "name") ?? ""];
+        foreach (var (field, option) in ((string, string)[])[("text", "-Text"), ("app", "-App"), ("reason", "-Reason")])
+            if (BoardFile.Str(req, field) is { Length: > 0 } value) args.AddRange([option, value]);
+        return Reply.Of(factory.Run([.. args]));
+    }
+
     public Reply Feedback(string id, string markdown) =>
         ServerFiles.WithTempFile(paths.Home, $"feedback-{procs.CurrentPid}.md", markdown, tmp => factory.Run("feedback", id, "-File", tmp), "feedback saved");
 

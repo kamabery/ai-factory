@@ -88,6 +88,20 @@ public sealed class TemplateProvenanceTests : IDisposable
         Assert.Equal(["Program.cs"], sut.For(Board(), job).Paths);
     }
 
+    /// <summary>Spec 44: a deep review's finding may be in a file this round never touched.</summary>
+    [Fact]
+    public void Any_file_can_be_asked_about_whatever_round_changed_it()
+    {
+        var (sut, clone) = Setup();
+        var boot = clone.Commit("bootstrap", ("Api.cs", "1"));
+        clone.Commit("addon: ui-react", ("ui/App.tsx", "1"));
+        clone.Commit("feat", ("Own.cs", "1"), ("Api.cs", "2"));
+        var bootstrap = new JsonObject { ["id"] = "J-001", ["kind"] = "bootstrap", ["target"] = "o/r", ["merged"] = new JsonObject { ["sha"] = boot } };
+
+        Assert.Equal(["Api.cs", "ui/App.tsx"], sut.Of(Board(bootstrap), Round("x"), ["Api.cs", "Own.cs", "ui/App.tsx", "Api.cs", "gone.cs"]));
+        Assert.Empty(sut.Of(Board(), new Job(new JsonObject { ["id"] = "J-009", ["target"] = "o/r" }), ["Api.cs"]));
+    }
+
     [Fact]
     public void No_round_start_or_no_clone_is_not_checked()
     {

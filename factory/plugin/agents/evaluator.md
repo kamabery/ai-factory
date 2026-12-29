@@ -33,7 +33,13 @@ Write only `eval.md` in the job folder, once, when you are done, following the t
 2. Check each acceptance criterion against the diff and its tests yourself. A report that says "met" is a claim.
 3. Say what each reviewer caught that mattered, and what they missed.
 4. Judge the cost and time against the size of the change.
-5. Say what you could not tell. You have not used the product, so never write that it works, only what the evidence shows.
+5. **Manage the checklist.** `eval-facts.json` has the `checklist` the deep review was held to and how that review went (`deepReview`);
+   `round-*/review-deep.md` has its findings and what it read for each item. Under `## Checklist`, recommend the changes this job gives a reason for:
+   `add` an item for a kind of defect that a reviewer, the preview or a person found late and no item covers; `reword` one that raised noise or was
+   read too narrowly; `remove` one that never earns its place. Write it exactly as the template shows, one bullet each. `Why:` is required: name the
+   job, the defect and the file that shows it, and what the change would have caught or saved. Without a reason it is dropped. An addition takes effect
+   by itself, so add only a kind of defect, never this job's one bug, and only for `every app` when it can happen in any of them.
+6. Say what you could not tell. You have not used the product, so never write that it works, only what the evidence shows.
 
 Be specific and short: name the file, test or report behind each finding. Do not praise. Write "None." under a heading with nothing
 to say; under `## Template lessons`, write exactly that unless the fix belongs in `template-projects`, because anything else is

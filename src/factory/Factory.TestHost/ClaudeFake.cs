@@ -10,6 +10,7 @@ namespace Factory.TestHost;
 /// <list type="bullet">
 /// <item>With <c>--mcp-config</c> it is an idea turn's <c>claude -p ... --output-format stream-json</c>
 /// (FACTORY_IDEA_CLAUDE_CMD; it was claude-stub.ps1): see <see cref="IdeaTurn"/>.</item>
+/// <item>With <c>--json-schema</c> it is a deep review (spec 44): see <see cref="DeepReview"/>.</item>
 /// <item>Otherwise it is a runner pass (FACTORY_CLAUDE_CMD): it exits <c>--exit</c> (default 0), and with <c>--stream</c>
 /// first prints a stream-json pass, see <see cref="Pass"/>.</item>
 /// </list>
@@ -32,8 +33,25 @@ public static class ClaudeFake
                 return 1;
             }
         }
+        if (a.Rest.Contains("--json-schema")) return DeepReview(a);
         if (a.Options.ContainsKey("stream")) Pass();
         return int.Parse(a.Get("exit") ?? "0", CultureInfo.InvariantCulture);
+    }
+
+    /// <summary>The findings in the <c>--findings</c> file, and an answer to every checklist item the schema asks for.</summary>
+    private static int DeepReview(FakeArgs fake)
+    {
+        var schema = JsonNode.Parse(fake.Rest[fake.Rest.ToList().IndexOf("--json-schema") + 1])!;
+        var items = schema["properties"]!["checklist"]!["properties"]!.AsObject();
+        Out(new JsonObject
+        {
+            ["type"] = "result", ["subtype"] = "success", ["is_error"] = false, ["total_cost_usd"] = 0.25, ["structured_output"] = new JsonObject
+            {
+                ["findings"] = JsonNode.Parse(File.ReadAllText(fake.Get("findings")!)),
+                ["checklist"] = new JsonObject([.. items.Select(i => KeyValuePair.Create(i.Key, (JsonNode?)new JsonObject { ["result"] = "looked-at", ["read"] = "the diff" }))]),
+            },
+        });
+        return 0;
     }
 
     /// <summary>

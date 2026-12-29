@@ -8,6 +8,9 @@ namespace Factory.UnitTests;
 /// <summary>set-review, read-reviews and read-decision: the review round's records.</summary>
 public class ReviewCommandsTests : CommandTestBase
 {
+    // The deep review has tests of its own (DeepReviewCommandTests).
+    public ReviewCommandsTests() => DotEnv.Get("FACTORY_DEEP_REVIEW").Returns("off");
+
     [Fact]
     public void Set_review_records_a_role_matching_its_key_without_case()
     {

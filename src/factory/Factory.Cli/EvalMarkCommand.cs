@@ -74,6 +74,8 @@ public sealed class EvalMarkCommand(IFactoryPaths paths, IFileStore files, TimeP
     private JsonObject Facts(Job j, DateTimeOffset now)
     {
         var facts = new EvalSnapshot(paths, files).Of(j, now);
+        facts["deepReview"] = j.Node["deepReview"]?.DeepClone();
+        facts["checklist"] = new JsonArray([.. ChecklistFile.Read(paths, files).For(j.Target).Select(i => (JsonNode)new JsonObject { ["name"] = i.Name, ["lookFor"] = i.LookFor })]);
         facts["history"] = j.Node["history"]?.DeepClone();
         facts["events"] = new JsonArray([.. PsText.Lines(files.ReadText(paths.EventsPath)).Select(Parse)
             .Where(e => e is not null && PsJsonReader.Is(PsJsonReader.Str(e["job"]), j.Id))]);

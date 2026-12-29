@@ -142,6 +142,23 @@ public class EvalLessonCommandsTests : CommandTestBase
         Assert.Equal("mine", (string?)Assert.Single(facts["events"]!.AsArray())!["detail"]);
     }
 
+    /// <summary>Spec 44, S7: the evaluator recommends changes to the list, so it must see the one this job had.</summary>
+    [Fact]
+    public void The_facts_hold_the_deep_review_and_the_checklist_the_job_was_held_to()
+    {
+        Files.Put(Path.Combine(Home, "checklist.json"), """{"items":[{"name":"money","lookFor":"A double","app":"o/r","on":true},{"name":"tax","lookFor":"x","app":"o/other","on":true}]}""");
+        Files.Put(JobFile("J-001", "deep-review.jsonl"), """{"type":"result","modelUsage":{"sonnet":{"costUSD":0.5,"outputTokens":7}}}""");
+        var s = FakeSession.With(Owed());
+        s.Job("J-001")["deepReview"] = new JsonObject { ["status"] = "done", ["verdict"] = "PASS" };
+
+        Mark.Run(Args("eval-mark", "J-001", "running"), s);
+
+        var facts = Json(JobFile("J-001", "eval-facts.json"));
+        Assert.Equal("done", (string?)facts["deepReview"]!["status"]);
+        Assert.Equal((12, "money", "A double"), (facts["checklist"]!.AsArray().Count, (string?)facts["checklist"]![11]!["name"], (string?)facts["checklist"]![11]!["lookFor"]));
+        Assert.Equal(0.5, (double)facts["models"]!["sonnet"]!["costUsd"]!);
+    }
+
     [Theory]
     [InlineData(1, "pending")]
     [InlineData(2, "failed")]
@@ -274,6 +291,21 @@ public class EvalLessonCommandsTests : CommandTestBase
         Assert.Equal("""{"job":"J-001","title":"Thing","target":"o/r","flag":"deploy-failed","templateGaps":4,"status":"open","session":null,"at":"2026-11-10T12:00:00.000Z"}""",
             Json(Lessons("J-001.json")).ToJsonString());
         Assert.Equal(("lesson", "4"), ((string?)s.Events.Single()["kind"], (string?)s.Events.Single()["detail"]));
+    }
+
+    /// <summary>Spec 44, S9: what the deep review finds in a template's file is the template's to fix.</summary>
+    [Fact]
+    public void Lesson_takes_the_deep_reviews_template_gaps_too()
+    {
+        Files.Put(JobFile("J-001", "round-1/review-deep.md"), "Verdict: PASS\n\n## Template gaps\n- `src/a.ts:3`: Typing is lost.\n");
+        Files.Put(JobFile("J-001", "round-2/review-deep.md"), "Verdict: PASS\n\n## Template gaps\nNone.\n");
+
+        Lesson.Run(Args("lesson", "J-001"), FakeSession.With(Jobs.New("J-001", "ready")));
+
+        var md = Files.Text(Lessons("J-001.md"));
+        Assert.Contains("## Template gaps (round-1, deep review)\n- `src/a.ts:3`: Typing is lost.", md);
+        Assert.DoesNotContain("round-2", md);
+        Assert.Equal(1, (int)Json(Lessons("J-001.json"))["templateGaps"]!);
     }
 
     [Fact]

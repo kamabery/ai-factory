@@ -24,25 +24,39 @@ public sealed partial class TemplateProvenance(IFactoryPaths paths, IFileStore f
         if (string.IsNullOrEmpty(roundStart) && IsClone(wt)) roundStart = BeforeBuild(wt, job);
         if (string.IsNullOrEmpty(roundStart) || !IsClone(wt))
             return new Provenance(null, $"no round start recorded for {job.Id}");
-        var boot = board.Jobs()
-            .Where(j => PsJsonReader.Is(PsJsonReader.Str(j.Node["kind"]), "bootstrap") && PsJsonReader.Is(j.Target, job.Target) && PsJsonReader.Truthy(j.Node["merged"]))
-            .Select(j => PsJsonReader.Text(j.Node["merged"]?["sha"])).ToList();
-        if (boot.Count == 0) boot = [.. EvaluatedBootstraps(job.Target)];
+        var boot = Bootstraps(board, job);
         var note = boot.Count == 0 ? $"no bootstrap merge on record for {job.Target}: only scaffold: and addon: commits count as template-sourced" : null;
         // `--not <base>`, not `^<base>`: the caret does not survive the trip through Invoke-Git intact.
         string[] excl = git.Run(wt, "rev-parse", "--verify", "--quiet", "refs/remotes/factory/base").Code == 0 ? ["--not", "refs/remotes/factory/base"] : [];
         var changed = git.Run(wt, ["-c", "core.quotePath=false", "log", "--no-merges", "--format=", "--name-only", $"{roundStart}..HEAD", .. excl]).Out
             .Split('\n').Select(l => l.TrimEnd('\r')).Where(l => l.Length > 0)
             .Distinct(StringComparer.OrdinalIgnoreCase).OrderBy(p => p, PsOrder);
-        var found = new List<string>();
-        foreach (var p in changed)
-        {
-            var add = git.Run(wt, "log", "--diff-filter=A", "--format=%H", "--", p).Out.Split('\n').Select(l => l.Trim()).LastOrDefault(l => l.Length > 0);
-            if (add is null) continue;
-            var subject = git.Run(wt, "log", "-1", "--format=%s", add).Out;
-            if (TemplateCommit().IsMatch(subject) || boot.Any(b => git.Run(wt, "merge-base", "--is-ancestor", add, b).Code == 0)) found.Add(p);
-        }
-        return new Provenance(found, note);
+        return new Provenance([.. changed.Where(p => FromTemplate(wt, p, boot))], note);
+    }
+
+    public IReadOnlyList<string> Of(JsonObject board, Job job, IEnumerable<string> files)
+    {
+        var wt = paths.WorkDir(job.Id);
+        if (!IsClone(wt)) return [];
+        var boot = Bootstraps(board, job);
+        return [.. files.Distinct(StringComparer.OrdinalIgnoreCase).Where(p => FromTemplate(wt, p, boot))];
+    }
+
+    /// <summary>The target's bootstrap merges: on the board, or from a purged job's evaluation.</summary>
+    private List<string> Bootstraps(JsonObject board, Job job)
+    {
+        var boot = board.Jobs()
+            .Where(j => PsJsonReader.Is(PsJsonReader.Str(j.Node["kind"]), "bootstrap") && PsJsonReader.Is(j.Target, job.Target) && PsJsonReader.Truthy(j.Node["merged"]))
+            .Select(j => PsJsonReader.Text(j.Node["merged"]?["sha"])).ToList();
+        return boot.Count > 0 ? boot : [.. EvaluatedBootstraps(job.Target)];
+    }
+
+    /// <summary>Whether the commit that added the path came with the bootstrap, or is a scaffold's or an add-on's.</summary>
+    private bool FromTemplate(string wt, string path, List<string> boot)
+    {
+        var add = git.Run(wt, "log", "--diff-filter=A", "--format=%H", "--", path).Out.Split('\n').Select(l => l.Trim()).LastOrDefault(l => l.Length > 0);
+        return add is not null && (TemplateCommit().IsMatch(git.Run(wt, "log", "-1", "--format=%s", add).Out)
+            || boot.Any(b => git.Run(wt, "merge-base", "--is-ancestor", add, b).Code == 0));
     }
 
     /// <summary>

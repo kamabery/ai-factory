@@ -247,6 +247,7 @@ public sealed partial class RunnerLoop(
                 {
                     log.Write($"eval {id} recorded usd={usd}");
                     RecordLessons(id, jobDir, md);
+                    RecordChecklist(id, file);
                     return null;
                 }
                 why = recorded.Err;
@@ -283,6 +284,14 @@ public sealed partial class RunnerLoop(
         files.WriteAtomic(file, System.Text.Encoding.UTF8.GetBytes(section + "\n"));
         var r = factory.Run("lesson", id, "-File", file);
         if (r.Code != 0) log.Write($"lesson {id}: {r.Err}");
+    }
+
+    /// <summary>What it recommends for the checklist (contract, "The checklist"). The evaluation stands whatever comes of it.</summary>
+    private void RecordChecklist(string id, string file)
+    {
+        var r = factory.Run("checklist", "record", id, "-File", file);
+        var said = r.Code == 0 ? string.Join("; ", PsText.Lines(r.Out).Where(l => l.Length > 0)) : r.Err;
+        if (said.Length > 0) log.Write($"checklist {id}: {said}");
     }
 
     /// <summary>The subscription's limit, or a Foundry 429.</summary>

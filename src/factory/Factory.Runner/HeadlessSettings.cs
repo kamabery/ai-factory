@@ -35,6 +35,8 @@ public static class HeadlessSettings
     [
         "git push*", "git merge main*", "git merge origin*", "git rebase*", "git reset --hard*", "git checkout main*", "git switch main*", "git branch -D*", "git worktree*",
         "terraform * apply*", "terraform * plan*", "terraform * destroy*",
+        // What the deep review holds a job to (spec 44) is the person's and the evaluations' to change.
+        "factory checklist*",
         "printenv*", "env*", "Get-ChildItem env:*", "Get-Item env:*", "Get-Content env:*",
     ];
 
@@ -49,6 +51,7 @@ public static class HeadlessSettings
             (JsonNode)$"Edit({RulePath(Path.Combine(factoryRoot, ".claude"))}/**)",
             (JsonNode)$"Edit({RulePath(Path.Combine(factoryRoot, "docs", "FACTORY-CONTRACT.md"))})",
             (JsonNode)$"Edit({RulePath(stateDir)}/jobs/*/spec.md)",
+            (JsonNode)$"Edit({RulePath(Path.Combine(stateDir, "checklist.json"))})",
             (JsonNode)$"Edit({RulePath(templatesRoot)}/**)",
             (JsonNode)$"Read({RulePath(Path.Combine(factoryRoot, ".env"))})"]);
         return new JsonObject
