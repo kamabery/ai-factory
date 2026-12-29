@@ -1,6 +1,6 @@
 # 44: Where and when the factory uses the `/code-review` skill
 
-**Status:** drafted 2026-12-28, grilled 2026-12-29 (S1 to S9), built 2026-12-29 on its branch; not merged, not proven live on the board. **Branch:** `feature/44-when-to-use-code-review`. **Depends on:** 43 (the passes and the
+**Status:** drafted 2026-12-28, grilled 2026-12-29 (S1 to S9), built and proven live on the board 2026-12-29 (J-071, J-072); in PR #75, not merged. **Branch:** `feature/44-when-to-use-code-review`. **Depends on:** 43 (the passes and the
 local UI review change the same steps). "The design" below follows the decisions.
 
 ## Why
@@ -125,6 +125,15 @@ starts the next pass like any review (43, L1), and does not run on that pass (S8
   review paid for twice and one that hangs, two checklist changes at once, a failed poll that closed an open form, a command line that grew with the list
   (now at most 40 items), a review that could have read `.env`, a damaged `checklist.json` taken for an empty one, a proposal number used twice, a filter
   left on after its last item went, and a name another app had already taken.
+
+### Live proof (2026-12-29, `kamabery/ai-factory-hello`)
+
+- **J-071, a planted bug.** Its spec asked for `--out <file>` and left out what happens to a file that exists. The four reviewers passed code that
+  writes over it, and three of them had noted that it does. The deep review sent it back on `file-overwrite`, an item a person had added for that app
+  ($0.11). Round 2 refuses an existing file, the code reviewer checked the finding, and the deep review did not run again. $2.94, 7.3 minutes.
+- **J-072, a clean change.** Passed with no findings and all 12 items answered ($0.07). $1.54, 3.2 minutes.
+- J-071's table says `looked at` for `file-overwrite`, the item its finding is about, where `failed` is meant. The verdict comes from the findings,
+  so nothing depends on it.
 
 ## Still to check
 
