@@ -4,11 +4,14 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useRef, use
 import type { ReactNode } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
 import { api } from '@/lib/api'
-import { COLUMNS } from '@/lib/board'
+import { COLUMNS, stateOf } from '@/lib/board'
+import type { Board } from '@/lib/types'
 import { keys, useServerMerging } from './data'
 
+/** What a move was refused for, and the job's state then: once that changes, a Ready card no longer shows it. */
+export type Refusal = { text: string; state: string }
 export type OpenKind = 'job' | 'idea' | 'session' | 'new-session'
-export type Open = { kind: OpenKind; id: string | null; focusRework?: boolean; n: number }
+export type Open = { kind: OpenKind; id: string | null; focusRework?: boolean; dropped?: boolean; n: number }
 export type View = 'board' | 'epics' | 'evals' | 'lessons' | 'checklist'
 /** A feature by its epic and its number in the epic's list. */
 export type FeatureAt = { epic: string; k: number }
@@ -20,7 +23,7 @@ type Ui = {
   /** The feature whose page is open, or null for the table (spec 32). */
   feature: FeatureAt | null
   open: Open | null
-  openModal: (kind: OpenKind, id: string | null, opts?: { focusRework?: boolean }) => void
+  openModal: (kind: OpenKind, id: string | null, opts?: { focusRework?: boolean; dropped?: boolean }) => void
   /** Asks first while the spec has unsaved edits; `force` skips that, for a close that follows a write. */
   closeModal: (force?: boolean) => void
   /** Whether the open job's spec has unsaved edits; its editor sets it. */
@@ -34,7 +37,7 @@ type Ui = {
   /** The jobs whose merge this page asked for, from the drop until the board has been read after it. */
   mergingHere: ReadonlySet<string>
   /** A refused approval per job, kept until its next try succeeds (contract, "Board columns and stages"). */
-  refusals: ReadonlyMap<string, string>
+  refusals: ReadonlyMap<string, Refusal>
   move: (id: string, to: string, note?: string) => Promise<boolean>
   refresh: () => Promise<void>
   armed: string | null
@@ -53,6 +56,18 @@ export function useUi(): Ui {
 export function useMerging(): ReadonlySet<string> {
   const { mergingHere } = useUi()
   return new Set([...useServerMerging(), ...mergingHere])
+}
+
+/**
+ * The column a Ready card is shown in while its move is under way, from the drop until the board has been read after it: Done
+ * while it merges, Building while its rework is sent or, after a drop there, while its note is written. Null: where its stage says.
+ */
+export function useHeading(): (j: { id: string; stage: string }) => 'done' | 'building' | null {
+  const merging = useMerging()
+  const { moving, open } = useUi()
+  return (j) => (j.stage !== 'ready' ? null
+    : merging.has(j.id) ? 'done'
+    : moving.has(j.id) || (open?.kind === 'job' && open.id === j.id && open.dropped) ? 'building' : null)
 }
 
 /** The Epics view is the one with an address: #epics, and #epics/I-NNN/<k> for a feature's page (contract, "The Epics page"). */
@@ -83,7 +98,7 @@ export function UiProvider({ children }: { children: ReactNode }) {
   const [toastState, setToast] = useState<ToastState>(null)
   const [moving, setMoving] = useState<ReadonlySet<string>>(new Set())
   const [mergingHere, setMergingHere] = useState<ReadonlySet<string>>(new Set())
-  const [refusals, setRefusals] = useState<ReadonlyMap<string, string>>(new Map())
+  const [refusals, setRefusals] = useState<ReadonlyMap<string, Refusal>>(new Map())
   const [armed, setArmed] = useState<string | null>(null)
   const dirty = useRef(false)
   const toastTimer = useRef<ReturnType<typeof setTimeout>>(undefined)
@@ -105,9 +120,9 @@ export function UiProvider({ children }: { children: ReactNode }) {
     await Promise.all([keys.board, keys.events, keys.sessions, keys.canary, keys.merging].map((queryKey) => qc.invalidateQueries({ queryKey })))
   }, [qc])
 
-  const openModal = useCallback((kind: OpenKind, id: string | null, opts: { focusRework?: boolean } = {}) => {
+  const openModal = useCallback((kind: OpenKind, id: string | null, opts: { focusRework?: boolean; dropped?: boolean } = {}) => {
     if (openRef.current?.id !== id) dirty.current = false
-    setOpen({ kind, id, focusRework: opts.focusRework, n: ++opened })
+    setOpen({ kind, id, focusRework: opts.focusRework, dropped: opts.dropped, n: ++opened })
   }, [])
 
   const closeModal = useCallback((force = false) => {
@@ -122,22 +137,31 @@ export function UiProvider({ children }: { children: ReactNode }) {
   }
 
   const move = useCallback(async (id: string, to: string, note?: string) => {
-    if (movingNow.current.has(id)) return false   // already on its way; a second request would be refused
-    if (to === 'approved') setMove(id, true)
-    if (to === 'done') { setMove(id, true); setMergingHere((m) => new Set(m).add(id)) }
+    // Already on its way; a second request would be refused.
+    if (movingNow.current.has(id)) {
+      if (to !== 'approved') toast(`${id} is already moving`, true)
+      return false
+    }
+    const state = () => stateOf(id, qc.getQueryData<Board>(keys.board)?.jobs ?? [])
+    const before = state()
+    if (to === 'approved' || to === 'done') setMove(id, true)
+    if (to === 'done') setMergingHere((m) => new Set(m).add(id))
     if (to === 'done') toast(`${id}: merging…`)
     const res = await api('POST', `/api/jobs/${id}/move`, note ? { to, note } : { to })
-    if (to === 'approved') setMove(id, false)
-    if (to === 'approved' || to === 'done') {
-      setRefusals((m) => { const n = new Map(m); if (res.ok) n.delete(id); else n.set(id, res.message || 'refused'); return n })
-    }
     if (res.ok) toast(`${id} → ${to === 'discarded' ? 'discarded' : to === 'approved' ? 'Approved' : COLUMNS.find((c) => c.key === to)?.label ?? to}`)
     else toast(res.message || 'refused', true)
     await refresh()
+    if (to === 'approved' || to === 'done') {
+      const after = state()
+      // A refusal that changed the job left a flag on it, which says more.
+      const flagged = to === 'done' && after !== before
+      setRefusals((m) => { const n = new Map(m); if (res.ok || flagged) n.delete(id); else n.set(id, { text: res.message || 'refused', state: after }); return n })
+    }
     // Only once the board has been read again: until then it still has the job in Ready, and the card would go there and back.
-    if (to === 'done') { setMove(id, false); setMergingHere((m) => { const n = new Set(m); n.delete(id); return n }) }
+    setMove(id, false)
+    if (to === 'done') { setMergingHere((m) => { const n = new Set(m); n.delete(id); return n }) }
     return res.ok
-  }, [toast, refresh])
+  }, [toast, refresh, qc])
 
   // An Ideas card's Abandon asks first: a second click within 4 s abandons. In the opened idea or session it
   // abandons at once (`now`), opening it having been the confirmation.

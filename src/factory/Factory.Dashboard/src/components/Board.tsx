@@ -2,7 +2,7 @@ import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import type { CSSProperties, DragEvent } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
 import { keys, useData } from '@/app/data'
-import { useMerging, useUi } from '@/app/ui'
+import { useHeading, useUi } from '@/app/ui'
 import { Button } from '@/components/ui/button'
 import { Info } from '@/components/ui/info'
 import { api } from '@/lib/api'
@@ -72,7 +72,7 @@ export function Board() {
     setDragging(null)
     const action = dropAction(stage, to)
     if (action === 'rework') {
-      openModal('job', id, { focusRework: true })
+      openModal('job', id, { focusRework: true, dropped: true })
       toast('Add a rework note, then press Rework')
     } else if (action === 'move') await move(id, to)
   }
@@ -87,9 +87,14 @@ export function Board() {
     toast(res.ok ? [cleared, keptMsg].filter(Boolean).join(' · ') : res.message, !res.ok)
   }
 
-  // A merge takes as long as its re-test: its card is in Done from the drop on, and goes back only when it is refused.
-  const merging = useMerging()
-  const stageShown = (j: Job) => (j.stage === 'ready' && merging.has(j.id) ? 'done' : j.stage)
+  // A dropped card stays where it was dropped, and goes back only when the move is refused or given up. One for Building is
+  // last in the queue, as it will be once it is approved again.
+  const heading = useHeading()
+  const jobs = new Map(board.jobs.map((j) => [j.id, j]))
+  const placed = board.jobs.map((j) => {
+    const to = heading(j)
+    return to === 'done' ? { ...j, stage: 'done' } : to === 'building' ? { ...j, stage: 'approved', approvedAt: '9' } : j
+  })
   const inSession = new Set(sessions.map((x) => x.idea).filter(Boolean))
   // Epics are off the board (spec 32): a drafting list epic and a merged repo session are on the Epics page.
   const { sessions: shownSessions, ideas: shownIdeas } = ideasColumn(board, sessions)
@@ -103,8 +108,8 @@ export function Board() {
         ...shownIdeas.map((i) => <IdeaCard key={i.id} i={i} stage={board.jobs.find((j) => j.id === i.jobs?.[0])?.stage} />),
         ...loose.map((j) => <SpecCard key={j.id} j={j} />)]
       : c.key === 'prototype' ? sessions.filter((x) => x.phase?.name === 'prototype').map((x) => <SessionCard key={x.id} x={x} />)
-      : approvedFirst(board.jobs.filter((j) => c.stages!.includes(stageShown(j)))).map((j) => (
-        <JobCard key={j.id} j={j} now={now} onDragStart={onDragStart} onDragEnd={() => setDragging(null)} />
+      : approvedFirst(placed.filter((j) => c.stages!.includes(j.stage))).map((j) => (
+        <JobCard key={j.id} j={jobs.get(j.id)!} now={now} onDragStart={onDragStart} onDragEnd={() => setDragging(null)} />
       ))
     // An empty column is a strip, and the others take its room (spec 37). Ideas never is: New idea is there.
     return { ...c, items, strip: !items.length && c.key !== 'ideas' }

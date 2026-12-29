@@ -2,11 +2,11 @@ import type { DragEvent, MouseEvent, ReactNode } from 'react'
 import { useState } from 'react'
 import { useCanaryDue, useData } from '@/app/data'
 import { canaryProgress } from '@/components/CanaryBanner'
-import { useMerging, useUi } from '@/app/ui'
+import { useHeading, useUi } from '@/app/ui'
 import { Button, LinkButton } from '@/components/ui/button'
 import { Spinner } from '@/components/ui/spinner'
 import { api, enc } from '@/lib/api'
-import { blockedFromDeploy, BUILDING, elapsed, leaf, preview, passOf, queued, reviewsPassed, ROLES, usageLimited, waitReason } from '@/lib/board'
+import { blockedFromDeploy, BUILDING, elapsed, leaf, preview, passOf, queued, reviewsPassed, ROLES, usageLimited, stateOf, waitReason } from '@/lib/board'
 import { evalState } from '@/lib/evals'
 import { resetTime } from '@/lib/flags'
 import { cn } from '@/lib/cn'
@@ -126,12 +126,14 @@ export function JobCard({ j, now, onDragStart, onDragEnd }: {
 }) {
   const { board, config } = useData()
   const { open, openModal, moving, refusals } = useUi()
-  const merging = useMerging().has(j.id)
+  const heading = useHeading()(j)
+  const merging = heading === 'done'
   const isMoving = moving.has(j.id) && !merging
-  // Why it is not merged: what the board keeps on the job, else what this page's own request was told.
+  // Why it is not merged: what this page's last try was told, while nothing changed since, else what the board keeps on the job.
+  const refusal = j.stage === 'ready' ? refusals.get(j.id) : undefined
   const stopped = j.stage === 'blocked' || (j.stage === 'ready' && !!j.flag && STOPPED.has(j.flag.reason ?? ''))
-  const why = merging ? null : stopped ? j.flag?.detail : j.stage === 'ready' ? refusals.get(j.id) : null
-  const draggable = j.stage === 'ready' && !isMoving && !merging
+  const why = heading ? null : refusal && refusal.state === stateOf(j.id, board.jobs) ? refusal.text : stopped ? j.flag?.detail : null
+  const draggable = j.stage === 'ready' && !heading
   const passed = reviewsPassed(j)
   const reviews = !passed && j.reviews && ROLES.some((r) => j.reviews![r] && j.reviews![r] !== 'pending')
   // Stacked on an unmerged job (contract, "Stacked jobs"): built on its branch, merged after it.
@@ -146,7 +148,8 @@ export function JobCard({ j, now, onDragStart, onDragEnd }: {
       <div className="title">{j.title}</div>
       {j.target && <div className="repo" title={j.target}>→ {leaf(j.target)}</div>}
       <div className="meta">
-        {isMoving && <span className="sub inline-flex items-center gap-1" data-moving><Spinner size="sm" label="Moving…" className="text-intent-running" />Moving…</span>}
+        {isMoving && <span className="sub inline-flex items-center gap-1" data-moving><Spinner size="sm" label="Moving…" className="text-intent-running" />{heading ? 'Reworking…' : 'Moving…'}</span>}
+        {heading === 'building' && !isMoving && <span className="chip kind font-semibold" data-needs-note>Write the rework note</span>}
         {merging && <span className="sub inline-flex items-center gap-1" data-merging><Spinner size="sm" label="Merging…" className="text-intent-running" />Merging…{j.baseMoved?.by && ` re-testing first, ${j.baseMoved.by} merged before it`}</span>}
         {j.kind === 'bootstrap' && <span className="chip kind" data-kind="bootstrap">bootstrap</span>}
         {baseJob && baseJob.stage !== 'done' && <span className="chip kind" data-base title={`built on ${j.base}'s unmerged branch; merges after it`}>on {j.base}</span>}
@@ -177,7 +180,7 @@ export function JobCard({ j, now, onDragStart, onDragEnd }: {
       </div>
       {why && <p data-flag-detail className="my-1 line-clamp-4 text-[12.5px] break-words">{why}</p>}
       <PreviewBar j={j} now={now} />
-      {!merging && <ReadyBar j={j} now={now} />}
+      {!heading && <ReadyBar j={j} now={now} />}
       <BlockedBar j={j} />
       <CanaryBar j={j} now={now} />
     </div>

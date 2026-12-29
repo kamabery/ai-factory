@@ -181,6 +181,18 @@ describe('an idea session', () => {
     expect($('#s-merge-boot')).toBeNull()
   })
 
+  it('a scaffold that is merging from the board offers no second Merge', async () => {
+    const boot = { ...summary, target: 'sim/shelf', newTarget: true, idea: 'I-9', bootstrap: 'J-1' }
+    session(() => boot, {
+      'GET /api/sessions/S-1': { ...boot, phase: { name: 'scaffold', job: 'J-1', stage: 'ready', pr: null } },
+      'GET /api/merging': ['J-1'],
+    }, { jobs: [job('J-1', 'ready', { kind: 'bootstrap' })], ideas: [] })
+    const { $ } = renderApp()
+    await openSession()
+    await waitFor(() => expect($('#s-merge-boot')).toHaveTextContent('Merging…'))
+    expect($('#s-merge-boot')).toBeDisabled()
+  })
+
   it('a ready scaffold offers its PR and Merge, which is the usual move to Done', async () => {
     const boot = { ...summary, target: 'sim/shelf', newTarget: true, idea: 'I-9', bootstrap: 'J-1' }
     const calls = session(() => boot, {

@@ -2661,6 +2661,8 @@ since a session write reads, changes and writes `session.json`. A merge is the e
 it waits for the write before it, then holds only its own job. Meanwhile any other write to that job is refused (409,
 `<id> is merging`), every other write runs, and the card is shown in Done from the drop on, says **Merging…** (and `re-testing first, <id> merged before it`
 when `baseMoved` names one) and cannot be dragged. The job is still `ready`: a refused merge puts its card back in Ready for review with the reason on it.
+A drop on Building does the same for a rework: the card stays there while its note is written (`data-needs-note`) and sent, and goes back when the
+window is closed without one or the rework is refused.
 
 | Request | Calls | Then |
 | --- | --- | --- |
