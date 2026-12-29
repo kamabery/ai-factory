@@ -981,7 +981,7 @@ The four reviewers ask whether the change meets its spec. The deep review asks w
   second device, an expired session, an outage or a deploy at that moment is not. Everything else is a Note.
 - **What it leaves.** `round-<n>/review-deep.md`: the `Verdict:` line, `## Findings` (what blocks), `## Notes`, `## Checklist` (every item:
   looked at, not applicable or failed, and what was read) and `## Template gaps`, the findings, Notes too, in a
-  [template-sourced](#build-checks) file, which `lesson` collects. `deepReview` on the job, the claude's cost added to the job's, an
+  [template-sourced](#build-checks) file, which the evaluation makes an [issue](#issues-spec-46) of. `deepReview` on the job, the claude's cost added to the job's, an
   `agent-start` and an `agent-stop` for `deep-reviewer`, and its log, `deep-review.jsonl`.
 - **When it does not finish** (the cap, the time limit, a usage limit, any error, an answer that leaves out a checklist item) the job carries on: `deepReview.status`
   is `unfinished` with the reason as `detail`, the card says so, and it adds the note `the deep review did not finish: <reason>`.
@@ -1182,7 +1182,7 @@ its job's card, and `purge` keeps a done job until it has one, its evaluation fa
 
 A merge (`merge`, or `sync-prs` recording a GitHub merge) saves the merged diff as `jobs/<id>/merged.diff` before the clone
 goes, and sets the job's `eval` to `pending`, unless the job already has an evaluation or `FACTORY_EVALS=off` is in `.env`.
-Jobs done before this, and discarded jobs, get none.
+Jobs done before this get none. A job discarded after it began building is owed one too (spec 46): its diff is kept as `jobs/<id>/discarded.diff`.
 
 - **Where it runs.** In the runner, in one of its slots, one at a time, and only when no approved job can be taken, so an
   approval waits for one evaluation at most. `next -Eval` prints the job whose evaluation is due, oldest first. The
@@ -1194,8 +1194,7 @@ Jobs done before this, and discarded jobs, get none.
 - **What it does not do.** It never uses the built product: the preview is torn down at the merge. It reports every check
   that a report asked for or said was not made, and that nobody made.
 - **Recording.** The runner records `eval.md` with `factory eval -By factory`, which refuses when an evaluation exists: the
-  factory never replaces one. When its `## Template lessons` says anything but "None", the runner records that section with
-  `factory lesson <id> -File`. Then it runs `factory checklist record <id> -File eval.md` ([The checklist](#the-checklist-spec-44)).
+  factory never replaces one. The runner then runs `factory issue record <id> -File eval.md` ([Issues](#issues-spec-46)) and `factory checklist record <id> -File eval.md` ([The checklist](#the-checklist-spec-44)).
 - **When it fails.** `factory eval-mark <id> running|failed|limited [-Detail <text>] [-Cost <usd>] [-ResetsAt <time>]` keeps
   `eval` on the job: `{ "status": "pending" | "running" | "failed", "attempts": 1, "at": "...", "detail": "...",
   "resetsAt": "...", "costUsd": 0.4 }`. A failed attempt goes back to `pending` once; the second is `failed`. A usage limit is no
@@ -1218,7 +1217,7 @@ facts. The board records each one on its own. Only a human drag to Done merges.
 
 ### Purge
 
-`factory purge` clears finished work off the board. It removes every `discarded` job, every `done` job
+`factory purge` clears finished work off the board. It removes every `discarded` job that is owed no evaluation, every `done` job
 that has an evaluation (`evals/<id>.json`) or whose evaluation `failed`, and every idea in `done`, `failed` or `abandoned` none of whose jobs is left; a list epic (spec 32) also stays while any of its feature ideas does, so it is on the board until its last feature is built. For each it deletes
 `jobs/<id>/` or `ideas/<id>/`, and for a job also a work directory still left at `<work>\jobs\<id>`
 (one that a locked file kept `merge` or `discard` from deleting). It appends one `note` event (`purged J-001, ...`) and
@@ -1229,35 +1228,95 @@ evaluation names it: `factory purge <id>...` also removes the named jobs, evalua
 removes nothing, when a named job is not on the board or is not `done` or `discarded`. `events.jsonl`
 keeps its history, and `board.seq` stops a purged id being reused.
 
-### Lessons
+### Issues (spec 46)
 
-When a job goes bad, what it taught is kept so the **templates** can absorb it - the
-`template-projects` add-ons, the `aspire-addon` CLI and the `aspire-starter` skills - and the next
-scaffold does not need the same hand fix.
+A **bug** is found while a job is in flight, before its merge: the job's rounds fix it, or the person sends it back with Rework. An **issue** is found
+after a merge, in the templates, in the factory, outside both, or in one app that was built. Each issue is one entry, kept until it is fixed.
 
-`factory lesson <id> [-File <path>]` writes `lessons/<id>.md` and `lessons/<id>.json`. Without
-`-File` it compiles them from the job, deterministically: the flag (reason, detail and `why`), and the
-`## Template gaps` section of every `round-*/deploy.md` that is not empty or "none". With nothing to
-say - no flag and no gaps - it writes nothing and prints `no lessons`. It reads the
-`## Template gaps` section of every `round-*/build.md` the same way, so a builder's fix to
-template-sourced code (see [Build checks](#build-checks)) becomes a lesson; a `job-specific` line is
-not a gap, and the section in `round-*/review-deep.md` (spec 44). With `-File` (an evaluation's template lessons, from the runner or a human session) it appends that file's text under `## From the evaluation`. Either way it appends a
-`lesson` event whose `detail` is the number of template gaps (`templateGaps`): the top-level bullets of those sections
-and of the evaluation's lessons, "None." aside. A gap that a report and the evaluation both name counts twice.
-
-The runner calls `factory lesson <id>` after every pass that leaves the job in `ready` or
-`blocked`, beside `publish`; a failure is logged and changes nothing.
+`issues.json` holds them, and `purge` never touches it. As with the checklist, one that cannot be read is refused by every command and never taken for an empty
+list, and a change is made under the machine's board lock and saves the board.
 
 ```json
-{ "job": "J-012", "title": "...", "target": "kamabery/todo-app", "flag": "deploy-failed" | null,
-  "templateGaps": 2, "status": "open" | "proposed" | "applied", "session": "S-004" | null, "at": "..." }
+{ "issues": [ { "id": "ISS-4", "kind": "template" | "factory" | "app" | "outside" | "unsure", "app": "owner/name" | null, "title": "...", "what": "...",
+    "cause": "..." | null, "belongs": "..." | null, "from": "J-068" | null, "by": "human" | "J-067", "jobs": [ { "job": "J-067", "note": "..." } ],
+    "status": "open", "openedAt": "...", "again": false, "job": "J-081" | null, "fix": "<PR, words, or why it was dismissed>" | null, "also": "ISS-12" | null,
+    "said": [ "..." ], "ask": "..." | null, "proposal": { "fix": "...", "changes": [ "..." ], "size": "...", "person": "..." | null } | null,
+    "try": { "attempts": 1, "running": true, "detail": "...", "resetsAt": "...", "costUsd": 0.4 } | null } ],
+  "last": 12 }
 ```
 
-`factory lesson-mark <id> <open|proposed|applied> [-Detail <session id>]` changes `status` (and
-`session`). The dashboard's **Lessons** tab lists every lesson, newest first, opens its markdown, and
-**Propose template fix** starts an idea session (`POST /api/sessions`) on the repo `.env` names as
-`FACTORY_TEMPLATES_REPO` with the selected lessons as its text, then marks each `proposed` with that
-session. A human marks one `applied` once the fix has merged. `purge` never touches `lessons/`.
+| Status | Means | Leaves it by |
+| --- | --- | --- |
+| `open` | nobody is on it | `propose` (not a factory or outside one), `fixed`, `dismiss`, `join` |
+| `writing` | the runner owes it a proposal | the proposal, a question, or two failures: `open` again, with why in `try.detail` |
+| `asking` | the proposal's agent found no cause and asks for more | `say`, `reject` |
+| `proposed` | a fix waits for the person | `approve`, `say` (ask for changes), `reject` (Not now) |
+| `fixing` | `job` is building it | the job's merge (`fixed`), its discard (`open`) |
+| `fixed`, `dismissed` | closed, with `fix` saying by what or why | `reopen`; a fixed one also when a later job hits it (`again`) |
+
+| Command | What it does |
+| --- | --- |
+| `issue [-Json]` | the open ones, a line each; `-Json`: every one |
+| `issue add -Text <words> -Kind <template\|factory\|app\|unsure> [-App <owner/name>] [-Job <J-NNN>]` | the person's; `app` needs `-App`; prints its id |
+| `issue record <J-NNN> -File <eval.md>` | the runner, after an evaluation: its `## Issues` section |
+| `issue propose <id>` · `issue say <id> -Text <words>` · `issue reject <id>` | asks for a fix; answers its question or asks for changes, which writes it again; Not now |
+| `issue approve <id>` | makes the proposal's spec an approved job on the repo it is for: the approval of a spec is this one |
+| `issue fixed <id> -Text <what fixed it>` · `issue dismiss <id> -Reason <why>` · `issue reopen <id>` | by hand |
+| `issue join <id> <into>` | they are the same: the jobs of the first go to the second, of the same kind and app, and the first goes |
+| `issue import -File <json>` | an array of entries, for the one-time sort of the old lessons |
+| `issue start\|proposed\|failed\|limited <id>` | the runner's (below) |
+| `issue sync` | the server's: closes what has been fixed (below) |
+
+Every change appends an `issue` event. No agent of a job can write them: `deny` in `headless-settings.json` covers the command and the file.
+
+**From an evaluation.** `eval-facts.json` has every issue (`issues`), and `eval.md` names what this job met in `## Issues`, or "None.":
+
+```
+- ISS-4: <what happened in this job>
+- new template: <title>
+  - What: <what happens>
+  - Cause: <why, or not known>
+  - Belongs: <where the fix goes>
+  - Here: <what happened in this job>
+```
+
+`new` takes `template`, `factory` or `outside`. The job's own bugs are not issues. A match adds the job; on a fixed issue it also reopens it, and a dismissed one
+stays dismissed. A bullet that names no issue, or lacks a part, is left out, printed as `skipped: <reason>` and logged by the runner.
+
+**A proposal.** `next -Proposal` prints the oldest issue in `writing` that is due. The runner takes it as it takes an evaluation: in a free slot, one at a time, after the
+approved jobs. `issue start` clones the repo with its history to `<work>/issues/<id>` (the app's own, else `FACTORY_TEMPLATES_REPO`) and writes `issues/<id>/facts.json`. The
+`issue-fixer` agent ([Agents](#agents)) reads the clone and its history, at most $3, and writes `issues/<id>/proposal.md` and, unless it asks or a person has to make the
+fix, `issues/<id>/spec.md`:
+
+```
+# Fix: <one sentence>            or   # Ask: <what it needs to know>
+- Cause: ...                          <what it read, and what would help>
+- Belongs: ...
+- From: J-068                    only when the history shows it
+- Templates: <title>             an app's, when its cause came from the templates: adds a template issue
+- Kind: template | factory       an unsure one's: which it is
+- Person: <why no job can>       the fix is in .claude/, say; no spec.md, and the tab copies a prompt
+- Size: <one line>
+
+## Changes
+- <one line each, the test among them>
+```
+
+`issue proposed` checks both as `submit_specs` and `approve` check a spec, and refuses one that is not for the issue's repo. An `unsure` one that is the factory's
+goes back to `open` as a `factory` issue with its cause. A failure is tried once more; a usage limit is no attempt. Each deletes the clone.
+
+**A job on the templates repo has no preview.** It has `IaC/` and no deploy workflow of its own, so its deploy is skipped as [nothing to preview](#deploy); a
+canary proves the templates before the next new app's first deploy.
+
+**Closing.** While an issue is open the server runs `issue sync` every five minutes. An issue in `fixing` whose job is done is `fixed`, with its PR; one whose job was discarded is
+`open`. A merged PR whose text says `Fixes ISS-4`, merged after the issue was opened, on `FACTORY_TEMPLATES_REPO`, `FACTORY_SOURCE_REPO` (default
+`kamabery/ai-factory`) or an app that has an issue, makes it `fixed`. With no answer from GitHub it stops there until the next one. A repo the factory's credential cannot read is skipped, and its issues are marked by hand.
+
+**The Issues tab** lists them by status. Open is in sections: issues in the apps, others the person reported, those that hit two or more jobs, those seen once, and outside ones
+last. A factory issue has **Copy fix prompt** for a human session, since no job may change what judges it. The menu counts what is the person's move, their own open issues, and
+open template and factory ones that hit two or more jobs: `Issues (3)`. Human feedback has **Also add to Issues**.
+
+`lessons/`, what jobs taught before this, stays as it is and nothing writes it.
 
 ### The checklist (spec 44)
 
@@ -1363,7 +1422,9 @@ No agent of a job can write the list: `deny` in `headless-settings.json` covers 
     <id>.md  <id>.json         the evaluation, and the board facts snapshotted when it was written
     <id>.feedback.md           the human's feedback on it, if any
   checklist.json               kept by purge (see The checklist)
-  lessons/                     kept by purge (see Lessons)
+  lessons/                     what jobs taught before spec 46; kept by purge, written by nothing
+  issues.json                  kept by purge (see Issues)
+  issues/<id>/                 a proposal: facts.json, proposal.md, spec.md, propose-<n>.jsonl
     <id>.md  <id>.json         what a job that went bad taught, for the templates
 
 <work>\                       $env:FACTORY_WORK, else <system temp>\ai-factory
@@ -1480,7 +1541,7 @@ now" pulses from this file.
 {"ts":"2026-10-12T14:08:00Z","job":"J-001","kind":"cost","costUsd":1.84,"durationMs":412000,"provider":"subscription"}
 ```
 
-`kind` is one of `idea | stage | agent-start | agent-stop | gate | merge | cost | note | eval | feedback | deploy | destroy | lesson | checklist | canary`.
+`kind` is one of `idea | stage | agent-start | agent-stop | gate | merge | cost | note | eval | feedback | deploy | destroy | lesson | checklist | issue | canary`.
 A `canary` event has no `job`; its `detail` is `pass` or `failed: <first error line>`.
 A `deploy` event's `detail` is `up <frontend or api url>` or `failed (attempt <a>): <first error line>`; a
 `destroy` event's is `down` or `failed: <message>`. Spec-writer
@@ -2006,9 +2067,9 @@ it writes no specs.
 | `sweep` · `canary-destroy` (see [Deploy](#deploy) and [Canary](#canary)) | the server at startup and the runner when it drains; `canary` and `sweep` start `canary-destroy` |
 | `event <json \| -Job -Idea -Kind -Agent>`, or `event` alone: a `SubagentStart` / `SubagentStop` hook payload on stdin, which appends `agent-start` or `agent-stop` for `FACTORY_JOB` (else `FACTORY_IDEA`; neither set, nothing), the plugin's `factory:` prefix stripped and an empty `agent_type` (Claude Code's internal agents) skipped; `agent-start` adds `agentId` and `transcript` (`<transcript_path without .jsonl>/subagents/agent-<agent_id>.jsonl`). The hook form prints nothing and always exits 0, so a hook never breaks a session | the plugin's hooks |
 | `eval <id> -File <path> [-By factory -Cost <usd>]` | the runner (`-By factory`), or a human session evaluating a finished job (see [Evaluations](#evaluations)) |
-| `next -Eval` (prints the job whose evaluation is due, or nothing) · `eval-mark <id> running\|failed\|limited` | the runner, the server's watchdog (see [Evaluations](#the-factorys-evaluation-spec-36)) |
+| `next -Eval` (prints the job whose evaluation is due, or nothing) · `next -Proposal` (the issue whose proposal is) · `eval-mark <id> running\|failed\|limited` | the runner, the server's watchdog (see [Evaluations](#the-factorys-evaluation-spec-36)) |
 | `feedback <id> -File <path>` | the server (the human's feedback on an evaluation) |
-| `lesson <id> [-File <path>]` · `lesson-mark <id> <open\|proposed\|applied> [-Detail <session>]` | the runner, a human evaluation session, the server (see [Lessons](#lessons)) |
+| `issue ...` | the runner, the server, a person (see [Issues](#issues-spec-46)) |
 | `status [-Json]` | anyone |
 | `state-migrate` (`azure` only: uploads everything in `FACTORY_HOME` that is not already in the container, then writes `.sync.json`; refuses when the container already has a `board.json` newer than the local one) · `state-pull [<prefix>]` (pulls the container, or one prefix such as `jobs/J-019/`) · `prune` (runs the cap now and prints `<used> of <cap> bytes`); both run while files are shared (`azure`, or `sql` with `FACTORY_BLOB_URL`), and refuse otherwise with `FACTORY_STATE shares no files (azure, or sql with FACTORY_BLOB_URL)` | a human; the server (`state-pull jobs/<id>/` when a job is opened) |
 | `state-import [-Azure]` (`sqlite` or `sql` only: the one-time move of `board.json` and `events.jsonl`, or with `-Azure` the container's, into an empty database; see [Database](#database-sqlite-and-sql)) | a human |
@@ -2042,6 +2103,7 @@ Overrides, for tests: `$env:FACTORY_GATE_CMDS` (JSON `[{ "name", "cmd" }]`; wins
 | sre | sonnet | spec.md, the round's build.md, the diff, `deploy-<a>.log`, `telemetry-<a>.log` and `flags-<a>.log`; reads the job's own pages live with `check telemetry -Read`, queries with `query telemetry` (and, behind a `- Flag:`, finds the flag's evaluation; spec 28), runs `probe dependency`; Bash limited to those and read-only `az containerapp show` / `logs show` | round-n/sre.md |
 | approver | opus | spec.md, every build.md, review, deploy.md and sre.md in the job; smoke-tests the preview | decision.md |
 | evaluator | opus | after the merge, on its own: the job folder, the idea's folder, `eval-facts.json`, `merged.diff`; Read, Grep, Glob and Write only (spec 36) | eval.md |
+| issue-fixer | opus | when a person asks for a fix: `facts.json` and a clone of the repo that gets it, with its history; Read, Grep, Glob, Write, and Bash for `git log`, `show` and `blame` only (spec 46) | proposal.md, spec.md |
 
 Every agent works in the job's work directory and follows the target's `CLAUDE.md`, if it has one.
 Its author pass runs `terraform init -backend=false -lockfile=readonly` (spec 38), so checking the infrastructure never edits
@@ -2177,7 +2239,8 @@ when deploys are on and it is not a bootstrap.
 **Nothing to preview.** A target whose job clone has neither `IaC/` nor `.aspirestarter.json` (a plain
 console app or library) has nothing the author pass can deploy. With deploys on, `read-reviews` moves
 its all-PASS job straight to `approve` and appends a `note` event "deploy skipped: the target has no
-IaC/ and no .aspirestarter.json (nothing to preview)".
+IaC/ and no .aspirestarter.json (nothing to preview)". A job on `FACTORY_TEMPLATES_REPO` skips it too: the templates
+have no preview of their own ([Issues](#issues-spec-46)).
 
 **Settings** (`.env`, read like a secret: into a local variable, never into the environment of
 anything but the one child process that needs it, never logged):
@@ -2689,8 +2752,8 @@ window is closed without one or the rework is refused.
 | `GET /api/merging` | (read-only) | the ids of the jobs this server is merging now, as a JSON array; empty after a restart |
 | `GET /api/checklist` | `checklist.json` over the standard items, as `checklist -Json` prints it | the **Checklist** tab |
 | `POST /api/checklist` `{ action, name?, text?, app?, reason?, id? }` | `checklist <action>`: `add`, `reword`, `on`, `off`, `remove`, `accept` or `reject` | |
-| `GET /api/lessons` | (read-only) | every `lessons/<id>.json`, newest job first; the markdown is at `/state/lessons/<id>.md` |
-| `POST /api/lessons/<id>/mark` `{ status, session? }` | `lesson-mark` | |
+| `GET /api/issues` | (read-only) | `issues.json` |
+| `POST /api/issues` `{ action, id?, into?, text?, reason?, kind?, app?, job? }` | `issue` | add, propose, say, reject, approve, fixed, dismiss, reopen, join |
 | `GET /api/evals` | (read-only) | every `evals/<id>.json`, newest job first; the markdown is at `/state/evals/<id>.md` |
 | `PUT /api/evals/<id>/feedback` (text/markdown) | `feedback` | the feedback is at `/state/evals/<id>.feedback.md` |
 | `GET /api/ideate/config` | (read-only) | `{ enabled, model, owner, templatesRepo, deploys, maxJobs, mode, provider }`; `enabled` means the mode can run idea turns (always locally; cloud mode needs `FACTORY_FOUNDRY_RESOURCE`) (see [Idea sessions](#idea-sessions-dashboard)); `mode` and `provider` are the [run mode](#run-mode-and-providers) and its provider, shown in the dashboard header; `owner` is `GITHUB_OWNER`; `templatesRepo` is `FACTORY_TEMPLATES_REPO`; `deploys` means deploys are on (`FACTORY_DEPLOYS`; Approved cards' wait reasons); no key is ever returned |
@@ -2863,7 +2926,7 @@ longer running. Otherwise it loops:
    Credit balance is too low; see run-<n>.jsonl`), so the card says why. A **usage limit** is not an
    escalation: when the result line has `api_error` `usage_limit_reached` (the subscription's limit)
    or `api_error_status` 429 (a Foundry quota), the runner flags the job `usage-limit` with the
-   result text and its `session_id`, skips `publish` and `lesson` for it (the job is unfinished), and
+   result text and its `session_id`, skips `publish` for it (the job is unfinished), and
    ends the drain (`exit usage-limit`); `next` then holds the queue until the job is resumed. The reset time is
    `rate_limit_info.resetsAt` (Unix seconds) of the run's last `rate_limit_event` whose `status` is `rejected`, five-hour and
    weekly alike; a run with none (a Foundry 429) waits for the human. A job
@@ -2871,8 +2934,7 @@ longer running. Otherwise it loops:
    plugins and settings, in the same work directory, so the orchestrator picks up where it stopped.
    Once the job is
    in `ready` or `blocked`, it calls `factory publish <id>`; a failed publish is logged (`publish <id>:
-   <message>`) and leaves the job as it is, since `merge` publishes again. Then it calls
-   `factory lesson <id>` ([Lessons](#lessons)); a failure there is logged the same way. The runner runs
+   <message>`) and leaves the job as it is, since `merge` publishes again. The runner runs
    every command as a child `dotnet <factory.dll>`, so it can read the refusal the CLI writes to stderr.
 5. An error while handling one job does not end the runner. It logs the error, moves the job to
    `ready` with flag `escalated` if it is still in Building (detail `runner error: <message>`), and

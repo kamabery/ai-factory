@@ -19,7 +19,7 @@ public sealed class ReadReviewsCommand(IFactoryPaths paths, IFileStore files, ID
         var j = session.Board.Job(args.Arg(1));
         Transitions.RequireStage(j, [Stages.Review], "read-reviews");
         var dir = Path.Combine(paths.JobDir(j.Id), $"round-{j.Round}");
-        var hasInfra = !Preview.NothingToDeploy(files, paths.WorkDir(j.Id));
+        var noPreview = Preview.NoPreview(files, paths.WorkDir(j.Id), j.Target, dotEnv.Get("FACTORY_TEMPLATES_REPO"));
         var spec = files.ReadText(Path.Combine(paths.JobDir(j.Id), "spec.md"));
         var usesApp = !j.IsBootstrap && SpecText.DesignLine(PsText.Lines(spec ?? "")) is not null;
         string? Text(string role) => files.ReadText(Path.Combine(dir, $"review-{role}.md"));
@@ -27,7 +27,7 @@ public sealed class ReadReviewsCommand(IFactoryPaths paths, IFileStore files, ID
         try
         {
             events = [.. Verdicts.ReadReviews(j, role => SpecText.FirstLine(Text(role)),
-                Deploys.On(dotEnv), clock.GetUtcNow(), hasInfra, MaxPasses.Of(dotEnv),
+                Deploys.On(dotEnv), clock.GetUtcNow(), noPreview, MaxPasses.Of(dotEnv),
                 asked => OpenItems.Why(asked.Select(r => (r, Text(r))), files.ReadText(Path.Combine(dir, "build.md"))), usesApp, DeepReviews.On(dotEnv))];
         }
         catch (FactoryException e) when (e.KeepChanges)

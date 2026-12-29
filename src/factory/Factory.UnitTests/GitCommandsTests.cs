@@ -385,7 +385,7 @@ public class GitCommandsTests : CommandTestBase
     public void Next_prints_the_queues_head_or_canary_or_nothing()
     {
         var canary = Substitute.For<ICanary>();
-        var sut = new NextCommand(DotEnv, canary, Clock);
+        var sut = new NextCommand(Paths, Files, DotEnv, canary, Clock);
         var s = FakeSession.With(Jobs.New("J-001", "approved"));
 
         Assert.Equal(["J-001"], sut.Run(Args("next"), s).Out);

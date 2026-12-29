@@ -1,0 +1,218 @@
+import { fireEvent, waitFor } from '@testing-library/react'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import type { Issue } from '@/lib/issues'
+import { fakeServer, find, job, renderApp, writes, type Routes } from '@/test/server'
+
+afterEach(() => vi.unstubAllGlobals())
+
+const issue = (id: string, kind: Issue['kind'], extra: Partial<Issue> = {}): Issue => ({
+  id, kind, app: null, title: `title ${id}`, what: `what ${id}`, cause: `cause ${id}`, belongs: `belongs ${id}`, from: null, by: 'J-1', jobs: [{ job: 'J-1', note: 'met' }],
+  status: 'open', openedAt: 't', again: false, job: null, fix: null, also: null, said: [], ask: null, proposal: null, try: null, ...extra,
+})
+const two = [{ job: 'J-1', note: 'met' }, { job: 'J-2', note: 'met again' }]
+const proposal = { fix: 'Order them', changes: ['depends_on', 'a test'], size: 'Small', person: null }
+const list = () => [
+  issue('ISS-1', 'template', { jobs: two }), issue('ISS-2', 'factory'), issue('ISS-3', 'outside', { jobs: two }),
+  issue('ISS-4', 'app', { app: 'sim/shop', by: 'human', jobs: [], cause: null, belongs: null }), issue('ISS-5', 'unsure', { by: 'human', jobs: [] }),
+  issue('ISS-6', 'template', { status: 'proposed', proposal }), issue('ISS-7', 'app', { app: 'sim/shop', by: 'human', status: 'asking', ask: 'Which page?\nI read the list.' }),
+  issue('ISS-8', 'template', { status: 'fixing', job: 'J-81' }), issue('ISS-9', 'template', { status: 'fixed', fix: 'https://github.com/o/r/pull/35' }),
+  issue('ISS-10', 'factory', { status: 'dismissed', fix: 'as designed' }), issue('ISS-11', 'template', { status: 'writing' }),
+]
+
+async function openTab(issues = list(), routes: Routes = {}) {
+  const calls = fakeServer({ 'GET /api/issues': { issues, last: 11 }, ...routes }, { jobs: [job('J-1', 'done', { target: 'sim/new' })], ideas: [] })
+  const r = renderApp()
+  fireEvent.click(await find('#views [data-view="issues"]'))
+  await find('[data-issue]')
+  const act = (id: string, sel: string) => fireEvent.click(document.querySelector<HTMLElement>(`[data-issue="${id}"] ${sel}`)!)
+  const show = (id: string) => act(id, '[data-toggle]')
+  const type = (sel: string, value: string) => fireEvent.change(r.$(sel)!, { target: { value } })
+  return { ...r, calls, act, show, type, ids: () => r.$$('[data-issue]').map((e) => e.dataset.issue), row: (id: string) => r.$(`[data-issue="${id}"]`)! }
+}
+
+describe('the Issues tab', () => {
+  it('counts in the menu what is your move, your own open ones, and what keeps coming back', async () => {
+    fakeServer({ 'GET /api/issues': { issues: list(), last: 11 } })
+    const { $ } = renderApp()
+    // ISS-1 (two jobs), 4 and 5 (yours), 6 (proposed), 7 (asking); not the outside one.
+    await waitFor(() => expect($('[data-view="issues"]')).toHaveTextContent('Issues (5)'))
+  })
+
+  it('lists the open ones in sections, and the others by status', async () => {
+    const { $, $$, ids } = await openTab()
+    expect($$('#issues section').map((s) => [s.querySelector('h2')!.textContent, ...[...s.querySelectorAll<HTMLElement>('[data-issue]')].map((e) => e.dataset.issue)])).toEqual([
+      ['Issues in your apps', 'ISS-4'], ['Other problems you reported', 'ISS-5'], ['Keeps coming back', 'ISS-1'], ['Seen once', 'ISS-2', 'ISS-11'], ['Outside our control', 'ISS-3'],
+    ])
+    for (const [status, expected] of [['proposed', ['ISS-6', 'ISS-7']], ['fixing', ['ISS-8']], ['fixed', ['ISS-9']], ['dismissed', ['ISS-10']]] as const) {
+      fireEvent.click($(`[data-status="${status}"]`)!)
+      expect(ids()).toEqual(expected)
+      expect($(`[data-status="${status}"]`)).toHaveTextContent(String(expected.length))
+    }
+    fireEvent.change($('[data-kind-filter]')!, { target: { value: 'template' } })
+    expect($('#issues')).toHaveTextContent('Nothing here.')
+  })
+
+  it('an open one says what happens, why, and which jobs met it; asking for a fix is one command', async () => {
+    const { calls, show, act, row } = await openTab()
+    show('ISS-1')
+    for (const text of ['what ISS-1', 'cause ISS-1', 'belongs ISS-1', 'J-2 met again']) expect(row('ISS-1')).toHaveTextContent(text)
+    act('ISS-1', '[data-do="propose"]')
+    await waitFor(() => expect(writes(calls)).toEqual([{ method: 'POST', url: '/api/issues', body: { action: 'propose', id: 'ISS-1' } }]))
+    show('ISS-4')
+    expect(row('ISS-4')).toHaveTextContent('Not known yet')
+    show('ISS-3')
+    expect(row('ISS-3').querySelector('[data-do="propose"]')).toBeNull()
+    show('ISS-11')
+    expect(row('ISS-11')).toHaveTextContent('You can leave this page')
+  })
+
+  it('a proposal waits for you: approve it, ask for changes, or not now', async () => {
+    const { $, calls, show, act, type, row } = await openTab(list(), { 'POST /api/issues': { ok: true, message: 'J-82' } })
+    fireEvent.click($('[data-status="proposed"]')!)
+    show('ISS-6')
+    for (const text of ['Order them', 'depends_on', 'a test', 'Small']) expect(row('ISS-6')).toHaveTextContent(text)
+    act('ISS-6', '[data-do="say"]')
+    type('[data-issue="ISS-6"] input', 'Smaller')
+    act('ISS-6', '[data-send]')
+    await waitFor(() => expect(row('ISS-6').querySelector('input')).toBeNull())
+    act('ISS-6', '[data-do="reject"]')
+    await waitFor(() => expect(row('ISS-6').querySelector('[data-do="approve"]')).toBeEnabled())
+    act('ISS-6', '[data-do="approve"]')
+    await waitFor(() => expect($('#toast')).toHaveTextContent('J-82 is in the build queue'))
+    expect(writes(calls).map((c) => c.body)).toEqual([{ action: 'say', id: 'ISS-6', text: 'Smaller' }, { action: 'reject', id: 'ISS-6' }, { action: 'approve', id: 'ISS-6' }])
+  })
+
+  it('a question is answered in place, and a refusal keeps what was typed', async () => {
+    const { $, show, act, type, row } = await openTab(list(), { 'POST /api/issues': { ok: false, message: 'issue refused: busy' } })
+    fireEvent.click($('[data-status="proposed"]')!)
+    show('ISS-7')
+    expect(row('ISS-7')).toHaveTextContent('Which page?')
+    type('[data-issue="ISS-7"] input', 'The list')
+    act('ISS-7', '[data-send]')
+    await waitFor(() => expect(row('ISS-7').querySelector('[role="alert"]')).toHaveTextContent('busy'))
+    expect(row('ISS-7').querySelector('input')).toHaveValue('The list')
+  })
+
+  it("the factory's own, and a fix no job may make, are copied as a prompt", async () => {
+    const writeText = vi.fn((_: string) => Promise.resolve())
+    Object.assign(navigator, { clipboard: { writeText } })
+    const { $, show, act, row } = await openTab([issue('ISS-2', 'factory'), issue('ISS-6', 'template', { status: 'proposed', proposal: { ...proposal, person: 'it is in .claude/' } })])
+    show('ISS-2')
+    act('ISS-2', '[data-do="copy"]')
+    await waitFor(() => expect($('#toast')).toHaveTextContent('Prompt copied'))
+    expect(writeText).toHaveBeenLastCalledWith(expect.stringMatching(/in the factory \(ISS-2\)[\s\S]*cause ISS-2[\s\S]*Write "Fixes ISS-2" in the PR/))
+    fireEvent.click($('[data-status="proposed"]')!)
+    show('ISS-6')
+    expect(row('ISS-6')).toHaveTextContent('it is in .claude/')
+    expect(row('ISS-6').querySelector('[data-do="approve"]')).toBeNull()
+    act('ISS-6', '[data-do="copy"]')
+    await waitFor(() => expect(writeText).toHaveBeenLastCalledWith(expect.stringContaining('Order them')))
+  })
+
+  it('closes by hand with what or why, joins two of a kind, and opens one again', async () => {
+    const { $, calls, show, act, type, row } = await openTab([...list(), issue('ISS-12', 'template')])
+    show('ISS-1')
+    act('ISS-1', '[data-do="fixed"]')
+    act('ISS-1', '[data-send]')
+    expect(writes(calls)).toEqual([])
+    type('[data-issue="ISS-1"] input', 'PR 3')
+    act('ISS-1', '[data-send]')
+    await waitFor(() => expect(row('ISS-1').querySelector('input')).toBeNull())
+    act('ISS-1', '[data-do="dismiss"]')
+    type('[data-issue="ISS-1"] input', 'as designed')
+    act('ISS-1', '[data-send]')
+    await waitFor(() => expect(row('ISS-1').querySelector('input')).toBeNull())
+    show('ISS-12')
+    act('ISS-12', '[data-do="join"]')
+    // Of its kind, and not a closed one.
+    expect([...row('ISS-12').querySelectorAll('option')].map((o) => o.value)).toEqual(['ISS-1', 'ISS-6', 'ISS-8', 'ISS-11'])
+    act('ISS-12', '[data-send]')
+    await waitFor(() => expect(writes(calls)).toHaveLength(3))
+    fireEvent.click($('[data-status="fixed"]')!)
+    show('ISS-9')
+    expect(row('ISS-9').querySelector('a')).toHaveAttribute('href', 'https://github.com/o/r/pull/35')
+    act('ISS-9', '[data-do="reopen"]')
+    await waitFor(() => expect(writes(calls).map((c) => c.body)).toEqual([
+      { action: 'fixed', id: 'ISS-1', text: 'PR 3' }, { action: 'dismiss', id: 'ISS-1', reason: 'as designed' },
+      { action: 'join', id: 'ISS-12', into: 'ISS-1' }, { action: 'reopen', id: 'ISS-9' },
+    ]))
+  })
+
+  it('says what became of a proposal that failed, and that a fixed one came back', async () => {
+    const { show, row } = await openTab([issue('ISS-1', 'template', { again: true, also: 'ISS-9', from: 'J-68', try: { attempts: 2, running: false, detail: 'no proposal.md' } })])
+    expect(row('ISS-1')).toHaveTextContent('Came back')
+    show('ISS-1')
+    for (const text of ['no proposal.md', 'J-68', 'ISS-9 was added']) expect(row('ISS-1')).toHaveTextContent(text)
+  })
+
+  it("you add one: an app's names its app, from the evaluations too, since Clear takes jobs off the board", async () => {
+    const { $, $$, calls, type } = await openTab(list(), { 'GET /api/evals': [{ job: 'J-9', rating: 'good', target: 'sim/old' }, { job: 'J-8', rating: 'good', target: 'sim/templates' }],
+      'POST /api/issues': { ok: true, message: 'ISS-12' } })
+    fireEvent.click($('[data-add]')!)
+    expect($('[data-add-issue]')).toHaveTextContent('it is a bug: send it back with Rework')
+    await waitFor(() => expect($$('[data-add-issue] [name="app"] option').map((o) => (o as HTMLOptionElement).value)).toEqual(['', 'sim/new', 'sim/old', 'sim/shop']))
+    type('[data-add-issue] textarea', 'It jumps')
+    fireEvent.submit($('[data-add-issue]')!)
+    expect($('[data-add-issue] [role="alert"]')).toHaveTextContent('Pick the app')
+    type('[data-add-issue] [name="app"]', 'sim/old')
+    fireEvent.submit($('[data-add-issue]')!)
+    await waitFor(() => expect($('[data-add-issue]')).toBeNull())
+    fireEvent.click($('[data-add]')!)
+    type('[data-add-issue] [name="kind"]', 'template')
+    type('[data-add-issue] [name="job"]', 'J-9')
+    type('[data-add-issue] textarea', 'It fails')
+    fireEvent.submit($('[data-add-issue]')!)
+    await waitFor(() => expect(writes(calls).map((c) => c.body)).toEqual([
+      { action: 'add', kind: 'app', text: 'It jumps', app: 'sim/old', job: '' }, { action: 'add', kind: 'template', text: 'It fails', app: '', job: 'J-9' },
+    ]))
+  })
+
+  it('a list that cannot be read says so, and one with nothing in it says where they come from', async () => {
+    fakeServer({ 'GET /api/issues': { issues: [], last: 0 } })
+    const { $, unmount } = renderApp()
+    fireEvent.click(await find('#views [data-view="issues"]'))
+    await waitFor(() => expect($('#issues')).toHaveTextContent('No open issues'))
+    unmount()
+    fakeServer({})
+    renderApp()
+    fireEvent.click(await find('#views [data-view="issues"]'))
+    await waitFor(() => expect($('#issues [role="alert"]')).toHaveTextContent('cannot be read'), { timeout: 5000 })
+  }, 10_000)
+})
+
+describe('human feedback', () => {
+  const evals = [{ job: 'J-1', title: 'Sort', rating: 'good', target: 'sim/shop' }]
+  const open = async (routes: Routes = {}) => {
+    const calls = fakeServer({ 'GET /api/evals': evals, 'GET /api/issues': { issues: [issue('ISS-3', 'app', { app: 'sim/shop', by: 'human' })], last: 3 },
+      'GET /state/evals/J-1.feedback.md': 'Rating: poor\n\nIt jumps\n', 'PUT /api/evals/J-1/feedback': { ok: true, message: 'feedback saved' }, ...routes })
+    const r = renderApp()
+    fireEvent.click(await find('[data-view="evals"]'))
+    fireEvent.click(await find('[data-eval="J-1"]'))
+    await find('[data-also]')
+    return { ...r, calls }
+  }
+
+  it('is added to the issues when ticked, once, and Show it opens that one', async () => {
+    const { $, calls } = await open({ 'POST /api/issues': { ok: true, message: 'ISS-3' } })
+    fireEvent.click($('[data-also]')!)
+    fireEvent.click($('[data-save-feedback]')!)
+    await waitFor(() => expect($('[data-show-issue]')).not.toBeNull())
+    expect(writes(calls)[1].body).toEqual({ action: 'add', kind: 'app', text: 'It jumps', app: 'sim/shop', job: 'J-1' })
+    expect($('[data-also]')).not.toBeChecked()
+    fireEvent.click($('[data-show-issue]')!)
+    await waitFor(() => expect($('[data-issue="ISS-3"] [data-toggle]')).toHaveAttribute('aria-expanded', 'true'))
+  })
+
+  it('that says nothing is no issue, and one that is refused stays ticked', async () => {
+    const { $, calls } = await open({ 'POST /api/issues': { ok: false, message: 'issue refused: locked' } })
+    fireEvent.click($('[data-also]')!)
+    fireEvent.change($('[data-feedback] textarea')!, { target: { value: ' ' } })
+    fireEvent.click($('[data-save-feedback]')!)
+    expect($('#toast')).toHaveTextContent('Say what is wrong')
+    expect(writes(calls)).toEqual([])
+    fireEvent.change($('[data-feedback] textarea')!, { target: { value: 'It jumps' } })
+    fireEvent.click($('[data-save-feedback]')!)
+    await waitFor(() => expect($('#toast')).toHaveTextContent('locked'))
+    expect($('[data-also]')).toBeChecked()
+  })
+})

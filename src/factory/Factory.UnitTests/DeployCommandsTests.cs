@@ -340,6 +340,20 @@ public class DeployCommandsTests : CommandTestBase
         Assert.Null(fresh.Job("J-002")["deploy"]);
     }
 
+    // Spec 46: it has IaC/, and no deploy workflow a preview could run.
+    [Fact]
+    public void A_job_on_the_templates_repo_has_no_preview()
+    {
+        var s = InDeploy();
+        DotEnv.Get("FACTORY_TEMPLATES_REPO").Returns((string?)s.Job("J-001")["target"]);
+        Files.Put(Path.Combine(Work, "jobs", "J-001", "IaC", "main.tf"), "x");
+
+        Deploy.Run(Args("deploy", "J-001"), s);
+
+        Assert.Equal("approve", (string?)s.Job("J-001")["stage"]);
+        Assert.Contains(s.Events, e => (string?)e["detail"] == Verdicts.TemplatesNoDeploy);
+    }
+
     [Fact]
     public void A_clone_with_nothing_to_deploy_skips_the_deploy_and_shows_no_stale_failure()
     {

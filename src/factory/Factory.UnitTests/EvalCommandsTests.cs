@@ -8,14 +8,13 @@ using NSubstitute;
 
 namespace Factory.UnitTests;
 
-/// <summary>eval, feedback, lesson and lesson-mark, and the state admin commands (spec 11).</summary>
-public class EvalLessonCommandsTests : CommandTestBase
+/// <summary>eval, feedback, and the state admin commands (spec 11).</summary>
+public class EvalCommandsTests : CommandTestBase
 {
     private static readonly string Cwd = Path.Combine(Path.GetTempPath(), "cmd-cwd");
     private readonly FactoryOptions _options = new() { WorkingDirectory = Cwd };
 
     private string Evals(string rel) => Path.Combine(Home, "evals", rel);
-    private string Lessons(string rel) => Path.Combine(Home, "lessons", rel);
 
     private string EvalFile(string text = "Rating: mixed\n\n# Eval") { Files.Put(Path.Combine(Cwd, "eval.md"), text); return "eval.md"; }
 
@@ -127,6 +126,7 @@ public class EvalLessonCommandsTests : CommandTestBase
     [Fact]
     public void Running_counts_an_attempt_and_leaves_the_facts_for_the_evaluator()
     {
+        Files.Put(Path.Combine(Home, "issues.json"), """{"issues":[{"id":"ISS-3","kind":"template","title":"t","what":"w","status":"fixed","try":{"attempts":1}}]}""");
         Event("""{"ts":"2026-11-10T10:00:00.000Z","job":"J-001","kind":"note","detail":"mine"}""");
         Event("""{"ts":"2026-11-10T10:00:00.000Z","job":"J-002","kind":"note","detail":"other"}""");
         var s = FakeSession.With(Owed());
@@ -139,6 +139,7 @@ public class EvalLessonCommandsTests : CommandTestBase
         Assert.Equal("J-001", (string?)facts["job"]);
         Assert.False(facts.ContainsKey("rating"));
         Assert.NotNull(facts["history"]);
+        Assert.Equal("""{"id":"ISS-3","kind":"template","app":null,"title":"t","what":"w","cause":null,"belongs":null,"status":"fixed","fix":null}""", Assert.Single(facts["issues"]!.AsArray())!.ToJsonString());
         Assert.Equal("mine", (string?)Assert.Single(facts["events"]!.AsArray())!["detail"]);
     }
 
@@ -238,121 +239,6 @@ public class EvalLessonCommandsTests : CommandTestBase
         Assert.Equal("feedback file not found: none.md", Refusal("feedback", "J-001", "-File", "none.md"));
         Assert.Equal("feedback file not found: ", Refusal("feedback", "J-001"));
         Assert.Equal("no 'Rating: good|mixed|poor' first line in eval.md", Refusal("feedback", "J-001", "-File", EvalFile("Great")));
-    }
-
-    // --- lesson ----------------------------------------------------------------------------------
-
-    private LessonCommand Lesson => new(Paths, Files, Options.Create(_options), Clock);
-
-    [Fact]
-    public void Lesson_on_a_clean_job_writes_nothing()
-    {
-        Files.Put(JobFile("J-001", "round-1/deploy.md"), "## Template gaps\n- None.\n");
-        Files.Put(JobFile("J-001", "round-1/build.md"), "## Template gaps\n- src/x.cs: job-specific, only here\n");
-        var s = FakeSession.With(Jobs.New("J-001", "ready"));
-
-        Assert.Equal(["no lessons"], Lesson.Run(Args("lesson", "J-001"), s).Out);
-
-        Assert.Null(Files.Text(Lessons("J-001.md")));
-        Assert.Empty(s.Events);
-    }
-
-    [Theory]
-    [InlineData("- the relay lacks [AllowAnonymous]\n  and a test for it\n- the pack lacks a step\n", 3)]
-    [InlineData("- None.\n", 1)]
-    public void The_evaluations_template_lessons_count_as_gaps(string lessons, int expected)
-    {
-        Files.Put(JobFile("J-001", "round-1/deploy.md"), "## Template gaps\n- first\n");
-        Files.Put(Path.Combine(Cwd, "lessons.md"), lessons);
-        var s = FakeSession.With(Jobs.New("J-001", "done"));
-
-        Lesson.Run(Args("lesson", "J-001", "-File", "lessons.md"), s);
-
-        Assert.Equal(expected, (int)Json(Lessons("J-001.json"))["templateGaps"]!);
-        Assert.Equal(expected.ToString(System.Globalization.CultureInfo.InvariantCulture), (string?)s.Events.Single()["detail"]);
-    }
-
-    [Fact]
-    public void Lesson_compiles_the_flag_each_rounds_gaps_in_round_order_and_the_evaluation()
-    {
-        Files.Put(JobFile("J-001", "round-10/deploy.md"), "## Template gaps\n- tenth\n");
-        Files.Put(JobFile("J-001", "round-2/deploy.md"), "## Template gaps\nnone\n");
-        Files.Put(JobFile("J-001", "round-2/build.md"), "## Template gaps\n- infra/main.tf: job-specific, x\n- template.yml lacks a step\n- another\n");
-        Files.Put(JobFile("J-001", "round-1/deploy.md"), "# Deploy\n\n## Template gaps\n- first\n\n## Next\nx\n");
-        var job = Jobs.New("J-001", "blocked").With("flag", new JsonObject { ["reason"] = "deploy-failed", ["detail"] = "apply", ["why"] = "Terraform said no" });
-        var s = FakeSession.With(job);
-
-        Assert.Equal(["lessons/J-001.md"], Lesson.Run(Args("lesson", "J-001", "-File", EvalFile("Rating: poor\n\nit broke\n")), s).Out);
-
-        var nl = Environment.NewLine;
-        Assert.Equal(
-            "# Lessons: J-001 - Thing\n\n- Target: o/r\n- Flag: deploy-failed: apply\n\n## Why it was flagged\nTerraform said no\n\n" +
-            "## Template gaps (round-1)\n- first\n\n## Template gaps (round-2, build)\n- template.yml lacks a step\n- another\n\n" +
-            "## Template gaps (round-10)\n- tenth\n\n## From the evaluation\nRating: poor\n\nit broke" + nl,
-            Files.Text(Lessons("J-001.md")));
-        Assert.Equal("""{"job":"J-001","title":"Thing","target":"o/r","flag":"deploy-failed","templateGaps":4,"status":"open","session":null,"at":"2026-11-10T12:00:00.000Z"}""",
-            Json(Lessons("J-001.json")).ToJsonString());
-        Assert.Equal(("lesson", "4"), ((string?)s.Events.Single()["kind"], (string?)s.Events.Single()["detail"]));
-    }
-
-    /// <summary>Spec 44, S9: what the deep review finds in a template's file is the template's to fix.</summary>
-    [Fact]
-    public void Lesson_takes_the_deep_reviews_template_gaps_too()
-    {
-        Files.Put(JobFile("J-001", "round-1/review-deep.md"), "Verdict: PASS\n\n## Template gaps\n- `src/a.ts:3`: Typing is lost.\n");
-        Files.Put(JobFile("J-001", "round-2/review-deep.md"), "Verdict: PASS\n\n## Template gaps\nNone.\n");
-
-        Lesson.Run(Args("lesson", "J-001"), FakeSession.With(Jobs.New("J-001", "ready")));
-
-        var md = Files.Text(Lessons("J-001.md"));
-        Assert.Contains("## Template gaps (round-1, deep review)\n- `src/a.ts:3`: Typing is lost.", md);
-        Assert.DoesNotContain("round-2", md);
-        Assert.Equal(1, (int)Json(Lessons("J-001.json"))["templateGaps"]!);
-    }
-
-    [Fact]
-    public void Lesson_again_keeps_the_status_and_session_already_set_and_a_flag_with_no_why_has_no_why_section()
-    {
-        Files.Put(Lessons("J-001.json"), """{"status":"proposed","session":"S-004"}""");
-        var s = FakeSession.With(Jobs.New("J-001", "ready").With("flag", new JsonObject { ["reason"] = "max-rounds", ["detail"] = "3" }));
-
-        Lesson.Run(Args("lesson", "J-001"), s);
-
-        var info = Json(Lessons("J-001.json"));
-        Assert.Equal(("proposed", "S-004", 0), ((string?)info["status"], (string?)info["session"], (int)info["templateGaps"]!));
-        Assert.DoesNotContain("Why it was flagged", Files.Text(Lessons("J-001.md")));
-    }
-
-    [Fact]
-    public void Lesson_refuses_a_missing_evaluation_file()
-    {
-        Assert.Equal("lesson file not found: gone.md",
-            Assert.Throws<FactoryException>(() => Lesson.Run(Args("lesson", "J-001", "-File", "gone.md"), FakeSession.With(Jobs.New("J-001", "ready")))).Message);
-    }
-
-    // --- lesson-mark -----------------------------------------------------------------------------
-
-    [Fact]
-    public void Lesson_mark_sets_the_status_and_the_session_when_given()
-    {
-        Files.Put(Lessons("J-001.json"), """{"job":"J-001","status":"open","session":null}""");
-        var sut = new LessonMarkCommand(Paths, Files);
-
-        sut.Run(Args("lesson-mark", "J-001", "proposed", "-Detail", "S-002"), FakeSession.With());
-        Assert.Equal("""{"job":"J-001","status":"proposed","session":"S-002"}""", Json(Lessons("J-001.json")).ToJsonString());
-
-        sut.Run(Args("lesson-mark", "J-001", "APPLIED"), FakeSession.With());
-        Assert.Equal("""{"job":"J-001","status":"APPLIED","session":"S-002"}""", Json(Lessons("J-001.json")).ToJsonString());
-    }
-
-    [Fact]
-    public void Lesson_mark_refuses_a_bad_id_status_or_a_job_with_no_lessons()
-    {
-        var sut = new LessonMarkCommand(Paths, Files);
-        string Refusal(params string[] a) => Assert.Throws<FactoryException>(() => sut.Run(Args(a), FakeSession.With())).Message;
-        Assert.Equal("lesson-mark refused: 'x' is not a job id", Refusal("lesson-mark", "x", "open"));
-        Assert.Equal("lesson-mark: status must be open, proposed or applied", Refusal("lesson-mark", "J-001", "done"));
-        Assert.Equal("lesson-mark refused: J-001 has no lessons", Refusal("lesson-mark", "J-001", "open"));
     }
 
     // --- state admin -----------------------------------------------------------------------------

@@ -15,6 +15,8 @@ public static partial class Verdicts
 
     public const string NothingToDeploy = "deploy skipped: the target has no IaC/ and no .aspirestarter.json (nothing to preview)";
 
+    public const string TemplatesNoDeploy = "deploy skipped: the templates have no preview of their own (a canary proves them before the next new app's first deploy)";
+
     public static string? Review(string? firstLine) => firstLine switch
     {
         "Verdict: PASS" => "PASS",
@@ -42,7 +44,7 @@ public static partial class Verdicts
     /// With <paramref name="deepReviews"/> on, a job nothing else sends back first gets its one deep review: no move, and no events.
     /// </summary>
     public static IReadOnlyList<JsonObject> ReadReviews(Job job, Func<string, string?> firstLineOfReview, bool deploysOn, DateTimeOffset now,
-        bool targetHasInfra = true, int maxPasses = Passes.Default, Func<IReadOnlyList<string>, string?>? open = null, bool usesApp = false,
+        string? noPreview = null, int maxPasses = Passes.Default, Func<IReadOnlyList<string>, string?>? open = null, bool usesApp = false,
         bool deepReviews = false)
     {
         Transitions.RequireStage(job, [Stages.Review], "read-reviews");
@@ -74,8 +76,8 @@ public static partial class Verdicts
         {
             if (job.IsBootstrap)
                 return [Transitions.Move(job, Stages.Approve, "orchestrator", null, null, null, now), Note(job, BootstrapNoDeploy, now)];
-            if (deploysOn && !targetHasInfra)
-                return [Transitions.Move(job, Stages.Approve, "orchestrator", null, null, null, now), Note(job, NothingToDeploy, now)];
+            if (deploysOn && noPreview is not null)
+                return [Transitions.Move(job, Stages.Approve, "orchestrator", null, null, null, now), Note(job, noPreview, now)];
             if (deploysOn) return [Transitions.Move(job, Stages.Deploy, "orchestrator", null, null, null, now)];
             return [Transitions.Move(job, Stages.Approve, "orchestrator", null, null, null, now), Note(job, "deploy skipped: deploys are off (FACTORY_DEPLOYS in .env)", now)];
         }

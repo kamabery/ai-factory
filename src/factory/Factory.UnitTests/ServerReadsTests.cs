@@ -76,27 +76,38 @@ public class ServerReadsTests : ServerTestBase
     }
 
     [Fact]
-    public void Evals_and_lessons_list_every_job_file_newest_job_first_and_skip_the_rest()
+    public void Evals_list_every_job_file_newest_job_first_and_skip_the_rest()
     {
         Files.Put(Path.Combine(Home, "evals", "J-002.json"), """{"id":"J-002"}""");
         Files.Put(Path.Combine(Home, "evals", "J-010.json"), """{"id":"J-010"}""");
         Files.Put(Path.Combine(Home, "evals", "J-002.md"), "md");
         Files.Put(Path.Combine(Home, "evals", "notes.json"), "{}");
-        Files.Put(Path.Combine(Home, "lessons", "J-001.json"), """{"id":"J-001"}""");
 
         Assert.Equal("""[{"id":"J-010"},{"id":"J-002"}]""", Reads.Evals().Body);
-        Assert.Equal("""[{"id":"J-001"}]""", Reads.Lessons().Body);
         Assert.Equal("[]", new ReadsApi(Factory, Paths, new MemoryFiles(), Settings, Procs, Board, Prototypes).Evals().Body);
     }
 
     [Fact]
-    public void A_lesson_mark_passes_the_session_as_detail_only_when_there_is_one()
+    public void The_issues_are_the_file_an_empty_list_without_one_and_an_error_when_it_cannot_be_read()
     {
-        Reads.MarkLesson("J-001", """{"status":"proposed","session":"S-004"}""");
-        Reads.MarkLesson("J-002", """{"status":"applied"}""");
+        Assert.Equal("""{"issues":[],"last":0}""", Reads.Issues().Body);
+        Files.Put(Path.Combine(Home, "issues.json"), """{"issues":[{"id":"ISS-3","status":"open"}],"last":3}""");
+        Assert.Equal("""{"issues":[{"id":"ISS-3","status":"open"}],"last":3}""", Reads.Issues().Body);
+        Files.Put(Path.Combine(Home, "issues.json"), "[");
+        Assert.Equal(500, Reads.Issues().Status);
+    }
 
-        Factory.Received().Run("lesson-mark", "J-001", "proposed", "-Detail", "S-004");
-        Factory.Received().Run("lesson-mark", "J-002", "applied");
+    [Fact]
+    public void A_change_to_an_issue_is_the_commands_and_the_runners_own_are_refused()
+    {
+        Reads.ChangeIssue("""{"action":"add","text":"-It breaks","kind":"app","app":"o/shop","job":""}""");
+        Reads.ChangeIssue("""{"action":"join","id":"ISS-2","into":"ISS-1"}""");
+        Reads.ChangeIssue("""{"action":"dismiss","id":"ISS-1","reason":"not ours"}""");
+
+        Factory.Received().Run("issue", "add", "-Text", "-It breaks", "-Kind", "app", "-App", "o/shop");
+        Factory.Received().Run("issue", "join", "ISS-2", "ISS-1");
+        Factory.Received().Run("issue", "dismiss", "ISS-1", "-Reason", "not ours");
+        foreach (var action in new[] { "record", "import", "start", "proposed", "" }) Assert.Equal(400, Reads.ChangeIssue($$"""{"action":"{{action}}"}""").Status);
     }
 
     [Fact]

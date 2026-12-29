@@ -120,4 +120,24 @@ public sealed class RunnerTests : IDisposable
         Assert.Equal([$"Edit({HeadlessSettings.RulePath(jobDir)}/eval.md)"], permissions["allow"]!.AsArray().Select(a => (string?)a));
         Assert.Contains($"Read({HeadlessSettings.RulePath(Path.Combine(root, ".env"))})", permissions["deny"]!.AsArray().Select(a => (string?)a));
     }
+
+    // Spec 46: the clone and its history to read, two files to write, and nothing of the clone's own settings.
+    [Fact]
+    public void The_issue_fixer_runs_in_the_clone_and_may_write_only_its_proposal_and_spec()
+    {
+        var clone = Directory.CreateDirectory(Path.Combine(_dir["state"], "clone")).FullName;
+        var issueDir = Path.Combine(_dir["state"], "issues", "ISS-1");
+        var paths = new FactoryPaths(Options.Create(new FactoryOptions { Home = _dir["state"], Scripts = _dir["scripts"], Templates = _dir["tp"], Cli = _dir["cli/factory.dll"] }),
+            new GitClient(new ProcessRunner()));
+
+        var run = new ClaudeRunner(paths, new FileStore(), Options.Create(new RunnerOptions { ClaudeCmd = Fakes.Command("claude", "--stream", "--") }))
+            .Propose("ISS-1", "Propose", clone, issueDir, Path.Combine(issueDir, "propose-1.jsonl"), new Dictionary<string, string?>());
+
+        Assert.Equal((0, 0.25), (run.Code, (double)run.Result!["total_cost_usd"]!));
+        Assert.Contains(File.ReadAllLines(Path.Combine(issueDir, "propose-1.jsonl")), l => l.EndsWith($"cwd={clone}", StringComparison.Ordinal));
+        var args = ClaudeRunner.IssueFixerArguments("Propose", "root", "s.json", issueDir);
+        Assert.Equal("factory:issue-fixer|Read,Grep,Glob,Write,Bash||3", string.Join('|', new[] { "--agent", "--tools", "--setting-sources", "--max-budget-usd" }.Select(o => args[args.ToList().IndexOf(o) + 1])));
+        var allow = JsonNode.Parse(File.ReadAllText(Path.Combine(_dir["state"], "issue-settings.json")))!["permissions"]!["allow"]!.AsArray().Select(a => (string?)a);
+        Assert.Equal(["Bash(git log*)", "Bash(git show*)", "Bash(git blame*)", $"Edit({HeadlessSettings.RulePath(issueDir)}/proposal.md)", $"Edit({HeadlessSettings.RulePath(issueDir)}/spec.md)"], allow);
+    }
 }

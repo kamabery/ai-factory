@@ -1,4 +1,4 @@
-// The Evaluations and Lessons tabs (contract, "Evaluations", "Lessons").
+// The Evaluations tab (contract, "Evaluations").
 import type { Job } from './types'
 
 export type EvalEntry = {
@@ -17,10 +17,10 @@ const num = (id: string) => Number(id.replace(/\D/g, ''))
 /** How far the evaluation the factory owes a done job is (contract, "The factory's evaluation"), or '' for none owed. */
 export const evalState = (j: Job) => ({ pending: 'eval pending', running: 'evaluating', failed: 'eval failed' })[j.eval?.status ?? ''] ?? ''
 
-/** Done jobs on the board with no evaluation yet. */
+/** Done jobs on the board with no evaluation yet, and discarded ones that are owed one (spec 46). */
 export function pendingEvals(list: EvalEntry[], jobs: Job[]): EvalEntry[] {
   const done = new Set(list.map((e) => e.job))
-  return jobs.filter((j) => j.stage === 'done' && !done.has(j.id))
+  return jobs.filter((j) => (j.stage === 'done' || (j.stage === 'discarded' && evalState(j))) && !done.has(j.id))
     .map((j) => ({ job: j.id, idea: j.idea, title: j.title, target: j.target, rating: evalState(j) || 'not evaluated', pending: true,
       why: j.eval?.detail,
       stage: j.stage, round: j.round, flag: j.flag?.reason, merged: j.merged?.sha, costUsd: j.costUsd, durationMs: j.durationMs }))
@@ -34,7 +34,3 @@ export function parseFeedback(text: string): { rating: string; note: string } {
 }
 
 export const feedbackBody = (rating: string, note: string) => `Rating: ${rating}\n\n${note}\n`
-
-/** The selected lessons, as one idea session's first message on the templates repo. */
-export const proposeText = (ids: string[], bodies: string[]) =>
-  `Template fixes from factory lessons (${ids.join(', ')}). Each says what went wrong in a job and where the fix belongs; make the templates handle it so the next scaffold needs no hand fix.\n\n${bodies.join('\n\n---\n\n')}`

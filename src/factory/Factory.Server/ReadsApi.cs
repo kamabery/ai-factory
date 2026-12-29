@@ -9,22 +9,31 @@ using Factory.Store.Abstractions;
 namespace Factory.Server;
 
 /// <summary>
-/// The contract's read-only dashboard endpoints (lessons, evaluations, idea config, sessions, repos) and the one-call
-/// writes beside them (lesson-mark, feedback, purge, idea-abandon).
+/// The contract's read-only dashboard endpoints (issues, evaluations, idea config, sessions, repos) and the one-call
+/// writes beside them (issue, feedback, purge, idea-abandon).
 /// </summary>
 public sealed partial class ReadsApi(IFactoryCalls factory, IFactoryPaths paths, IFileStore files, IServerSettings settings, IProcessProbe procs, BoardFile board,
     Prototypes prototypes)
 {
-    /// <summary>Every lessons/&lt;id&gt;.json, newest job first.</summary>
-    public Reply Lessons() => Reply.Data(NewestFirst(Path.Combine(paths.Home, "lessons")));
+    /// <summary>What was found wrong after a merge (contract, "Issues"): every issue, open or closed.</summary>
+    public Reply Issues()
+    {
+        try { return Reply.Data(IssueList.Parse(files.ReadText(Path.Combine(paths.Home, "issues.json"))).View()); }
+        catch (FactoryException e) { return Reply.Error(500, e.Message); }
+    }
 
-    public Reply MarkLesson(string id, string body)
+    /// <summary>One change to them, as the command's. The others are the runner's, and read a file of this machine.</summary>
+    public Reply ChangeIssue(string body)
     {
         var req = JsonNode.Parse(body) as JsonObject;
-        var status = BoardFile.Str(req, "status") ?? "";
-        var session = BoardFile.Str(req, "session");
-        string[] args = string.IsNullOrEmpty(session) ? ["lesson-mark", id, status] : ["lesson-mark", id, status, "-Detail", session];
-        return Reply.Of(factory.Run(args));
+        var action = BoardFile.Str(req, "action") ?? "";
+        if (action is not ("add" or "propose" or "say" or "reject" or "approve" or "fixed" or "dismiss" or "reopen" or "join")) return Reply.Error(400, $"unknown issue action '{action}'");
+        List<string> args = ["issue", action];
+        foreach (var field in (string[])["id", "into"])
+            if (BoardFile.Str(req, field) is { Length: > 0 } value) args.Add(value);
+        foreach (var (field, option) in ((string, string)[])[("text", "-Text"), ("reason", "-Reason"), ("kind", "-Kind"), ("app", "-App"), ("job", "-Job")])
+            if (BoardFile.Str(req, field) is { Length: > 0 } value) args.AddRange([option, value]);
+        return Reply.Of(factory.Run([.. args]));
     }
 
     /// <summary>Every evals/&lt;id&gt;.json, newest job first.</summary>

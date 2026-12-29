@@ -50,7 +50,7 @@ FACTORY_STORAGE_ACCOUNT=<storage_account>
 factory state-migrate
 ```
 
-This uploads `board.json`, `events.jsonl` (split by month), and every artifact, eval, lesson, session
+This uploads `board.json`, `events.jsonl` (split by month), and every artifact, eval, issue, session
 and log. It refuses if the container already has a board. Until it has run, every other command
 refuses with "run factory state-migrate".
 
@@ -120,7 +120,7 @@ container lacks once its last command has finished.
 - **Your IP changed** (403 `AuthorizationFailure` from storage): `factory allow-ip`.
 - **How full is it:** `factory prune`, which prints `<used> of <cap> bytes`. The cap (1 GB, set by
   `FACTORY_STATE_CAP`) rolls off the bulky logs of finished jobs first. It never touches the board,
-  events, ideas, evals or lessons.
+  events, ideas, evals, issues or old lessons.
 - **`state push failed: ... 403 OperationNotAllowedOnAutomaticSnapshot`:** the prune tried to delete an
   old version, and your identity has Storage Blob Data Contributor on the container instead of
   Owner. Only Owner can delete versions. Apply `factory/infra/state` (section 1), which assigns

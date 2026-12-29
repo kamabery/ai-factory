@@ -8,7 +8,7 @@ using Microsoft.Extensions.Options;
 namespace Factory.Server;
 
 /// <summary>
-/// serve.ps1's Invoke-Watchdog and Invoke-PrSync. The watchdog starts the runner when Approved is not empty, or an evaluation is due, and no live
+/// serve.ps1's Invoke-Watchdog and Invoke-PrSync. The watchdog starts the runner when Approved is not empty, or an evaluation or an issue's proposal is due, and no live
 /// runner holds runner.lock (one that died, or an approval made outside the dashboard); a lock younger than 5 s may not
 /// hold its PID yet. PR sync starts factory.ps1 sync-prs, detached, while a ready job has a PR the human may have merged.
 /// </summary>
@@ -25,6 +25,10 @@ public sealed class Watchdog(
     private DateTimeOffset? _executionStarted;
     private DateTimeOffset _nextWatch = DateTimeOffset.MinValue;
     private DateTimeOffset _nextSync = DateTimeOffset.MinValue;
+
+    /// <summary>How often merged PRs are looked at for the issues they fix.</summary>
+    private static readonly TimeSpan IssueSync = TimeSpan.FromMinutes(5);
+    private DateTimeOffset _nextIssues = DateTimeOffset.MinValue;
 
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
@@ -61,7 +65,19 @@ public sealed class Watchdog(
             }
             catch (Exception e) { log.LogWarning("pr sync: {Message}", e.Message); }
         }
+        if (now >= _nextIssues)
+        {
+            _nextIssues = now + IssueSync;
+            try
+            {
+                if (AnyIssue(IssueList.Open, IssueList.Writing, IssueList.Asking, IssueList.Proposed, IssueList.Fixing)) launcher.StartDetached(["issue", "sync"]);
+            }
+            catch (Exception e) { log.LogWarning("issue sync: {Message}", e.Message); }
+        }
     }
+
+    private bool AnyIssue(params string[] statuses) =>
+        IssueList.Parse(files.ReadText(Path.Combine(paths.Home, "issues.json"))).Items.Any(i => statuses.Contains(IssueList.Status(i)));
 
     /// <summary>A job a usage limit stopped goes on by itself once the limit has reset (spec 38).</summary>
     private void ResumeLimited(DateTimeOffset now)
@@ -86,7 +102,8 @@ public sealed class Watchdog(
         var queued = board.Jobs().Any(j => BoardFile.Str(j, "stage") is "approved" or "canary");
         // An evaluation the factory owes needs a runner too (spec 36); next says whether it is due.
         var owed = board.Jobs().Any(j => j["eval"] is JsonObject e && BoardFile.Str(e, "status") is JobEval.Pending or JobEval.Running);
-        if (!queued && !owed) return;
+        var asked = AnyIssue(IssueList.Writing);
+        if (!queued && !owed && !asked) return;
         if (runner.StartsExecutions)
         {
             // The runner is in another container: alive while it holds the lease, or while one it started is starting.
@@ -104,7 +121,7 @@ public sealed class Watchdog(
         }
         // An execution that can take nothing (a queue held by a usage limit) only drains and exits, billed each time.
         var job = queued && (!runner.StartsExecutions || Next("-NeedsCanary"));
-        if (!job && !(owed && Next("-Eval"))) return;
+        if (!job && !(owed && Next("-Eval")) && !(asked && Next("-Proposal"))) return;
         var started = runner.Start();
         _executionStarted = now;
         files.AppendText(Path.Combine(paths.Home, "runner.log"), $"{now.UtcDateTime:o} watchdog: {started}{Environment.NewLine}");

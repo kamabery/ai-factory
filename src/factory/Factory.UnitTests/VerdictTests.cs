@@ -93,7 +93,7 @@ public class VerdictTests
     {
         var j = InReview();
 
-        var events = Verdicts.ReadReviews(j, Verdicts_(), deploysOn: true, Now, targetHasInfra: false);
+        var events = Verdicts.ReadReviews(j, Verdicts_(), deploysOn: true, Now, noPreview: Verdicts.NothingToDeploy);
 
         Assert.Equal("approve", j.Stage);
         Assert.Equal(Verdicts.NothingToDeploy, (string?)events[1]["detail"]);

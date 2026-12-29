@@ -7,7 +7,7 @@ public static class Events
 {
     /// <summary>The contract's event kinds (factory.ps1's <c>$EventKinds</c>).</summary>
     public static readonly string[] Kinds =
-        ["idea", "stage", "agent-start", "agent-stop", "gate", "merge", "cost", "note", "eval", "feedback", "deploy", "destroy", "lesson", "canary"];
+        ["idea", "stage", "agent-start", "agent-stop", "gate", "merge", "cost", "note", "eval", "feedback", "deploy", "destroy", "lesson", "issue", "canary"];
 
     public static JsonObject Create(DateTimeOffset now, params (string Key, JsonNode? Value)[] fields)
     {

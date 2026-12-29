@@ -1,6 +1,6 @@
 # 46: Problems are tracked one by one until they are fixed
 
-**Status:** drafted and grilled 2026-12-29 (I1 to I8); not built, its prototype waits for approval. **Branch:** `feature/46-issues-tracked-until-fixed`. **Depends on:** 44 (its findings in template code are
+**Status:** drafted and grilled 2026-12-29 (I1 to I11); the prototype approved the same day; being built. **Branch:** `feature/46-issues-tracked-until-fixed`. **Depends on:** 44 (its findings in template code are
 one source). **Order:** right after 44, before 33 (Kurt, 2026-12-29).
 
 ## Why
@@ -47,7 +47,10 @@ Every change goes through the `factory` CLI and leaves an event. `purge` never t
 | I5 | **The old lessons are sorted once,** factory notes included: one agent run, at most $10, each checked against today's code. The person sees the result first, and nothing is added before a yes. |
 | I6 | **A template entry gets a short proposed fix, and nothing starts before the person approves it** (Kurt, 2026-12-29, on the prototype): what would change, its tests and its size, with Approve fix, Ask for changes and Not now. Approving queues the job. **A factory entry copies a prompt** for a human session, since no job may change what judges it. |
 | I7 | **The menu counts open template and factory problems that hit two or more jobs,** which are listed first, and every proposal that waits for approval. |
-| I8 | **The tab is built to a clickable prototype** (`D:\code\Scratchpad\spec-46\issues-tab.html`), once the person has approved it. |
+| I8 | **The tab is built to a clickable prototype** (`D:\code\Scratchpad\spec-46\issues-tab.html`), approved 2026-12-29. |
+| I9 | **The person adds issues too:** on the template, the factory, one app, or "not sure", with **Add issue** or a tick under Human feedback. Theirs count at once, and an evaluation never rewrites their words. |
+| I10 | **An issue in an app needs no job number.** The proposal reads the app and its history, and says the cause, the job that brought it in when the history shows one, and whether it came from the templates, which adds a template issue. When it cannot find the cause it asks, and proposes no guess. |
+| I11 | **A job on the templates repo has no preview** (found while building): it has `IaC/` and no deploy workflow of its own. A fix that belongs in `.claude/` is one no job may make, so its proposal says a person has to. |
 
 ## Done when
 

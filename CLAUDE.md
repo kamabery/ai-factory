@@ -9,8 +9,8 @@ no API key), or in the CLI fallback, an interactive
 `/factory:idea` session. The run mode picks the LLM: `local` (the default) runs jobs on the
 subscription, and `cloud` (`FACTORY_MODE=cloud`) runs jobs and idea turns on Claude in Microsoft
 Foundry, keyless through Entra ID (`docs/FOUNDRY.md`). Nothing picks a provider per job. Each job's branch is deployed to an ephemeral Azure preview
-through Terraform in GitHub Actions before the approver (`docs/DEPLOY.md`), and jobs that go bad leave lessons
-the dashboard proposes as template fixes. A deterministic .NET control plane (the `factory` CLI)
+through Terraform in GitHub Actions before the approver (`docs/DEPLOY.md`), and what is found wrong after a merge
+is an issue on the Issues tab until it is fixed. A deterministic .NET control plane (the `factory` CLI)
 owns state, the gate and the merge. A local dashboard is where the human works the factory:
 backlog specs edited and approved by drag and drop, and finished work reviewed, merged and cleared.
 
@@ -70,6 +70,7 @@ dotnet run --project src/factory/Factory.Cli -- host publish   # republish this 
 factory idea <owner/name|I-NNN>              # CLI fallback for the dashboard's New idea: grill -> brief -> specs -> you approve
 factory runner                               # drains the Approved queue; the dashboard's watchdog starts it for you
 factory checklist                            # what the deep review never skips; add, reword, on, off, remove (the Checklist tab)
+factory issue                                # what was found wrong after a merge, one entry each until it is fixed (the Issues tab)
 factory status                               # the board as text; every command is in the contract's "factory commands"
 dotnet run --project src/factory/Factory.TestGates   # unit + integration tests, tier counts, coverage gates
 dotnet run --project src/factory/Factory.AppHost   # the dashboard (port 4317) and a runner together, under Aspire

@@ -362,7 +362,7 @@ public class IdeaCommandsTests : CommandTestBase
         new ApproveCommand(Paths, Files, Clock).Run(Args("approve", "J-001"), s);
         Assert.Equal("drafting", (string?)Idea(s)["status"]);
 
-        new DiscardCommand(Substitute.For<IJobWork>(), Clock).Run(Args("discard", "J-002"), s);
+        new DiscardCommand(Substitute.For<IJobWork>(), Paths, Files, DotEnv, Clock).Run(Args("discard", "J-002"), s);
         Assert.Equal(("done", null), ((string?)Idea(s)["status"], Idea(s)["closeWhenDecided"]));
         Assert.Equal("""{"ts":"2026-11-10T12:00:00.000Z","idea":"I-001","kind":"idea","detail":"done"}""", s.Events.Last().ToJsonString());
     }

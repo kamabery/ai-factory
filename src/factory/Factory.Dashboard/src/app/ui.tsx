@@ -12,7 +12,7 @@ import { keys, useServerMerging } from './data'
 export type Refusal = { text: string; state: string }
 export type OpenKind = 'job' | 'idea' | 'session' | 'new-session'
 export type Open = { kind: OpenKind; id: string | null; focusRework?: boolean; dropped?: boolean; n: number }
-export type View = 'board' | 'epics' | 'evals' | 'lessons' | 'checklist'
+export type View = 'board' | 'epics' | 'evals' | 'issues' | 'checklist'
 /** A feature by its epic and its number in the epic's list. */
 export type FeatureAt = { epic: string; k: number }
 export type ToastState = { text: string; error: boolean; sticky: boolean; n: number } | null
@@ -22,6 +22,9 @@ type Ui = {
   setView: (v: View) => void
   /** The feature whose page is open, or null for the table (spec 32). */
   feature: FeatureAt | null
+  /** The issue that is unfolded on the Issues tab, or null; setting one does not go there. */
+  issue: string | null
+  setIssue: (id: string | null) => void
   open: Open | null
   openModal: (kind: OpenKind, id: string | null, opts?: { focusRework?: boolean; dropped?: boolean }) => void
   /** Asks first while the spec has unsaved edits; `force` skips that, for a close that follows a write. */
@@ -94,6 +97,7 @@ export function UiProvider({ children }: { children: ReactNode }) {
     if (location.hash !== hash) history.pushState(null, '', hash || location.pathname + location.search)
     setAt({ view: v, feature: null })
   }, [])
+  const [issue, setIssue] = useState<string | null>(null)
   const [open, setOpen] = useState<Open | null>(null)
   const [toastState, setToast] = useState<ToastState>(null)
   const [moving, setMoving] = useState<ReadonlySet<string>>(new Set())
@@ -189,8 +193,8 @@ export function UiProvider({ children }: { children: ReactNode }) {
   const setDirty = useCallback((on: boolean) => { dirty.current = on }, [])
 
   const value = useMemo<Ui>(() => ({
-    view, setView, feature, open, openModal, closeModal, isDirty, setDirty, toastState, toast, dismissToast, moving, mergingHere, refusals, move, refresh, armed, abandon,
-  }), [view, setView, feature, open, openModal, closeModal, isDirty, setDirty, toastState, toast, dismissToast, moving, mergingHere, refusals, move, refresh, armed, abandon])
+    view, setView, feature, issue, setIssue, open, openModal, closeModal, isDirty, setDirty, toastState, toast, dismissToast, moving, mergingHere, refusals, move, refresh, armed, abandon,
+  }), [view, setView, feature, issue, open, openModal, closeModal, isDirty, setDirty, toastState, toast, dismissToast, moving, mergingHere, refusals, move, refresh, armed, abandon])
 
   return <UiContext.Provider value={value}>{children}</UiContext.Provider>
 }

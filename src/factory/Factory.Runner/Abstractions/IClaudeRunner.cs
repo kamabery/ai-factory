@@ -15,4 +15,10 @@ public interface IClaudeRunner
     /// <c>eval.md</c>, and reading <paramref name="ideaDir"/> too.
     /// </summary>
     ClaudeRun Evaluate(string jobId, string prompt, string jobDir, string? ideaDir, string log, IReadOnlyDictionary<string, string?> childEnv);
+
+    /// <summary>
+    /// The issue-fixer agent's pass on issue <paramref name="id"/> (contract, "Issues"): in <paramref name="clone"/>, able to read its history, and to write
+    /// only <c>proposal.md</c> and <c>spec.md</c> in <paramref name="issueDir"/>.
+    /// </summary>
+    ClaudeRun Propose(string id, string prompt, string clone, string issueDir, string log, IReadOnlyDictionary<string, string?> childEnv);
 }

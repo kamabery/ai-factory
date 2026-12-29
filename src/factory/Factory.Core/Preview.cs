@@ -23,6 +23,10 @@ public static partial class Preview
         && !files.DirectoryExists(Path.Combine(workDir, "IaC"))
         && files.Stat(Path.Combine(workDir, ".aspirestarter.json")) is null;
 
+    /// <summary>Contract, "Issues": why a job has no preview, or null. The templates repo has <c>IaC/</c> and no deploy workflow of its own.</summary>
+    public static string? NoPreview(Abstractions.IFileStore files, string workDir, string? target, string? templatesRepo) =>
+        !string.IsNullOrEmpty(templatesRepo) && PsJsonReader.Is(target, templatesRepo) ? Verdicts.TemplatesNoDeploy : NothingToDeploy(files, workDir) ? Verdicts.NothingToDeploy : null;
+
     /// <summary>
     /// Contract, "A half-made preview": the first resource that Terraform would not create because Azure has it and the state
     /// does not, when all such resources are in <paramref name="env"/>'s own group, which a destroy removes; else null.

@@ -75,6 +75,22 @@ public sealed class PluginTests
     }
 
     // Spec 36: the factory's own evaluation, judged by an agent that took no part in the job.
+    // Spec 46: the evaluator and the issue-fixer write what the CLI reads.
+    [Fact]
+    public void The_evaluators_template_and_the_issue_fixers_two_answers_are_what_the_factory_reads()
+    {
+        var template = File.ReadAllText(Path.Combine(Plugin(), "..", "templates", "eval.md"));
+        var (advice, _) = Factory.Core.IssueAdviceText.Read(template);
+        Assert.Equal("template", Assert.Single(advice).Kind);
+
+        var agent = File.ReadAllText(Plugin("agents", "issue-fixer.md"));
+        var blocks = Regex.Matches(agent, "```\r?\n(.*?)```", RegexOptions.Singleline).Select(m => m.Groups[1].Value).ToList();
+        Assert.NotNull(Factory.Core.IssueProposalText.Read(blocks[0]).Ask);
+        var fix = Factory.Core.IssueProposalText.Read(blocks[1]);
+        Assert.All(new[] { fix.Cause, fix.Belongs, fix.Templates, fix.Kind, fix.Person, fix.Size }, Assert.NotNull);
+        Assert.DoesNotContain("issue-fixer", File.ReadAllText(Plugin("skills", "factory", "SKILL.md")));
+    }
+
     [Fact]
     public void The_evaluator_runs_on_opus_cannot_run_a_command_and_looks_first_for_checks_nobody_made()
     {

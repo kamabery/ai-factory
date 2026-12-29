@@ -109,6 +109,18 @@ public class ReviewCommandsTests : CommandTestBase
         Assert.Equal("no verdict from: ui", Assert.Throws<FactoryException>(() => ReadReviews(s)).Message);
     }
 
+    [Fact]
+    public void Read_reviews_of_a_job_on_the_templates_repo_skips_the_deploy()
+    {
+        DotEnv.Get("FACTORY_DEPLOYS").Returns("on");
+        Files.Put(Path.Combine(Work, "jobs", "J-001", "IaC", "main.tf"), "x");
+        var s = FakeSession.With(Jobs.New("J-001", "review"));
+        DotEnv.Get("FACTORY_TEMPLATES_REPO").Returns((string?)s.Job("J-001")["target"]);
+        Reviews("Verdict: PASS");
+
+        Assert.Equal(["approve"], new ReadReviewsCommand(Paths, Files, DotEnv, Clock).Run(Args("read-reviews", "J-001"), s).Out);
+    }
+
     [Theory]
     [InlineData("IaC/main.tf")]
     [InlineData(".aspirestarter.json")]

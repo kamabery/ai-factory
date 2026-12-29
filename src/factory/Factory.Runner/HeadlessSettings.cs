@@ -38,6 +38,8 @@ public static class HeadlessSettings
         "terraform * apply*", "terraform * plan*", "terraform * destroy*",
         // What the deep review holds a job to (spec 44) is the person's and the evaluations' to change.
         "factory checklist*",
+        // An issue is the evaluations' and the person's, and approving its fix is the person's alone (spec 46).
+        "factory issue*",
         "printenv*", "env*", "Get-ChildItem env:*", "Get-Item env:*", "Get-Content env:*",
     ];
 
@@ -53,6 +55,7 @@ public static class HeadlessSettings
             (JsonNode)$"Edit({RulePath(Path.Combine(factoryRoot, "docs", "FACTORY-CONTRACT.md"))})",
             (JsonNode)$"Edit({RulePath(stateDir)}/jobs/*/spec.md)",
             (JsonNode)$"Edit({RulePath(Path.Combine(stateDir, "checklist.json"))})",
+            (JsonNode)$"Edit({RulePath(Path.Combine(stateDir, "issues.json"))})",
             (JsonNode)$"Edit({RulePath(templatesRoot)}/**)",
             (JsonNode)$"Read({RulePath(Path.Combine(factoryRoot, ".env"))})"]);
         return new JsonObject
@@ -76,6 +79,19 @@ public static class HeadlessSettings
             ["allow"] = new JsonArray($"Edit({RulePath(jobDir)}/eval.md)"),
             ["additionalDirectories"] = new JsonArray(Slashes(Path.Combine(factoryRoot, "factory", "templates"))),
             ["deny"] = new JsonArray($"Read({RulePath(Path.Combine(factoryRoot, ".env"))})"),
+        },
+    };
+
+    /// <summary>The issue-fixer's (contract, "Issues"): it reads a clone and its history, and may write its two files.</summary>
+    public static JsonObject IssueFixer(string factoryRoot, string issueDir) => new()
+    {
+        ["permissions"] = new JsonObject
+        {
+            ["allow"] = new JsonArray([.. new[] { "git log*", "git show*", "git blame*" }.Select(c => (JsonNode)$"Bash({c})"),
+                $"Edit({RulePath(issueDir)}/proposal.md)", $"Edit({RulePath(issueDir)}/spec.md)"]),
+            ["additionalDirectories"] = new JsonArray(Slashes(Path.Combine(factoryRoot, "factory", "templates"))),
+            // git show --output writes a file, and --no-index prints any.
+            ["deny"] = new JsonArray("Bash(*--output*)", "Bash(*--no-index*)", $"Read({RulePath(Path.Combine(factoryRoot, ".env"))})"),
         },
     };
 

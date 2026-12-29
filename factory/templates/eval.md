@@ -25,21 +25,22 @@ One paragraph: did the factory turn the human's intent into mergeable work, and 
 - Each check that a report asked for or said was not made, and that no later step made: which report, and how to make it.
   Say so when nothing used the feature in a running app with real data.
 
-## Factory lessons
-- What to change in the factory (prompts, agents, contract, scripts) so the next run goes better.
-  A human Claude Code session makes these; factory jobs never edit `factory/`.
+## Issues
+<!-- What this job met that is wrong in the templates, in the factory, or outside both. The factory puts them on the Issues tab. "None." when there is nothing. -->
+- ISS-NNN: a known one, by its id in eval-facts.json: what happened in this job.
+- new template: a title that says what goes wrong
+  - What: what happens, for someone who has not seen this job.
+  - Cause: why, or not known.
+  - Belongs: where the fix goes, a file if you can name it.
+  - Here: what happened in this job.
+- new factory: as above, for its prompts, agents, contract or CLI. A human Claude Code session makes these fixes.
+- new outside: as above, for GitHub, Azure, Docker and the like.
 
 ## Checklist
 - add `<name>` (this app): what to look for, in one line. Why: the job, the defect, who missed it, and what this would have caught.
 - add `<name>` (every app): the same, when it can happen in any app. Why: as above.
 - reword `<name>`: the new line. Why: as above.
 - remove `<name>`. Why: as above.
-
-## Template lessons
-- What to change in `template-projects` (add-ons, IaC, the `aspire-addon` CLI, the `aspire-starter`
-  skills) so the next scaffold needs no hand fix; "None." when there is nothing. The factory records this
-  section as a lesson; a session does it with `factory lesson <id> -File <this section>`. The dashboard's
-  Lessons tab proposes them as a template fix.
 
 The human's own verdict is not written here. It is recorded as Human feedback in the dashboard's
 Evaluations tab (`factory feedback`), and a re-eval keeps it.

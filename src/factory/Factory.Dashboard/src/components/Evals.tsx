@@ -8,7 +8,9 @@ import { api, enc, getJson, getText } from '@/lib/api'
 import { duration, leaf } from '@/lib/board'
 import { cn } from '@/lib/cn'
 import { evalRows, feedbackBody, parseFeedback, type EvalEntry } from '@/lib/evals'
+import { changeIssue, issuesQuery, reason } from '@/lib/issues'
 import { md } from '@/lib/markdown'
+import { IssueKind } from './IssueKind'
 import { Actions } from './Modal'
 
 export const VIEW_POLL_MS = 3000
@@ -109,17 +111,33 @@ function EvalFacts({ x }: { x: EvalEntry }) {
 }
 
 /** The human's rating and note; the draft is the human's until saved, whatever the poll reads. */
-function FeedbackForm({ id }: { id: string }) {
-  const { toast } = useUi()
+function FeedbackForm({ id, target }: { id: string; target?: string }) {
+  const { toast, setIssue, setView } = useUi()
   const qc = useQueryClient()
   const [fb, setFb] = useState<{ rating: string; note: string } | null>(null)
+  const [also, setAlso] = useState(false)
+  const [kind, setKind] = useState('app')
+  const [added, setAdded] = useState('')
+  const [busy, setBusy] = useState(false)
   useEffect(() => { getText(`/state/evals/${enc(id)}.feedback.md`).then((t) => setFb(parseFeedback(t))) }, [id])
   if (!fb) return null
   const save = async () => {
     if (!fb.rating) { toast('Pick a rating first', true); return }
+    if (also && !fb.note.trim()) { toast('Say what is wrong, so it can be an issue', true); return }
+    setBusy(true)
     const res = await api('PUT', `/api/evals/${enc(id)}/feedback`, feedbackBody(fb.rating, fb.note), 'text/markdown')
     toast(res.message, !res.ok)
     if (res.ok) await qc.invalidateQueries({ queryKey: ['evals'] })
+    if (res.ok && also) {
+      const issue = await changeIssue({ action: 'add', kind, text: fb.note.trim(), app: kind === 'app' ? target ?? '' : '', job: id })
+      if (issue.ok) {
+        // Unticked, so that saving again does not add it twice.
+        setAlso(false)
+        setAdded(issue.message.trim())
+        await qc.invalidateQueries({ queryKey: issuesQuery.queryKey })
+      } else toast(`Feedback saved, but not added to Issues: ${reason(issue.message)}`, true)
+    }
+    setBusy(false)
   }
   return (
     <section className="feedback mt-4 mb-3 border-t border-border-subtle pt-3.5" data-feedback>
@@ -131,7 +149,14 @@ function FeedbackForm({ id }: { id: string }) {
       </div>
       <textarea rows={4} value={fb.note} onChange={(e) => setFb({ ...fb, note: e.target.value })} placeholder="Your hands-on check: does it work, and was it worth the run?"
         className={control} />
-      <Actions><Button data-save-feedback onClick={save}>Save feedback</Button></Actions>
+      <div className="my-2 flex flex-wrap items-center gap-x-4 gap-y-2">
+        <label className="flex items-center gap-2"><input type="checkbox" data-also checked={also} onChange={(e) => setAlso(e.target.checked)} />Also add to Issues</label>
+        {also && <label className="flex items-center gap-2 text-[12.5px] text-content-muted">What is it?<IssueKind className="w-auto" value={kind} onChange={(e) => setKind(e.target.value)} /></label>}
+      </div>
+      <Actions>
+        <Button data-save-feedback loading={busy} onClick={save}>Save feedback</Button>
+        {added && <Button data-show-issue variant="ghost" onClick={() => { setIssue(added); setView('issues') }}>Added as {added}. Show it</Button>}
+      </Actions>
     </section>
   )
 }
@@ -164,7 +189,7 @@ export function Evals() {
             {pending.why && <> Last attempt: {pending.why}.</>} To evaluate {pending.job} by hand, use <code>factory eval {pending.job} -File &lt;md&gt;</code>.
           </p>
         ) : x ? (
-          <><EvalFacts x={x} /><div dangerouslySetInnerHTML={{ __html: md(body ?? '') }} /><FeedbackForm key={x.job} id={x.job} /></>
+          <><EvalFacts x={x} /><div dangerouslySetInnerHTML={{ __html: md(body ?? '') }} /><FeedbackForm key={x.job} id={x.job} target={x.target} /></>
         ) : <p className="eval-empty py-3 text-content-muted">Pick an evaluation.</p>}
       </BodyPane>
     </main>

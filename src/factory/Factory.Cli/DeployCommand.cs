@@ -27,7 +27,7 @@ public sealed class DeployCommand(IDeployService deploy, IPlatform platform, ICa
         var j = session.Board.Job(id);
         Transitions.RequireStage(j, [Stages.Deploy], "deploy");
         var skip = j.IsBootstrap ? Verdicts.BootstrapNoDeploy
-            : Preview.NothingToDeploy(files, paths.WorkDir(j.Id)) ? Verdicts.NothingToDeploy : null;
+            : Preview.NoPreview(files, paths.WorkDir(j.Id), j.Target, dotEnv.Get("FACTORY_TEMPLATES_REPO"));
         if (skip is not null)
         {
             // Earlier attempts' record would otherwise keep showing a failed preview.

@@ -62,8 +62,7 @@ public sealed class CliDeepReviewTests : IDisposable
         Assert.Contains("- `ui/quick-add.tsx:36` (`lost-input`, loses data): The next task is cleared.", md);
         Assert.Contains("| `money` | looked at |", md);
         Assert.Equal((2, "done", 1.25), ((int)Job["round"]!, (string?)Job["deepReview"]!["status"], (double)Job["costUsd"]!));
-        Assert.Equal((0, "lessons/J-001.md", ""), Run("lesson", "J-001"));
-        Assert.Contains("## Template gaps (round-1, deep review)", File.ReadAllText(Path.Combine(Home, "lessons", "J-001.md")));
+        Assert.Contains("## Template gaps", md);
 
         var board = File.ReadAllText(Path.Combine(Home, "board.json"));
         File.WriteAllText(Path.Combine(Home, "board.json"), board.Replace("\"stage\": \"build\"", "\"stage\": \"review\""));

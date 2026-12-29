@@ -231,7 +231,7 @@ so there is nothing to add. Details in [GITHUB-APP.md](GITHUB-APP.md).
 ## 6. `.env`
 
 `FACTORY_TEMPLATES_REPO` is the GitHub `owner/name` of your template-projects repo, where the
-Lessons tab proposes template fixes. From its local clone:
+fix of a template issue is built. From its local clone:
 `gh repo view --json nameWithOwner -q .nameWithOwner`.
 
 ```dotenv

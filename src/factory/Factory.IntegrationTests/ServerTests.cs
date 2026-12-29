@@ -68,7 +68,7 @@ public sealed class ServerTests : IAsyncLifetime
         }
         using (gate.Enter())
         {
-            using var read = await _http.GetAsync("/api/lessons", soon.Token);
+            using var read = await _http.GetAsync("/api/issues", soon.Token);
             Assert.Equal(200, (int)read.StatusCode);
         }
         Assert.Equal("[]", (await Get("/api/merging")).Body);

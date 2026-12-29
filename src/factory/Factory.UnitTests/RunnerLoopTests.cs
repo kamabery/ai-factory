@@ -22,6 +22,9 @@ public class RunnerLoopTests : CommandTestBase
         /// <summary>The done jobs whose evaluation is due, oldest first.</summary>
         public readonly List<string> Evals = [];
 
+        /// <summary>The issues whose proposal is due.</summary>
+        public readonly List<string> Proposals = [];
+
         public JsonObject Add(string id, string stage = "approved")
         {
             Queue.Add(id);
@@ -41,12 +44,18 @@ public class RunnerLoopTests : CommandTestBase
             Calls.Add(call);
             // A drain that never ends (say, a canary asked for forever) fails the test instead of eating the machine.
             if (Calls.Count > 1000) throw new InvalidOperationException("runaway drain: over 1000 factory.ps1 calls");
+            if (args[0] == "issue" && args[1] is "proposed" or "failed" or "limited" && !Answers.Any(a => call.StartsWith(a.Key, StringComparison.Ordinal) && args[1] != "proposed"))
+            {
+                if (args[1] == "failed" || !Answers.ContainsKey("issue proposed")) Proposals.Remove(args[2]);
+            }
             foreach (var (prefix, answer) in Answers)
                 if (call.StartsWith(prefix, StringComparison.Ordinal)) return answer;
             switch (args[0])
             {
                 case "next" when args.Contains("-Eval"):
                     return new FactoryResult(0, Evals.FirstOrDefault() ?? "", "");
+                case "next" when args.Contains("-Proposal"):
+                    return new FactoryResult(0, Proposals.FirstOrDefault() ?? "", "");
                 case "eval":
                     Evals.Remove(args[1]);
                     return new FactoryResult(0, "", "");
@@ -111,7 +120,6 @@ public class RunnerLoopTests : CommandTestBase
         Assert.True(Index("checkout J-001") < Index("set-stage J-002 build -By runner"));
         Assert.Contains("set-cost J-001 0.5 2000", _factory.Calls);
         Assert.Contains("publish J-001", _factory.Calls);
-        Assert.Contains("lesson J-002", _factory.Calls);
         Assert.Equal("sweep", _factory.Calls[^1]);
         Assert.Equal([$"start pid={Environment.ProcessId}", "take J-001", "claude J-001 exit=0 result=yes", "cost J-001 usd=0.5 ms=2000 in=0 out=0", "stage J-001 ready",
             "take J-002", "claude J-002 exit=0 result=yes", "cost J-002 usd=0.5 ms=2000 in=0 out=0", "stage J-002 ready", "exit drained"], _log);
@@ -312,17 +320,15 @@ public class RunnerLoopTests : CommandTestBase
     }
 
     [Fact]
-    public void A_failed_publish_or_lesson_is_logged()
+    public void A_failed_publish_is_logged()
     {
         _factory.Add("J-001");
         _factory.Answers["publish J-001"] = new FactoryResult(1, "", "factory: publish refused: push failed");
-        _factory.Answers["lesson J-001"] = new FactoryResult(1, "", "factory: boom");
         Claude(Stages.Ready);
 
         Sut.Run();
 
         Assert.Contains("publish J-001: factory: publish refused: push failed", _log);
-        Assert.Contains("lesson J-001: factory: boom", _log);
     }
 
     [Fact]
@@ -438,14 +444,14 @@ public class RunnerLoopTests : CommandTestBase
         Owed("J-001");
         _factory.Add("J-002");
         Claude(Stages.Ready);
-        Evaluator("Rating: good\n\n## Template lessons\nNone.\n");
+        Evaluator("Rating: good\n\n## Issues\nNone.\n");
         Files.Put(JobFile("J-001", "eval-1.jsonl"), "{}");
 
         Assert.Equal("drained", Sut.Run());
 
         Assert.True(Index("publish J-002") < Index("eval-mark J-001 running"));
         Assert.Contains($"eval J-001 -File {JobFile("J-001", "eval.md")} -By factory -Cost 0.6", _factory.Calls);
-        Assert.DoesNotContain(_factory.Calls, c => c.StartsWith("lesson J-001", StringComparison.Ordinal) || c.StartsWith("set-cost J-001", StringComparison.Ordinal));
+        Assert.DoesNotContain(_factory.Calls, c => c.StartsWith("set-cost J-001", StringComparison.Ordinal));
         var jobDir = Paths.JobDir("J-001");
         _claude.Received(1).Evaluate("J-001", Arg.Any<string>(), jobDir, Path.Combine(Home, "ideas", "I-009"), JobFile("J-001", "eval-2.jsonl"),
             Arg.Any<IReadOnlyDictionary<string, string?>>());
@@ -453,15 +459,87 @@ public class RunnerLoopTests : CommandTestBase
     }
 
     [Fact]
-    public void Its_template_lessons_are_recorded_as_a_lesson()
+    public void The_issues_it_met_are_recorded_and_what_was_left_out_is_logged()
     {
         Owed("J-001");
-        Evaluator("Rating: mixed\n\n## Template lessons\n- Seed the QA account\n");
+        Evaluator("Rating: mixed\n\n## Issues\n- ISS-4: again\n");
+        _factory.Answers["issue record"] = new FactoryResult(0, "ISS-4 met again\nskipped: x\n", "");
 
         Sut.Run();
 
-        Assert.Contains($"lesson J-001 -File {JobFile("J-001", "eval-lessons.md")}", _factory.Calls);
-        Assert.Contains("- Seed the QA account", Files.Text(JobFile("J-001", "eval-lessons.md")));
+        Assert.Contains($"issue record J-001 -File {JobFile("J-001", "eval.md")}", _factory.Calls);
+        Assert.Contains("issues J-001: ISS-4 met again; skipped: x", _log);
+    }
+
+    // --- the fix of an issue (spec 46) ---------------------------------------------------------------
+
+    private string IssueFile(string rel) => Path.Combine(Home, "issues", "ISS-1", rel);
+
+    /// <summary>The issue-fixer's pass: writes <paramref name="md"/> as proposal.md, if any.</summary>
+    private void Fixer(string? md, string? result = EvalResult, int code = 0) =>
+        _claude.Configure().Propose(default!, default!, default!, default!, default!, default!).ReturnsForAnyArgs(_ =>
+        {
+            if (md is not null) Files.Put(IssueFile("proposal.md"), md);
+            return new ClaudeRun(code, result is null ? null : JsonNode.Parse(result)!.AsObject(), null);
+        });
+
+    [Fact]
+    public void A_proposal_is_written_after_the_evaluations_in_a_clone_and_recorded_with_its_cost()
+    {
+        Owed("J-001");
+        Evaluator("Rating: good");
+        _factory.Proposals.Add("ISS-1");
+        _factory.Answers["issue start"] = new FactoryResult(0, "/work/issues/ISS-1", "");
+        Files.Put(IssueFile("propose-1.jsonl"), "{}");
+        Fixer("# Fix: x");
+
+        Assert.Equal("drained", Sut.Run());
+
+        Assert.True(Index("eval J-001 -File") < Index("issue start ISS-1"));
+        _claude.Received(1).Propose("ISS-1", Arg.Is<string>(p => p.Contains("facts.json") && p.Contains("/templates/spec.md")), "/work/issues/ISS-1", Path.Combine(Home, "issues", "ISS-1"),
+            IssueFile("propose-2.jsonl"), Arg.Any<IReadOnlyDictionary<string, string?>>());
+        Assert.Contains($"issue proposed ISS-1 -File {IssueFile("proposal.md")} -Cost 0.6", _factory.Calls);
+    }
+
+    [Theory]
+    [InlineData(null, "", "claude finished without writing proposal.md; see propose-1.jsonl", "0.6")]
+    [InlineData("# Fix: x", "factory: issue refused: no spec.md", "factory: issue refused: no spec.md", "0.6")]
+    [InlineData("start", "factory: clone failed", "factory: clone failed", "0")]
+    public void One_that_was_not_written_or_was_refused_is_marked_failed_with_why(string? md, string refusal, string why, string usd)
+    {
+        _factory.Proposals.Add("ISS-1");
+        if (md == "start") _factory.Answers["issue start"] = new FactoryResult(2, "", refusal);
+        else if (refusal.Length > 0) _factory.Answers["issue proposed"] = new FactoryResult(2, "", refusal);
+        Fixer(md);
+
+        Assert.Equal("drained", Sut.Run());
+
+        Assert.Contains($"issue failed ISS-1 -Detail {why} -Cost {usd}", _factory.Calls);
+    }
+
+    [Fact]
+    public void A_usage_limit_leaves_the_proposal_owed_and_ends_the_drain()
+    {
+        _factory.Proposals.Add("ISS-1");
+        Fixer(null, """{"api_error":"usage_limit_reached","result":"limit","total_cost_usd":0.1}""", 1);
+
+        Assert.Equal("usage-limit", Sut.Run());
+
+        Assert.Contains("issue limited ISS-1 -Detail limit -Cost 0.1", _factory.Calls);
+        Assert.DoesNotContain(_factory.Calls, c => c.StartsWith("issue failed", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void One_that_cannot_even_be_marked_failed_is_not_asked_for_again_in_this_drain()
+    {
+        _factory.Proposals.Add("ISS-1");
+        _factory.Answers["issue failed"] = new FactoryResult(1, "", "locked");
+        _claude.Configure().Propose(default!, default!, default!, default!, default!, default!).ReturnsForAnyArgs(ClaudeRun (_) => throw new InvalidOperationException("no claude"));
+
+        Assert.Equal("drained", Sut.Run());
+
+        Assert.Single(_factory.Calls, c => c == "issue start ISS-1");
+        Assert.Contains("issue failed ISS-1 -Detail runner error: no claude -Cost 0", _factory.Calls);
     }
 
     /// <summary>Spec 44: what an evaluation recommends for the checklist, recorded apart from the evaluation itself.</summary>
