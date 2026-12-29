@@ -59,7 +59,12 @@ public sealed partial class Checklist
     public void Reword(string name, string lookFor, string by, string? reason, string at) =>
         Put(Find(name) with { LookFor = Line(lookFor), By = by, Reason = reason, At = at });
 
-    public void Turn(string name, bool on, string by, string at) => Put(Find(name) with { On = on, By = by, At = at });
+    /// <summary>Its reason stays the one of whoever wrote it, so so does its <c>by</c>.</summary>
+    public void Turn(string name, bool on, string by, string at)
+    {
+        var item = Find(name);
+        Put(item with { On = on, By = item.By ?? by, At = at });
+    }
 
     /// <summary>Takes an added item off, with what was proposed about it. A standard one can only be turned off.</summary>
     public void Remove(string name)

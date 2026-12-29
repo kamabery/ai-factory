@@ -74,6 +74,10 @@ function JobHead({ j }: { j: Job }) {
 
 const VERDICT: Record<string, string> = { PASS: 'passed', CHANGES: 'asked for changes', pending: 'not in yet' }
 
+/** The deep review (spec 44): it runs once, so its round is told when a later one is on. */
+const deepText = (d: NonNullable<Job['deepReview']>) =>
+  d.status === 'done' ? `${VERDICT[d.verdict ?? ''] ?? d.verdict} in round ${d.round}` : `${d.status === 'skipped' ? 'skipped' : 'did not finish'}: ${d.detail}`
+
 /** The reviews of the last round, the final checks, and what it cost. */
 function Facts({ j }: { j: Job }) {
   const reviews = [...ROLES.map((r) => [r, j.reviews?.[r]] as const), ['sre', j.sre] as const].filter(([, v]) => v)
@@ -86,6 +90,7 @@ function Facts({ j }: { j: Job }) {
       {reviews.length ? reviews.map(([r, v]) => (
         <div key={r} data-review-fact={r}>{r}: <span className={cn(v === 'PASS' ? 'text-intent-success' : v === 'CHANGES' && 'text-intent-danger')}>{VERDICT[v!] ?? v}</span></div>
       )) : <div className="text-content-muted">None yet</div>}
+      {j.deepReview && <div data-review-fact="deep">deep: {deepText(j.deepReview)}</div>}
       <h4 className={h}>Final checks</h4>
       {gate ? <div data-gate className="font-mono text-xs break-words">{gate}</div> : <div className="text-content-muted">Not run yet</div>}
       <h4 className={h}>Cost</h4>

@@ -66,6 +66,20 @@ public class ChecklistTests
         Assert.Equal("new words", c.For(null).Single(i => i.Name == "async").LookFor);
     }
 
+    /// <summary>The reason on an item is the one of whoever wrote it, so switching it off must not put it in a person's mouth.</summary>
+    [Fact]
+    public void Switching_an_item_keeps_who_added_it()
+    {
+        var c = Checklist.Parse(null);
+        c.Add(Item("money") with { By = "J-070", Reason = "it rounds" });
+
+        c.Turn("money", false, "human", At);
+        c.Turn("async", false, "human", At);
+
+        Assert.Equal(("J-070", "it rounds"), (c.Items[^1].By!, c.Items[^1].Reason!));
+        Assert.Equal("human", c.Items.Single(i => i.Name == "async").By);
+    }
+
     [Theory]
     [InlineData("Money", "x", null, "'Money' is not a checklist name")]
     [InlineData("money_x", "x", null, "'money_x' is not a checklist name")]

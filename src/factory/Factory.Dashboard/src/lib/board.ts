@@ -23,7 +23,7 @@ export const shownColumns = (phases: (string | undefined)[]): string[] =>
 /** Where a card may be dropped, by its stage: the columns that light up while it is dragged. */
 export const DROP_TARGETS: Record<string, string[]> = { ready: ['building', 'done'] }
 export const ROLES = ['security', 'code', 'ux', 'ui']
-export const NODES: (string | string[])[] = ['spec-writer', 'builder', ['security-reviewer', 'code-reviewer', 'ux-reviewer', 'ui-reviewer'], 'devops', 'sre', 'approver', 'gate']
+export const NODES: (string | string[])[] = ['spec-writer', 'builder', ['security-reviewer', 'code-reviewer', 'ux-reviewer', 'ui-reviewer'], 'deep-reviewer', 'devops', 'sre', 'approver', 'gate']
 /** Stages that are building. Blocked waits in Building but is not building. */
 export const BUILDING = ['build', 'review', 'deploy', 'sre', 'approve', 'gate']
 
@@ -59,9 +59,14 @@ const queueOrder = (a: Job, b: Job) => String(a.approvedAt ?? '').localeCompare(
 export const approvedFirst = (jobs: Job[]) =>
   [...jobs.filter(queued).sort(queueOrder), ...jobs.filter((j) => !queued(j))]
 
-/** How many reviews passed when every one did (the SRE's too, when it ran), else 0. */
+/**
+ * How many reviews passed when every one did (the SRE's and the deep one too, when they ran), else 0. The deep review runs
+ * once: what it asked for in an earlier round was checked by the code reviewer since, so it no longer counts either way.
+ */
 export function reviewsPassed(j: Job): number {
-  const all = [...ROLES.map((r) => j.reviews?.[r]), ...(j.sre ? [j.sre] : [])]
+  const d = j.deepReview
+  const deep = d?.verdict && (d.verdict === 'PASS' || d.round === j.round) ? [d.verdict] : []
+  const all = [...ROLES.map((r) => j.reviews?.[r]), ...(j.sre ? [j.sre] : []), ...deep]
   return all.every((v) => v === 'PASS') ? all.length : 0
 }
 

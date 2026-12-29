@@ -71,7 +71,8 @@ focus and on a click or tap, and Escape closes it. The texts are in `lib/board.t
 and **Merge** (`data-merge`, the same `merge` as the drag). Without a preview to open, **Open PR** (`data-open-pr`) is there
 instead. Above them the card says whose move it is (`data-your-move`). A blocked card shows its flag's detail. A session in Prototype has **Open prototype** once there is one and no turn is changing it, and beside it **Approve
 prototype** (`data-approve-prototype`, as in the window) while `submit_prototype` waits for the human. When every review passed, the review chips are one,
-`all N reviews passed` (`data-reviews`); otherwise each role has its own.
+`all N reviews passed` (`data-reviews`); otherwise each role has its own. The [deep review](#the-deep-review-spec-44) counts among them when it passed;
+until what it asked for is fixed the card says `deep:CHANGES`, and `deep review did not finish`, with why, when it did not (`data-deep`).
 
 **No Backlog column (spec 22).** The `backlog` stage stays, as where an unapproved spec lives, but the board
 has no column for it. A spec in `backlog` is listed on its idea's card in Ideas (on the session card while its
@@ -1290,7 +1291,13 @@ at most 40 characters), one line saying what to look for (at most 300), and the 
 
 An addition goes in by itself, since it can only make the review stricter. A reword or a removal becomes a proposal that a human accepts. A bullet
 without a `Why:`, or that is malformed, is left out, printed as `skipped: <reason>` and logged by the runner. Every change appends a `checklist` event whose `detail`
-says what changed, by whom and why. No agent of a job can write the list: `deny` in `headless-settings.json` covers the command and the file.
+says what changed, by whom and why. An item's `by` is whoever wrote its line and reason, so turning it on or off leaves it.
+
+**The Checklist tab** lists every item with its switch, app, author and reason, filtered to one app's list if asked. A person adds an item, rewords any,
+and removes an added one. What the evaluations propose is on top under **Waiting for you**, the old line beside the new, with **Accept** and **Reject**, and
+the menu says how many wait: `Checklist (2)`.
+
+No agent of a job can write the list: `deny` in `headless-settings.json` covers the command and the file.
 
 ## Files
 

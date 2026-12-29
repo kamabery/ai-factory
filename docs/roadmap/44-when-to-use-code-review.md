@@ -1,6 +1,6 @@
 # 44: Where and when the factory uses the `/code-review` skill
 
-**Status:** drafted 2026-12-28, grilled 2026-12-29 (S1 to S9), not built. **Branch:** `feature/44-when-to-use-code-review`. **Depends on:** 43 (the passes and the
+**Status:** drafted 2026-12-28, grilled 2026-12-29 (S1 to S9), built 2026-12-29 on its branch; not merged, not proven live on the board. **Branch:** `feature/44-when-to-use-code-review`. **Depends on:** 43 (the passes and the
 local UI review change the same steps). "The design" below follows the decisions.
 
 ## Why
@@ -115,9 +115,16 @@ shape and the CLI applies S4, so the model does not grade itself. The file has t
 then every item as looked at (with what was read), not applicable, or failed. `CHANGES` only for a finding that meets S4; the rest are Notes. It
 starts the next pass like any review (43, L1), and does not run on that pass (S8).
 
+### After the build (2026-12-29)
+
+- With a fixed output format and the CLI applying S4, the review of the frozen diffs blocked on J-068's two bugs and on J-070's link bar, at $0.50 to
+  $0.81 each. It also blocked J-065, the clean job, on a delete that goes on after the user has left the page. Not reproduced: a missed bug or a false alarm.
+- The built command, run for real on J-068, first lost a complete answer: the skill can run in an agent of its own, which hands the answer in and stops,
+  and then claude's result line has none. The CLI now takes the last answer handed in.
+
 ## Still to check
 
-- **A job's own settings, and Foundry.** The comparison answered the rest: the skill runs headless and takes the checklist.
+- **Foundry.** The deep review has only run on the subscription.
 - **It can change under us.** The skill ships with Claude Code, not with this repo, so an update can change its output or levels.
 
 ## Done when
