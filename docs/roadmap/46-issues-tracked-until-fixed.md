@@ -1,6 +1,6 @@
 # 46: Problems are tracked one by one until they are fixed
 
-**Status:** drafted 2026-12-29, not grilled. **Branch:** `feature/46-issues-tracked-until-fixed`. **Depends on:** 44 (its findings in template code are
+**Status:** drafted and grilled 2026-12-29 (I1 to I8); not built, its prototype waits for approval. **Branch:** `feature/46-issues-tracked-until-fixed`. **Depends on:** 44 (its findings in template code are
 one source). **Order:** right after 44, before 33 (Kurt, 2026-12-29).
 
 ## Why
@@ -31,14 +31,18 @@ The factory already writes most of them down. What is missing is what happens ne
 
 Every change goes through the `factory` CLI and leaves an event. `purge` never touches the entries.
 
-## Questions for the grill
+## Decisions (grilled 2026-12-29)
 
-1. Who decides that two reports are the same problem: the evaluator, a rule, or a human?
-2. Does a failed deploy or gate make an entry at once, or only after the evaluation has judged its cause?
-3. Who marks one fixed: a human, or the factory when a PR that names it merges?
-4. Is an `outside` problem worth an entry the first time, or only when it repeats?
-5. Does the one-time sort run as an agent pass, and what may it cost?
-6. Does the tab need prototypes to pick from, as 37 did?
+| # | Decision |
+| --- | --- |
+| I1 | **The evaluation decides that two reports are the same problem.** It gets the open entries and names the match, or adds a new one. The person can join entries on the tab. |
+| I2 | **An entry is made after the evaluation,** which knows the cause, so a job's own bugs stay off the list. A discarded job is evaluated too, which it is not today. |
+| I3 | **Fixed when a PR that names the entry merges** (`Fixes ISS-n`), or by hand. A later job that hits it reopens it. |
+| I4 | **An outside problem gets an entry the first time,** listed below the others, so that a repeat is noticed. |
+| I5 | **The old lessons are sorted once,** factory notes included: one agent run, at most $10, each checked against today's code. The person sees the result first, and nothing is added before a yes. |
+| I6 | **A template entry opens an idea session that proposes the fix; a factory entry copies a prompt** for a human session, since no job may change what judges it. |
+| I7 | **The menu counts open template and factory problems that hit two or more jobs,** and they are listed first. |
+| I8 | **The tab is built to a clickable prototype** (`D:\code\Scratchpad\spec-46\issues-tab.html`), once the person has approved it. |
 
 ## Done when
 

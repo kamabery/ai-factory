@@ -6,7 +6,7 @@ session can pick up one at a time. The rationale and the decisions table live in
 
 ## Where things stand (2026-12-29)
 
-**41 of the 47 specs in the run order are done.** Left: 37 and 40, merged, with one real idea still to take through them; then 45, recovering from failed deploys (merged, not seen live yet); then 46, problems tracked until they are fixed (drafted); then 33, native app previews; then 35, the cloud release. The follow-ups come after it (Kurt, 2026-12-24).
+**41 of the 47 specs in the run order are done.** Left: 37 and 40, merged, with one real idea still to take through them; then 45, recovering from failed deploys (merged, not seen live yet); then 46, problems tracked until they are fixed (grilled 2026-12-29); then 33, native app previews; then 35, the cloud release. The follow-ups come after it (Kurt, 2026-12-24).
 
 ### Left to do, in order
 
@@ -18,7 +18,7 @@ session can pick up one at a time. The rationale and the decisions table live in
 | 4 | **The windows, the rest** ([40](40-one-idea-one-window.md), U1 to U4): one card and one window per idea; the conversation stays open on "Not yet"; a session for an idea without one; jobs link back to their idea; the job window's new layout; then one real idea taken through it | Merged 2026-12-28 (PR #73) and on the local board; one real idea is left |
 | 4a | **Recovering from a failed deploy that is not the job's fault** ([45](45-recover-failed-deploys.md)): tear down a half-made preview, once a round, and retry; and a 5 minute limit on the sign-in link step in the template | Merged 2026-12-28 (PR #74, and template-projects PR #37); not seen live yet |
 | 5 | **Where and when to use the `/code-review` skill** ([44](44-when-to-use-code-review.md)): a deeper review of a job before its deploy, held to a standard checklist of what to look for, which the user and the evaluations expand | Merged 2026-12-29 (PR #75, and template-projects PR #38), proven on J-071 and J-072; the board's drag and drop was fixed beside it (PR #76) |
-| 5a | **Problems tracked one by one until they are fixed** ([46](46-issues-tracked-until-fixed.md)): an Issues tab in place of Lessons, for template, factory and outside problems from builds, gates, deploys, reviews and evaluations | Drafted 2026-12-29; to grill first |
+| 5a | **Problems tracked one by one until they are fixed** ([46](46-issues-tracked-until-fixed.md)): an Issues tab in place of Lessons, for template, factory and outside problems from builds, gates, deploys, reviews and evaluations | Grilled 2026-12-29 (I1 to I8); its prototype waits for approval, not built |
 | 6 | **Native app previews** ([33](33-maui-previews.md)): a MAUI app's job is run on an Android emulator, and its build installs straight onto Kurt's phone, with no Play Store. Local board only: it needs an emulator | Drafted; to grill first |
 | 7 | **The cloud release** ([35](35-spec34-followups.md)), after everything else: one decision first (gates that need Docker, on a board without it), then the release image, the cloud root's apply, `@cloud`, and one live job that proves flags, events, the SRE agent and evals there | Not started |
 
@@ -87,7 +87,7 @@ are merged. "Done (local)" is proven on the local board, and reaches the cloud b
 | 31 | [More than one job building at a time](31-parallel-jobs.md) | Done (local; its cloud part is not scheduled) | 5 | 30 | 2 sessions |
 | 36 | [The factory writes a job's eval when it moves to Done](36-eval-on-done.md) | Done (local) | 5 | - | not estimated |
 | 34 | [Leave HCP Terraform: state in Azure Blob Storage, runs in GitHub Actions](34-leave-hcp-terraform.md) | Done (local) | 5 | - | not estimated |
-| 46 | [Problems are tracked one by one until they are fixed](46-issues-tracked-until-fixed.md) | Drafted 2026-12-29, not grilled | 5 | 44 | not estimated |
+| 46 | [Problems are tracked one by one until they are fixed](46-issues-tracked-until-fixed.md) | Grilled 2026-12-29, not built | 5 | 44 | not estimated |
 | 33 | [Previewing a Blazor MAUI Hybrid app, on an emulator and on a phone, with no app store](33-maui-previews.md) | Drafted; to grill. Local board only | 5 | 40 (+ a template-projects half, likely) | not estimated |
 | 35 | [Spec 34's follow-up: the cloud root at the cloud release](35-spec34-followups.md) | Not started; last | 5 | 34, the last spec | 1 session |
 
