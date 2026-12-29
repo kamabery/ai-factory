@@ -2,6 +2,7 @@ using System.Text.Json.Nodes;
 using Factory.Cli;
 using Factory.Cli.Abstractions;
 using Factory.Core;
+using Factory.Store;
 using Factory.Store.Abstractions;
 using NSubstitute;
 
@@ -26,9 +27,14 @@ public class DeepReviewCommandTests : CommandTestBase
         public IReadOnlyList<string> Args = [];
         public IReadOnlyDictionary<string, string?> Env = new Dictionary<string, string?>();
         public int Runs;
+        public TimeSpan Limit;
 
-        public (int Code, string Err) Run(string file, IReadOnlyList<string> args, string workDir, IReadOnlyDictionary<string, string?> env, string stdin, Action<string> line)
+        public (int Code, string Err) Run(string file, IReadOnlyList<string> args, string workDir, IReadOnlyDictionary<string, string?> env, string stdin, Action<string> line) =>
+            throw new InvalidOperationException("a deep review has a time limit");
+
+        public (int Code, string Err) Run(string file, IReadOnlyList<string> args, string workDir, IReadOnlyDictionary<string, string?> env, string stdin, Action<string> line, TimeSpan limit)
         {
+            Limit = limit;
             Runs++;
             (File, Args, WorkDir, Env) = (file, args, workDir, env);
             if (Throws is not null) throw Throws;
@@ -46,6 +52,7 @@ public class DeepReviewCommandTests : CommandTestBase
     {
         _provenance.Of(Arg.Any<JsonObject>(), Arg.Any<Job>(), Arg.Any<IEnumerable<string>>()).Returns([]);
         _provider.ChildEnvironment().Returns(new Dictionary<string, string?> { ["ANTHROPIC_API_KEY"] = null });
+        Paths.EnvFile.Returns(Path.Combine(Home, ".env"));
         _git.On("diff --name-only", 0, "README.md\nsrc/a.ts");
         foreach (var role in Stages.Roles) Files.Put(JobFile("J-001", $"round-1/review-{role}.md"), "Verdict: PASS");
         _claude.Result = Answer();
@@ -178,7 +185,13 @@ public class DeepReviewCommandTests : CommandTestBase
         var allow = rules["allow"]!.AsArray().Select(a => (string)a!).ToList();
         Assert.Contains("Bash(git diff*)", allow);
         Assert.DoesNotContain(allow, a => a.Contains("factory") || a.Contains("npm") || a.Contains("commit") || a.Contains("Edit") || a.Contains("Write"));
-        Assert.Contains("Edit", rules["deny"]!.AsArray().Select(a => (string?)a));
+        var deny = rules["deny"]!.AsArray().Select(a => (string?)a).ToList();
+        Assert.Contains("Edit", deny);
+        // The factory's .env holds its GitHub credentials: no rule may open it, and git must not read or write around that.
+        Assert.Contains($"Read({ClaudeCli.RulePath(Paths.EnvFile!)})", deny);
+        Assert.DoesNotContain(allow, a => new[] { "cat", "head", "tail", "grep" }.Any(c => a.Contains($"({c} ")));
+        Assert.Contains("Bash(*--no-index*)", deny);
+        Assert.Contains("Bash(*--output*)", deny);
     }
 
     public static TheoryData<string, string> Failures => new()
@@ -244,6 +257,60 @@ public class DeepReviewCommandTests : CommandTestBase
         Deep(s);
         Assert.Contains("no such file", (string?)Of(s)["detail"]);
         Assert.Equal(["agent-start", "agent-stop", "note"], s.Kinds);
+    }
+
+    /// <summary>Killed with its shell, it leaves no result: asked for again, it must not be paid for again.</summary>
+    [Fact]
+    public void One_that_was_stopped_half_way_does_not_run_again()
+    {
+        var s = Board();
+        s.Job("J-001")["deepReview"] = new JsonObject { ["status"] = "running", ["round"] = 1, ["at"] = Now };
+
+        Assert.Equal("deep-review", Read(s));
+        Assert.Equal(["unfinished: it was stopped before it finished"], Deep(s).Out);
+
+        Assert.Equal(0, _claude.Runs);
+        Assert.Equal("unfinished", (string?)Of(s)["status"]);
+        Assert.Equal("approve", Read(s));
+    }
+
+    [Fact]
+    public void It_is_on_record_before_claude_starts_and_has_half_an_hour()
+    {
+        var s = Board();
+        string? during = null;
+        s.WhileUnlocked = b => during = (string?)b["jobs"]![0]!["deepReview"]!["status"];
+
+        Deep(s);
+
+        Assert.Equal(("running", TimeSpan.FromMinutes(30)), (during, _claude.Limit));
+    }
+
+    /// <summary>The job went on as unfinished meanwhile: its cost still counts, its verdict no longer does.</summary>
+    [Fact]
+    public void An_answer_that_comes_after_the_job_went_on_only_adds_its_cost()
+    {
+        var s = Board();
+        s.WhileUnlocked = b => b["jobs"]![0]!["deepReview"]!["status"] = "unfinished";
+
+        Deep(s);
+
+        Assert.Equal(("unfinished", 2.83), ((string?)Of(s)["status"], (double)s.Job("J-001")["costUsd"]!));
+    }
+
+    [Fact]
+    public void Whatever_stops_it_the_job_goes_on()
+    {
+        _claude.Throws = new UnauthorizedAccessException("denied");
+        var s = Board();
+        Deep(s);
+        Assert.Equal(("unfinished", "denied"), ((string?)Of(s)["status"], (string?)Of(s)["detail"]));
+
+        Files.Put(Path.Combine(Home, "checklist.json"), "{ not json");
+        s = Board();
+        Deep(s);
+        Assert.Contains("checklist.json cannot be read", (string?)Of(s)["detail"]);
+        Assert.Equal("approve", Read(s));
     }
 
     [Fact]

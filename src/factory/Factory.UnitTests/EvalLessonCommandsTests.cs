@@ -157,6 +157,8 @@ public class EvalLessonCommandsTests : CommandTestBase
         Assert.Equal("done", (string?)facts["deepReview"]!["status"]);
         Assert.Equal((12, "money", "A double"), (facts["checklist"]!.AsArray().Count, (string?)facts["checklist"]![11]!["name"], (string?)facts["checklist"]![11]!["lookFor"]));
         Assert.Equal(0.5, (double)facts["models"]!["sonnet"]!["costUsd"]!);
+        // Another app's name would be refused, and the evaluator could not know.
+        Assert.Equal(["tax"], facts["checklistTaken"]!.AsArray().Select(n => (string?)n));
     }
 
     [Theory]

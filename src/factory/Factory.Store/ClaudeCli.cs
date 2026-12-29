@@ -15,4 +15,12 @@ public static class ClaudeCli
             }
         return "claude";
     }
+
+    /// <summary>A Claude Code permission path: forward slashes, and '//d/...' for an absolute Windows path.</summary>
+    public static string RulePath(string path)
+    {
+        var p = Path.GetFullPath(path).Replace('\\', '/');
+        if (p.Length >= 2 && p[1] == ':' && char.IsAsciiLetter(p[0])) p = "/" + char.ToLowerInvariant(p[0]) + p[2..];
+        return "/" + p;
+    }
 }

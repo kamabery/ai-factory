@@ -74,8 +74,8 @@ public class DeepReviewTests
         var checklist = DeepReview.Schema(Items)["properties"]!["checklist"]!;
 
         Assert.Equal(["lost-input", "async"], checklist["required"]!.AsArray().Select(n => (string?)n));
-        Assert.Equal(["lost-input", "async"], checklist["properties"]!.AsObject().Select(p => p.Key));
-        Assert.False((bool)checklist["additionalProperties"]!);
+        // Each name once: the schema is on the command line.
+        Assert.Equal(["result", "read"], checklist["additionalProperties"]!["properties"]!.AsObject().Select(p => p.Key));
     }
 
     [Fact]

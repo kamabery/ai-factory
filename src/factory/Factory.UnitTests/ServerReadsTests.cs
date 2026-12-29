@@ -111,6 +111,15 @@ public class ServerReadsTests : ServerTestBase
         Assert.False((bool)o["items"]!.AsArray().Single(i => (string?)i!["name"] == "async")!["on"]!);
     }
 
+    [Fact]
+    public void A_checklist_that_cannot_be_read_is_an_error_not_an_empty_list()
+    {
+        Files.Put(Path.Combine(Home, "checklist.json"), "{ not json");
+
+        Assert.Equal(500, Reads.Checklist().Status);
+        Assert.Contains("cannot be read", Reads.Checklist().Body);
+    }
+
     [Theory]
     [InlineData("""{"action":"add","name":"money","text":"A double","app":"o/r","reason":"it rounds"}""", "checklist|add|money|-Text|A double|-App|o/r|-Reason|it rounds")]
     [InlineData("""{"action":"add","name":"money","text":"A double","app":"","reason":null}""", "checklist|add|money|-Text|A double")]

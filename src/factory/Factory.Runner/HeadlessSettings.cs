@@ -1,4 +1,5 @@
 using System.Text.Json.Nodes;
+using Factory.Store;
 
 namespace Factory.Runner;
 
@@ -78,13 +79,7 @@ public static class HeadlessSettings
         },
     };
 
-    /// <summary>A Claude Code permission path: forward slashes, and '//d/...' for an absolute Windows path.</summary>
-    public static string RulePath(string path)
-    {
-        var p = Slashes(Path.GetFullPath(path));
-        if (p.Length >= 2 && p[1] == ':' && char.IsAsciiLetter(p[0])) p = "/" + char.ToLowerInvariant(p[0]) + p[2..];
-        return "/" + p;
-    }
+    public static string RulePath(string path) => ClaudeCli.RulePath(path);
 
     private static string Slashes(string path) => path.Replace('\\', '/');
 

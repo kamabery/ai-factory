@@ -1,5 +1,6 @@
 using System.Text.Json.Nodes;
 using Factory.Core;
+using Factory.Store;
 
 namespace Factory.Cli;
 
@@ -9,8 +10,9 @@ public static class DeepReviewClaude
     /// <summary>What one review may cost (spec 44, S8).</summary>
     private const string BudgetUsd = "3";
 
+    /// <summary>What it may look at beyond Read, Grep and Glob, which the deny on .env covers: nothing here prints a file by its path.</summary>
     private static readonly string[] Reads =
-        ["git status*", "git diff*", "git log*", "git show*", "git rev-parse*", "git ls-files*", "ls*", "cat *", "head *", "tail *", "wc *", "grep *", "pwd"];
+        ["git status*", "git diff*", "git log*", "git show*", "git rev-parse*", "git ls-files*", "ls*", "wc *", "pwd"];
 
     /// <summary>What the orchestrator's own session leaves in its shell. This claude must not take that session for its own.</summary>
     private static readonly string[] ParentSession =
@@ -27,12 +29,15 @@ public static class DeepReviewClaude
         return env;
     }
 
-    public static JsonObject Settings() => new()
+    /// <param name="envFile">The factory's .env, which holds its GitHub credentials.</param>
+    public static JsonObject Settings(string? envFile) => new()
     {
         ["permissions"] = new JsonObject
         {
             ["allow"] = new JsonArray([.. Reads.Select(c => (JsonNode)$"Bash({c})")]),
-            ["deny"] = new JsonArray("Edit", "Write", "Bash(printenv*)", "Bash(env*)"),
+            // git diff --no-index prints any file, and --output writes one.
+            ["deny"] = new JsonArray([.. new[] { "Edit", "Write", "Bash(printenv*)", "Bash(env*)", "Bash(*--no-index*)", "Bash(*--output*)" }
+                .Concat(envFile is null ? [] : [$"Read({ClaudeCli.RulePath(envFile)})"]).Select(r => (JsonNode)r)]),
         },
     };
 

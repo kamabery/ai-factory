@@ -121,6 +121,10 @@ starts the next pass like any review (43, L1), and does not run on that pass (S8
   $0.81 each. It also blocked J-065, the clean job, on a delete that goes on after the user has left the page. Not reproduced: a missed bug or a false alarm.
 - The built command, run for real on J-068, first lost a complete answer: the skill can run in an agent of its own, which hands the answer in and stops,
   and then claude's result line has none. The CLI now takes the last answer handed in.
+- `/code-review medium` on this branch, with the checklist, found ten things and all were fixed: a deep finding that an extra round could drop, a killed
+  review paid for twice and one that hangs, two checklist changes at once, a failed poll that closed an open form, a command line that grew with the list
+  (now at most 40 items), a review that could have read `.env`, a damaged `checklist.json` taken for an empty one, a proposal number used twice, a filter
+  left on after its last item went, and a name another app had already taken.
 
 ## Still to check
 

@@ -355,6 +355,9 @@ public sealed class PluginTests
         Assert.Contains("`timeout`", step);
         Assert.Contains("review-deep.md", File.ReadAllText(Plugin("agents", "code-reviewer.md")));
         Assert.DoesNotContain("F checklist", skill);
+        // It runs once, so its findings are followed by its own round, however many rounds started since.
+        Assert.Equal(2, skill.Split("`<job>/round-<deepReview.round>/review-deep.md`").Length - 1);
+        Assert.DoesNotContain("round-<round-1>/review-deep.md", skill);
     }
 
     [Fact]
@@ -364,6 +367,7 @@ public sealed class PluginTests
         Assert.Contains("## Checklist", agent);
         Assert.Contains("Why:", agent);
         Assert.Contains("round-*/review-deep.md", agent);
+        Assert.Contains("checklistTaken", agent);
 
         // The template's own examples are read as it says they are.
         var (advice, skipped) = Factory.Core.ChecklistAdviceText.Read(Template("eval.md"));

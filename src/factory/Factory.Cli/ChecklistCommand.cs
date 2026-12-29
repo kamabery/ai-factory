@@ -11,11 +11,24 @@ namespace Factory.Cli;
 /// <c>checklist</c> (contract, "The checklist"): prints what the deep review must never skip, and makes the person's changes to it;
 /// <c>checklist record &lt;id&gt; -File &lt;eval.md&gt;</c> takes an evaluation's, whose rewords and removals wait for a human. Each change leaves an event.
 /// </summary>
-public sealed class ChecklistCommand(IFactoryPaths paths, IFileStore files, IOptions<FactoryOptions> options, TimeProvider clock) : ICommand
+public sealed class ChecklistCommand(IFactoryPaths paths, IFileStore files, IBoardMutex mutex, IOptions<FactoryOptions> options, TimeProvider clock) : ICommand
 {
+    private const int LockSeconds = 30;
+
     public string Name => "checklist";
 
+    /// <summary>
+    /// A database board takes no lock, and two commands at once would each write the whole file: the machine's lock is held here,
+    /// on every backend (a files board holds it already, and a thread may take it twice).
+    /// </summary>
     public CommandResult Run(CommandArgs args, IBoardSession session)
+    {
+        if (!mutex.Enter(LockSeconds)) throw new FactoryException($"board lock refused: another factory has held the board for over {LockSeconds} s");
+        try { return Change(args, session); }
+        finally { mutex.Exit(); }
+    }
+
+    private CommandResult Change(CommandArgs args, IBoardSession session)
     {
         var list = ChecklistFile.Read(paths, files);
         var (action, name) = (args.Arg(1).ToLowerInvariant(), args.Arg(2));
@@ -53,7 +66,7 @@ public sealed class ChecklistCommand(IFactoryPaths paths, IFileStore files, IOpt
             default:
                 throw new FactoryException($"checklist refused: unknown action '{action}' (add, reword, on, off, remove, accept, reject or record)");
         }
-        ChecklistFile.Write(paths, files, list);
+        Save(list, session);
         Tell(session, null, reason is null ? done : $"{done}: {reason}");
         return CommandResult.Ok();
     }
@@ -82,9 +95,16 @@ public sealed class ChecklistCommand(IFactoryPaths paths, IFileStore files, IOpt
             }
             catch (FactoryException e) { skipped.Add(e.Message); }
         }
-        if (done.Count > 0) ChecklistFile.Write(paths, files, list);
+        if (done.Count > 0) Save(list, session);
         foreach (var (what, why) in done) Tell(session, j.Id, $"{what} by {j.Id}: {why}");
         return CommandResult.Ok([.. done.Select(d => d.What), .. skipped.Select(s => $"skipped: {s}")]);
+    }
+
+    /// <summary>The board is saved with it, unchanged: with shared state, only a changed board makes another machine fetch the files.</summary>
+    private void Save(Checklist list, IBoardSession session)
+    {
+        session.Save();
+        ChecklistFile.Write(paths, files, list);
     }
 
     private void Tell(IBoardSession session, string? job, string detail) => session.AddEvent(job is null

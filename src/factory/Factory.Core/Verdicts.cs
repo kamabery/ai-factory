@@ -65,7 +65,8 @@ public static partial class Verdicts
         }
         if (changes.Count == 0 && deepReviews && !job.IsBootstrap)
         {
-            if (job.Node["deepReview"] is not JsonObject deep) return [];
+            // One still marked running was killed: the command says so on the job, and does not run it again.
+            if (job.Node["deepReview"] is not JsonObject deep || PsJsonReader.Is(PsJsonReader.Str(deep["status"]), "running")) return [];
             // It ran once, in the round it names: a later round is the code reviewer's to check.
             if (PsJsonReader.Int(deep["round"]) == job.Round && PsJsonReader.Is(PsJsonReader.Str(deep["verdict"]), "CHANGES")) changes.Add(Deep);
         }

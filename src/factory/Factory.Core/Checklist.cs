@@ -12,19 +12,28 @@ namespace Factory.Core;
 public sealed partial class Checklist
 {
     public const int MaxLine = 300;
+
+    /// <summary>Every item is on the deep review's command line, which Windows caps, and is one more thing a review must answer.</summary>
+    public const int MaxItems = 40;
     private const int MaxName = 40;
 
     /// <summary>The added items, and the standard ones that were changed.</summary>
     private readonly List<ChecklistItem> _changed = [];
     private readonly List<ChecklistProposal> _proposals = [];
 
-    /// <summary>The state file's text; nothing added when there is none or it cannot be read.</summary>
+    /// <summary>The highest proposal number ever given. A decided one's is not used again: a page may still show it.</summary>
+    private int _last;
+
+    /// <summary>The state file's text; nothing added when there is none. One that cannot be read is refused, or the next change would write over it.</summary>
     public static Checklist Parse(string? json)
     {
         var c = new Checklist();
-        JsonObject? o;
-        try { o = string.IsNullOrWhiteSpace(json) ? null : JsonNode.Parse(json) as JsonObject; }
-        catch (JsonException) { o = null; }
+        JsonObject? o = null;
+        if (!string.IsNullOrWhiteSpace(json))
+        {
+            try { o = JsonNode.Parse(json) as JsonObject ?? throw new JsonException("it is not an object"); }
+            catch (JsonException e) { throw new FactoryException($"checklist refused: checklist.json cannot be read, so nothing was changed; repair or restore it ({e.Message})"); }
+        }
         foreach (var i in (o?["items"] as JsonArray ?? []).OfType<JsonObject>())
         {
             var name = PsJsonReader.Text(i["name"]);
@@ -34,6 +43,8 @@ public sealed partial class Checklist
         foreach (var p in (o?["proposals"] as JsonArray ?? []).OfType<JsonObject>())
             c._proposals.Add(new(PsJsonReader.Text(p["id"]), PsJsonReader.Text(p["change"]), PsJsonReader.Text(p["name"]), PsJsonReader.Str(p["lookFor"]),
                 PsJsonReader.Text(p["reason"]), PsJsonReader.Text(p["by"]), PsJsonReader.Text(p["at"])));
+        c._last = c._proposals.Select(p => int.TryParse(p.Id.AsSpan(2), NumberStyles.None, CultureInfo.InvariantCulture, out var n) ? n : 0)
+            .Append(o?["lastProposal"] is JsonValue last ? (int)PsJsonReader.Number(last) : 0).Max();
         return c;
     }
 
@@ -53,6 +64,7 @@ public sealed partial class Checklist
             throw new FactoryException($"checklist refused: '{item.Name}' is not a checklist name (lower case words joined by -, at most {MaxName} characters)");
         if (item.App is not null && !AppPattern().IsMatch(item.App)) throw new FactoryException($"checklist refused: '{item.App}' is not an app (owner/name)");
         if (Items.Any(i => i.Name == item.Name)) throw new FactoryException($"checklist refused: {item.Name} is already on the checklist");
+        if (Items.Count >= MaxItems) throw new FactoryException($"checklist refused: the checklist has {MaxItems} items, and that is the most one review can be given; remove one first");
         _changed.Add(item with { LookFor = Line(item.LookFor), On = true, Standard = false });
     }
 
@@ -78,9 +90,9 @@ public sealed partial class Checklist
     public string Propose(ChecklistAdvice advice, string by, string at)
     {
         Find(advice.Name);
-        var n = _proposals.Select(p => int.TryParse(p.Id.AsSpan(2), NumberStyles.None, CultureInfo.InvariantCulture, out var i) ? i : 0).DefaultIfEmpty().Max() + 1;
-        var id = $"C-{n}";
-        _proposals.Add(new(id, advice.Change, advice.Name, advice.LookFor is { } line ? Line(line) : null, advice.Why, by, at));
+        var line = advice.LookFor is { } text ? Line(text) : null;
+        var id = $"C-{++_last}";
+        _proposals.Add(new(id, advice.Change, advice.Name, line, advice.Why, by, at));
         return id;
     }
 
@@ -106,6 +118,7 @@ public sealed partial class Checklist
     {
         ["items"] = new JsonArray([.. _changed.Select(Json)]),
         ["proposals"] = ProposalsJson(),
+        ["lastProposal"] = _last,
     }, Environment.NewLine);
 
     /// <summary>The whole list as the dashboard reads it: every item, on or off, with <c>standard</c>.</summary>

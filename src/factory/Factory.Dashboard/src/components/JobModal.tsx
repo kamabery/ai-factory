@@ -76,7 +76,7 @@ const VERDICT: Record<string, string> = { PASS: 'passed', CHANGES: 'asked for ch
 
 /** The deep review (spec 44): it runs once, so its round is told when a later one is on. */
 const deepText = (d: NonNullable<Job['deepReview']>) =>
-  d.status === 'done' ? `${VERDICT[d.verdict ?? ''] ?? d.verdict} in round ${d.round}` : `${d.status === 'skipped' ? 'skipped' : 'did not finish'}: ${d.detail}`
+  d.status === 'done' ? `${VERDICT[d.verdict ?? ''] ?? d.verdict} in round ${d.round}` : d.status === 'running' ? 'running' : `${d.status === 'skipped' ? 'skipped' : 'did not finish'}: ${d.detail}`
 
 /** The reviews of the last round, the final checks, and what it cost. */
 function Facts({ j }: { j: Job }) {

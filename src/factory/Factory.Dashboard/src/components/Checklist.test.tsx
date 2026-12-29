@@ -114,6 +114,37 @@ describe('the Checklist tab', () => {
     expect(writes(calls).at(-1)!.body).toEqual({ action: 'add', name: 'async', text: 'x', app: 'sim/new', reason: 'why' })
   })
 
+  it('a poll that fails keeps the list and what is being typed; with nothing yet it says so', async () => {
+    let down = false
+    await openTab({ 'GET /api/checklist': () => (down ? undefined : list()) })
+    fireEvent.click(within('query-cost', '[data-edit]')!)
+    const look = await find('[data-item="query-cost"] [name="text"]')
+    fireEvent.change(look, { target: { value: 'half typed' } })
+    down = true
+    await new Promise((r) => setTimeout(r, 3500))
+    expect(within('query-cost', '[name="text"]')).toHaveValue('half typed')
+  }, 10_000)
+
+  it('a list that cannot be read says so, and does not look empty', async () => {
+    fakeServer({ 'GET /api/checklist': undefined })
+    const { $ } = renderApp()
+    fireEvent.click(await find('#views [data-view="checklist"]'))
+    await waitFor(() => expect($('#checklist')).toHaveTextContent('The checklist cannot be read'))
+    expect($('[data-add]')).toBeNull()
+  })
+
+  it('removing the last item of the filtered app shows every item again', async () => {
+    let gone = false
+    const { $, $$ } = await openTab({
+      'GET /api/checklist': () => ({ ...list(), items: list().items.filter((i) => !gone || i.name !== 'money') }),
+      'POST /api/checklist': () => { gone = true; return { ok: true, message: '' } },
+    })
+    fireEvent.change($('[data-filter]')!, { target: { value: 'sim/shop' } })
+    fireEvent.click(within('money', '[data-remove]')!)
+    await waitFor(() => expect($$('[data-item]').map((e) => e.dataset.item)).toEqual(['async', 'query-cost', 'link-bar', 'tax']))
+    expect($('[data-filter]')).toHaveValue('')
+  })
+
   it('a refused switch says why', async () => {
     const { $ } = await openTab({ 'POST /api/checklist': { ok: false, message: 'the board is busy' } })
     fireEvent.click(within('async', '[role="switch"]')!)
@@ -139,5 +170,13 @@ describe('the deep review on a card and in the job window', () => {
     expect($('[data-card="J-3"] [data-deep]')).toHaveAttribute('title', 'Reached maximum budget ($3)')
     fireEvent.click($('[data-card="J-3"]')!)
     expect(await find('[data-review-fact="deep"]')).toHaveTextContent('deep: did not finish: Reached maximum budget ($3)')
+  })
+
+  it('says that it is running, and marks nothing on the card yet', async () => {
+    fakeServer({}, { jobs: [job('J-1', 'review', { reviews, deepReview: { status: 'running', round: 1, verdict: null, detail: null } })], ideas: [] })
+    const { $ } = renderApp()
+    fireEvent.click(await find('[data-card="J-1"]'))
+    expect(await find('[data-review-fact="deep"]')).toHaveTextContent(/^deep: running$/)
+    expect($('[data-card="J-1"] [data-deep]')).toBeNull()
   })
 })

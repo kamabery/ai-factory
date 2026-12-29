@@ -61,6 +61,8 @@ prints `build`, and you go back to step 1 with the new `round`. The CLI counts t
 count them, and never stop early because a finding came back.
 
 1. **Build.** Run the **builder** agent with: `<job>/spec.md`; every `<job>/rework-*.md`; `<job>/deploy-fix-<round>.md` if it exists; `<job>/pass-<round>.md` if it exists;
+   `<job>/round-<deepReview.round>/review-deep.md` if `F status -Json` shows the job with a `deepReview` from an earlier round and the file exists (it ran
+   once, so it stays in the round it ran in);
    `<job>/round-<round-1>/review-*.md`, and `<job>/round-<round-1>/sre.md` and `<job>/round-<round-1>/decision.md` if they exist, if round > 1; `<job>/round-<round-1>/build.md` if round > 1; `<job>/prototype/` if it exists; the template `<templates>/build.md`; the output
    path `<job>/round-<round>/build.md`; the job id. If `F status -Json` shows the job with a
    `baseMoved` (`{ by, sha }`), also tell the builder "base moved: <by> merged at <sha>", so it writes
@@ -79,7 +81,8 @@ count them, and never stop early because a finding came back.
    `security-reviewer`, `code-reviewer`, `ux-reviewer`, `ui-reviewer`. Give each `<job>/spec.md`,
    `<job>/round-<round>/build.md`, the template `<templates>/review.md`, and its output path
    `<job>/round-<round>/review-<role>.md`; give the `ui-reviewer` `<job>/prototype/` if it exists too. If round > 1,
-   also give each its own last review, `<job>/round-<round-1>/review-<role>.md` if it exists, the `code-reviewer` `<job>/round-<round-1>/review-deep.md` if it exists, every `<job>/rework-*.md`, and the `ui-reviewer`
+   also give each its own last review, `<job>/round-<round-1>/review-<role>.md` if it exists, the `code-reviewer` `<job>/round-<deepReview.round>/review-deep.md` if `F status -Json` shows the job with a
+   `deepReview` from an earlier round and the file exists, every `<job>/rework-*.md`, and the `ui-reviewer`
    `<job>/round-<round-1>/review-ui-preview.md` if it exists.
    If `<job>/spec.md` has a `- Design:` line and the job is no bootstrap, wait for all four, then run the **ui-reviewer** once more in mode `local`
    (spec 43) with `<job>/spec.md`, `<job>/round-<round>/build.md`, `<job>/prototype/` if it exists, the template `<templates>/review.md`, the output path

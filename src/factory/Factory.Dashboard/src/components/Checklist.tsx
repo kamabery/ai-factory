@@ -18,7 +18,12 @@ type Proposal = { id: string; change: string; name: string; lookFor?: string | n
 type List = { items: Item[]; proposals: Proposal[] }
 
 const KEY = ['checklist']
-const readList = async () => (await getJson<List>('/api/checklist')) ?? { items: [], proposals: [] }
+/** A failed read throws, so the query keeps the list it had: an empty one would take an open form away with its row. */
+const readList = async () => {
+  const list = await getJson<List>('/api/checklist')
+  if (!list) throw new Error('the checklist cannot be read')
+  return list
+}
 
 /** The evaluations' rewords and removals that wait on the human, for the menu item. */
 export function useChecklistWaiting(): number {
@@ -154,12 +159,20 @@ function ItemRow({ i }: { i: Item }) {
 
 export function Checklist() {
   const { board } = useData()
-  const { items, proposals } = useQuery({ queryKey: KEY, queryFn: readList, refetchInterval: VIEW_POLL_MS }).data ?? { items: [], proposals: [] }
-  const [app, setApp] = useState('')
+  const { data, isError } = useQuery({ queryKey: KEY, queryFn: readList, refetchInterval: VIEW_POLL_MS })
+  const { items, proposals } = data ?? { items: [], proposals: [] }
+  const [chosen, setApp] = useState('')
   const [adding, setAdding] = useState(false)
   const own = [...new Set(items.flatMap((i) => i.app ?? []))].sort()
   const targets = [...new Set([...own, ...board.jobs.flatMap((j) => j.target ?? [])])].sort()
+  // The last item of the app that was chosen may have gone, and its option with it.
+  const app = own.includes(chosen) ? chosen : ''
   const lead = 'text-content-muted'
+  if (isError && !data) return (
+    <main id="checklist" className="mx-auto max-w-[1080px] px-4 py-5">
+      <p role="alert">The checklist cannot be read. <span className={lead}>Run <code>factory checklist</code> to see why; this page tries again by itself.</span></p>
+    </main>
+  )
   return (
     <main id="checklist" className="mx-auto grid max-w-[1080px] gap-6 px-4 py-5">
       {proposals.length > 0 && (

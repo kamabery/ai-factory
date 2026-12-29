@@ -41,11 +41,17 @@ public sealed record DeepReview(IReadOnlyList<DeepFinding> Findings, IReadOnlyLi
                 ["item"] = Text("The checklist item it falls under, or an empty string"),
             }),
         },
-        ["checklist"] = Obj(new JsonObject([.. items.Select(i => KeyValuePair.Create<string, JsonNode?>(i.Name, Obj(new()
+        // Each name once, and what it means is in the checklist file: this is on claude's command line, which Windows caps.
+        ["checklist"] = new JsonObject
         {
-            ["result"] = OneOf(Results, i.LookFor),
-            ["read"] = Text("What was read to answer it"),
-        })))])),
+            ["type"] = "object", ["description"] = "One answer for each item of the checklist, by its name",
+            ["required"] = new JsonArray([.. items.Select(i => (JsonNode)i.Name)]),
+            ["additionalProperties"] = Obj(new()
+            {
+                ["result"] = OneOf(Results, "Whether the item was looked at, does not apply, or failed"),
+                ["read"] = Text("What was read to answer it"),
+            }),
+        },
     });
 
     /// <summary>The answer, or a refusal that says what is wrong with it.</summary>

@@ -38,7 +38,7 @@ Write only `eval.md` in the job folder, once, when you are done, following the t
    `add` an item for a kind of defect that a reviewer, the preview or a person found late and no item covers; `reword` one that raised noise or was
    read too narrowly; `remove` one that never earns its place. Write it exactly as the template shows, one bullet each. `Why:` is required: name the
    job, the defect and the file that shows it, and what the change would have caught or saved. Without a reason it is dropped. An addition takes effect
-   by itself, so add only a kind of defect, never this job's one bug, and only for `every app` when it can happen in any of them.
+   by itself, but not under a name in `checklistTaken` (another app's item, or one that is off): choose another. Add only a kind of defect, never this job's one bug, and only for `every app` when it can happen in any of them.
 6. Say what you could not tell. You have not used the product, so never write that it works, only what the evidence shows.
 
 Be specific and short: name the file, test or report behind each finding. Do not praise. Write "None." under a heading with nothing

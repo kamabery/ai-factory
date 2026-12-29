@@ -31,7 +31,11 @@ public sealed partial class ReadsApi(IFactoryCalls factory, IFactoryPaths paths,
     public Reply Evals() => Reply.Data(NewestFirst(Path.Combine(paths.Home, "evals")));
 
     /// <summary>What the deep review must never skip: every item, on or off, and the proposals that wait for a human.</summary>
-    public Reply Checklist() => Reply.Data(Core.Checklist.Parse(files.ReadText(Path.Combine(paths.Home, "checklist.json"))).View());
+    public Reply Checklist()
+    {
+        try { return Reply.Data(Core.Checklist.Parse(files.ReadText(Path.Combine(paths.Home, "checklist.json"))).View()); }
+        catch (FactoryException e) { return Reply.Error(500, e.Message); }
+    }
 
     /// <summary>One change to it, as the command's. <c>record</c> is the runner's: it reads a file of this machine.</summary>
     public Reply ChangeChecklist(string body)

@@ -973,8 +973,8 @@ The four reviewers ask whether the change meets its spec. The deep review asks w
 - **When.** `read-reviews` prints `deep-review` in place of the next stage and moves nothing. The orchestrator runs `deep-review <id>`, then
   `read-reviews <id>` again. `deepReview` on the job says it has run: a later round, a rework included, does not run it again.
 - **How.** `deep-review` starts a claude of its own in the work directory, on the run mode's provider: Sonnet, `/code-review medium` on
-  `refs/remotes/factory/base...HEAD`, no more than $3 (`--max-budget-usd`), read-only (Read, Grep, Glob, and Bash for `git` reads and the plain
-  read commands), with none of the person's own settings or MCP servers. Its output is held to a JSON schema (`--json-schema`): each finding's
+  `refs/remotes/factory/base...HEAD`, no more than $3 (`--max-budget-usd`) and 30 minutes, read-only (Read, Grep, Glob, and Bash for `git` reads and
+  listings; never the factory's `.env`), with none of the person's own settings or MCP servers. Its output is held to a JSON schema (`--json-schema`): each finding's
   file, line, summary, scenario, fix, `causedByDiff`, `normalUse` and `effect`, and one answer for **every** checklist item.
 - **The verdict is the CLI's, not the model's.** A finding blocks only when the diff caused it, one person using the app normally can hit it, and
   its `effect` is `loses-data`, `stuck`, `other-persons-data` or `spec-not-met`. Going on working while a request still runs is normal use; a
@@ -983,9 +983,12 @@ The four reviewers ask whether the change meets its spec. The deep review asks w
   looked at, not applicable or failed, and what was read) and `## Template gaps`, the findings, Notes too, in a
   [template-sourced](#build-checks) file, which `lesson` collects. `deepReview` on the job, the claude's cost added to the job's, an
   `agent-start` and an `agent-stop` for `deep-reviewer`, and its log, `deep-review.jsonl`.
-- **When it does not finish** (the cap, a usage limit, an error, an answer that leaves out a checklist item) the job carries on: `deepReview.status`
+- **When it does not finish** (the cap, the time limit, a usage limit, any error, an answer that leaves out a checklist item) the job carries on: `deepReview.status`
   is `unfinished` with the reason as `detail`, the card says so, and it adds the note `the deep review did not finish: <reason>`.
-- **After `CHANGES`** the builder gets review-deep.md with the other reviews, and the `code-reviewer` checks that each of its findings is fixed.
+  The job is marked `running` before the claude starts. Found so on the next `deep-review`, it was killed: it becomes `unfinished` and is not paid
+  for again. An answer that still comes after that only adds its cost.
+- **After `CHANGES`** the builder and the `code-reviewer`, in every later round, get the review-deep.md of the round in `deepReview.round`, and the
+  `code-reviewer` checks that each of its findings is fixed.
 
 ### A decision for the human
 
@@ -1268,8 +1271,14 @@ at most 40 characters), one line saying what to look for (at most 300), and the 
 
 ```json
 { "items": [ { "name": "money", "lookFor": "...", "app": "kamabery/shop" | null, "on": true, "by": "human" | "J-071", "reason": "...", "at": "..." } ],
-  "proposals": [ { "id": "C-1", "change": "reword" | "remove", "name": "async", "lookFor": "..." | null, "reason": "...", "by": "J-071", "at": "..." } ] }
+  "proposals": [ { "id": "C-1", "change": "reword" | "remove", "name": "async", "lookFor": "..." | null, "reason": "...", "by": "J-071", "at": "..." } ],
+  "lastProposal": 1 }
 ```
+
+`lastProposal` is the highest number given, so a decided proposal's id is never used again. A `checklist.json` that cannot be read is refused by every
+command and shown as an error on the tab, never taken for an empty list. The list holds at most 40 items, the standard ones included: each is on the
+deep review's command line. A change is made under the machine's board lock on every backend, and saves the board, so that another machine
+sharing the state fetches the file.
 
 | Command | What it does |
 | --- | --- |
@@ -1280,7 +1289,7 @@ at most 40 characters), one line saying what to look for (at most 300), and the 
 | `checklist accept\|reject <C-n>` | a proposal; accepting the removal of a standard item turns it off |
 | `checklist record <J-NNN> -File <eval.md>` | the runner, after an evaluation: its `## Checklist` section |
 
-**The evaluations manage it.** `eval-facts.json` holds the job's list, and `eval.md` ends its recommendations in `## Checklist`, one bullet each, or "None.":
+**The evaluations manage it.** `eval-facts.json` holds the job's list and the names it may not use (`checklistTaken`: another app's, or off), and `eval.md` ends its recommendations in `## Checklist`, one bullet each, or "None.":
 
 ```
 - add `name` (this app): <what to look for>. Why: <the job, the defect, who missed it, and what this would have caught>
@@ -1425,7 +1434,7 @@ those lines and nothing else; if one is missing or malformed, the script treats 
   `ready` or `blocked` job carries one. A `usage-limit` flag also has `"stage"` (the Building stage
   claude stopped in), `"session"` (claude's `session_id`) and, when known, `"resetsAt"` (ISO time the limit resets;
   spec 38). `set-stage` leaves out a time that is not ahead of now, so a stale one can never resume a job in a loop.
-- `deepReview` is absent until the job's [deep review](#the-deep-review-spec-44), then `{ "status": "done" | "unfinished" | "skipped", "round": 2,
+- `deepReview` is absent until the job's [deep review](#the-deep-review-spec-44), then `{ "status": "running" | "done" | "unfinished" | "skipped", "round": 2,
   "verdict": "PASS" | "CHANGES" | null, "detail": "<why it did not finish or was skipped>" | null, "costUsd": 0.83, "at": "..." }`.
 - `passFrom` is the round the job's [passes](#passes) count from, set by `rework`; absent means 1.
 - `deployFixes` is the number of rounds started by `deploy-fix` since the last rework; absent means 0. It has no limit of its own.

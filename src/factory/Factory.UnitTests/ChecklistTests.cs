@@ -16,7 +16,6 @@ public class ChecklistTests
     [Theory]
     [InlineData(null)]
     [InlineData("")]
-    [InlineData("{ not json")]
     public void With_nothing_added_it_is_the_eleven_standard_items(string? json)
     {
         var c = Checklist.Parse(json);
@@ -152,6 +151,43 @@ public class ChecklistTests
         c.Reject("C-1");
 
         Assert.Equal("C-3", c.Propose(new("remove", "dead-end", false, null, "noise"), "J-071", At));
+    }
+
+    /// <summary>A page that has not polled yet still shows the decided one: its Accept must not reach another.</summary>
+    [Fact]
+    public void A_decided_proposals_number_is_never_used_again()
+    {
+        var c = Checklist.Parse(null);
+        c.Propose(new("remove", "async", false, null, "noise"), "J-071", At);
+        c.Reject("C-1");
+
+        Assert.Equal("C-2", Checklist.Parse(c.ToJson()).Propose(new("remove", "keyboard", false, null, "noise"), "J-071", At));
+    }
+
+    /// <summary>Taken for empty, the next change would write over everything that was added.</summary>
+    [Theory]
+    [InlineData("{ not json")]
+    [InlineData("[]")]
+    public void A_file_that_cannot_be_read_is_refused(string json) =>
+        Assert.Contains("checklist.json cannot be read", Refusal(() => Checklist.Parse(json)));
+
+    /// <summary>Each item is part of claude's command line, which Windows caps, and of what one review must read.</summary>
+    [Fact]
+    public void It_holds_no_more_than_a_review_can_be_given()
+    {
+        var c = Checklist.Parse(null);
+        for (var i = Standard.Length; i < Checklist.MaxItems; i++) c.Add(Item($"a-name-that-is-as-long-as-one-can-be-{i}"));
+
+        Assert.Contains($"the checklist has {Checklist.MaxItems} items", Refusal(() => c.Add(Item("one-more"))));
+        var line = DeepReviewLine(c.Items);
+        Assert.True(line < 8191, $"{line} characters is too long for claude.cmd");
+    }
+
+    private static int DeepReviewLine(IReadOnlyList<ChecklistItem> items)
+    {
+        var dir = Path.Combine("C:", "Users", "someone", "code", "ai-factory", ".factory-runs", "jobs", "J-1000");
+        return Factory.Cli.DeepReviewClaude.Arguments(Path.Combine(dir, "spec.md"), Path.Combine(dir, "deep-review-checklist.md"), Path.Combine(dir, "deep-review-settings.json"), dir, items)
+            .Sum(a => a.Length + a.Count(ch => ch == '"') + 3);
     }
 
     [Fact]

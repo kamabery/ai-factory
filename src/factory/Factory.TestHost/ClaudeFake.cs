@@ -6,7 +6,7 @@ using System.Text.Json.Nodes;
 namespace Factory.TestHost;
 
 /// <summary>
-/// <c>claude [--stream] [--exit &lt;n&gt;] [--url &lt;anthropic stub&gt;] [--state &lt;dir&gt;] -- &lt;claude's args&gt;</c>: stands in for claude, so tests spend no tokens.
+/// <c>claude [--stream] [--exit &lt;n&gt;] [--url &lt;anthropic stub&gt;] [--state &lt;dir&gt;] [--hang] -- &lt;claude's args&gt;</c>: stands in for claude, so tests spend no tokens.
 /// <list type="bullet">
 /// <item>With <c>--mcp-config</c> it is an idea turn's <c>claude -p ... --output-format stream-json</c>
 /// (FACTORY_IDEA_CLAUDE_CMD; it was claude-stub.ps1): see <see cref="IdeaTurn"/>.</item>
@@ -23,6 +23,12 @@ public static class ClaudeFake
     {
         var a = FakeArgs.Parse(args);
         Console.OutputEncoding = Utf8;
+        // One that never ends, for whoever must stop it: its process id, then nothing.
+        if (a.Options.ContainsKey("hang"))
+        {
+            Console.WriteLine(Environment.ProcessId);
+            Thread.Sleep(Timeout.Infinite);
+        }
         if (a.Rest.Contains("--mcp-config"))
         {
             // A fake that breaks says why as claude would, in a result line, not as a stack trace the turn cuts to one line.
@@ -42,13 +48,13 @@ public static class ClaudeFake
     private static int DeepReview(FakeArgs fake)
     {
         var schema = JsonNode.Parse(fake.Rest[fake.Rest.ToList().IndexOf("--json-schema") + 1])!;
-        var items = schema["properties"]!["checklist"]!["properties"]!.AsObject();
+        var items = schema["properties"]!["checklist"]!["required"]!.AsArray().Select(n => (string)n!);
         Out(new JsonObject
         {
             ["type"] = "result", ["subtype"] = "success", ["is_error"] = false, ["total_cost_usd"] = 0.25, ["structured_output"] = new JsonObject
             {
                 ["findings"] = JsonNode.Parse(File.ReadAllText(fake.Get("findings")!)),
-                ["checklist"] = new JsonObject([.. items.Select(i => KeyValuePair.Create(i.Key, (JsonNode?)new JsonObject { ["result"] = "looked-at", ["read"] = "the diff" }))]),
+                ["checklist"] = new JsonObject([.. items.Select(i => KeyValuePair.Create(i, (JsonNode?)new JsonObject { ["result"] = "looked-at", ["read"] = "the diff" }))]),
             },
         });
         return 0;

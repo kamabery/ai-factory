@@ -3,7 +3,9 @@ using Factory.Cli;
 using Factory.Cli.Abstractions;
 using Factory.Core;
 using Factory.Store;
+using Factory.Store.Abstractions;
 using Microsoft.Extensions.Options;
+using NSubstitute;
 
 namespace Factory.UnitTests;
 
@@ -12,8 +14,12 @@ public class ChecklistCommandTests : CommandTestBase
 {
     private readonly FakeSession _board = FakeSession.With(Jobs.New("J-071", "done", target: "o/shop"));
 
+    private readonly IBoardMutex _mutex = Substitute.For<IBoardMutex>();
+
+    public ChecklistCommandTests() => _mutex.Enter(Arg.Any<int>()).Returns(true);
+
     private CommandResult Run(params string[] args) =>
-        new ChecklistCommand(Paths, Files, Options.Create(new FactoryOptions { WorkingDirectory = Home }), Clock).Run(Args(["checklist", .. args]), _board);
+        new ChecklistCommand(Paths, Files, _mutex, Options.Create(new FactoryOptions { WorkingDirectory = Home }), Clock).Run(Args(["checklist", .. args]), _board);
 
     private Checklist Saved() => Checklist.Parse(Files.ReadText(Path.Combine(Home, "checklist.json")));
     private string? LastEvent => (string?)_board.Events[^1]["detail"];
@@ -54,6 +60,25 @@ public class ChecklistCommandTests : CommandTestBase
         Assert.Equal("turned on money by human", LastEvent);
         Run("remove", "money");
         Assert.Equal(("removed money by human", 11), (LastEvent, Saved().Items.Count));
+    }
+
+    /// <summary>A database board takes no lock, and in azure only a changed board makes another machine pull the files.</summary>
+    [Fact]
+    public void A_change_holds_the_machines_lock_and_saves_the_board()
+    {
+        _mutex.When(m => m.Exit()).Do(_ => Assert.NotNull(Files.ReadText(Path.Combine(Home, "checklist.json"))));
+
+        Run("off", "async");
+
+        Assert.Equal(1, _board.Saves);
+        _mutex.Received(1).Enter(30);
+        _mutex.Received(1).Exit();
+
+        Assert.Throws<FactoryException>(() => Run("off", "nope"));
+        _mutex.Received(2).Exit();
+        _mutex.Enter(Arg.Any<int>()).Returns(false);
+        Assert.Contains("board lock refused", Assert.Throws<FactoryException>(() => Run("on", "async")).Message);
+        _mutex.Received(2).Exit();
     }
 
     [Fact]
