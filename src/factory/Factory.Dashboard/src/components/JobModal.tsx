@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
-import { POLL_MS, useData, useMerging } from '@/app/data'
-import { useUi } from '@/app/ui'
+import { POLL_MS, useData } from '@/app/data'
+import { useMerging, useUi } from '@/app/ui'
 import { Button } from '@/components/ui/button'
 import { control } from '@/components/ui/control'
 import { api, enc, getJson, getText } from '@/lib/api'
@@ -117,7 +117,7 @@ function JobSide({ j, files, focusRework }: { j: Job; files: string[]; focusRewo
   const notes = useOpenNotes(j, files)
   const [unticked, setUnticked] = useState<ReadonlySet<string>>(new Set())
   const { moving, move, closeModal, toast, isDirty, refresh } = useUi()
-  const merging = useMerging(j.id)
+  const merging = useMerging().has(j.id)
   const [now] = useState(() => Date.now())
   const [note, setNote] = useState('')
   const [busy, setBusy] = useState<string | null>(null)

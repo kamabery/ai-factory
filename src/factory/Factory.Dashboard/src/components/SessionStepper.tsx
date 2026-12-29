@@ -1,7 +1,6 @@
-import { useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { useData } from '@/app/data'
-import { useUi } from '@/app/ui'
+import { useMerging, useUi } from '@/app/ui'
 import { Button } from '@/components/ui/button'
 import { getText } from '@/lib/api'
 import { cn } from '@/lib/cn'
@@ -45,13 +44,9 @@ export function SessionSteps({ s, phase, reading, onRead }: { s: Session; phase:
  */
 export function PhaseInfo({ s, phase }: { s: Session; phase: Phase }) {
   const { move } = useUi()
-  const [merging, setMerging] = useState(false)
+  // From here, the board or another page.
+  const merging = useMerging().has(phase.job ?? '')
   const toMerge = (phase.name === 'scaffold' && phase.stage === 'ready') || phase.name === 'review'
-  const merge = async () => {
-    setMerging(true)
-    await move(phase.job!, 'done')
-    setMerging(false)
-  }
   return (
     <div data-phase-info className="mb-3 rounded-surface border border-border-subtle bg-surface-sunken px-3 py-2.5">
       <p data-waiting className="m-0">{waitingText(phase, s)}</p>
@@ -59,7 +54,7 @@ export function PhaseInfo({ s, phase }: { s: Session; phase: Phase }) {
         <>
           <Actions>
             {phase.pr && <a id="s-boot-pr" className={link} href={phase.pr.url} target="_blank" rel="noopener">Open PR #{phase.pr.number}</a>}
-            <Button id="s-merge-boot" disabled={merging} onClick={merge}>{merging ? 'Merging…' : 'Merge'}</Button>
+            <Button id="s-merge-boot" disabled={merging} onClick={() => move(phase.job!, 'done')}>{merging ? 'Merging…' : 'Merge'}</Button>
           </Actions>
           <p className="mt-1.5 mb-0 text-xs text-content-muted">
             Merged it on GitHub instead? The dashboard records that at its next PR sync, while it is open, and {s.kind === 'repo' ? 'its features can start then' : 'the specs start then'}.

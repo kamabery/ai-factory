@@ -112,6 +112,86 @@ describe('a job the server is merging (spec 38)', () => {
   })
 })
 
+describe('a merge on the board', () => {
+  const inDone = '[data-column="done"] [data-card="J-1"]'
+  const inReady = '[data-column="ready"] [data-card="J-1"]'
+
+  it('is in Done from the drop on, and goes back to Ready with the reason when it is refused', async () => {
+    let answer = (_: object) => {}
+    fakeServer({ 'POST /api/jobs/J-1/move': () => new Promise<object>((r) => { answer = r }) }, { jobs: [job('J-1', 'ready')], ideas: [] })
+    const { $ } = renderApp()
+    fireEvent.click(await find('[data-card="J-1"] [data-merge]'))
+    await waitFor(() => expect($(`${inDone} [data-merging]`)).toHaveTextContent('Merging…'), { timeout: 300 })
+    expect($(inReady)).toBeNull()
+    expect($(`${inDone} [data-ready-bar]`)).toBeNull()
+
+    answer({ ok: false, message: 'merge blocked: the board is busy' })
+    await waitFor(() => expect($(`${inReady} [data-flag-detail]`)).toHaveTextContent('merge blocked: the board is busy'))
+    expect($(`${inReady} [data-merge]`)).toBeEnabled()
+  })
+
+  it('shows what this try was refused for, not an older flag, until the job or its base changes', async () => {
+    const state = { jobs: [job('J-1', 'ready', { base: 'J-0', flag: { reason: 'decision', detail: 'An old question?' } }), job('J-0', 'build')], ideas: [] }
+    fakeServer({ 'GET /state/board.json': () => state, 'POST /api/jobs/J-1/move': { ok: false, message: 'merge refused: J-0 is not merged' } })
+    const { $ } = renderApp()
+    fireEvent.click(await find(`${inReady} [data-merge]`))
+    await waitFor(() => expect($(`${inReady} [data-flag-detail]`)).toHaveTextContent('merge refused: J-0 is not merged'))
+    state.jobs = [state.jobs[0], job('J-0', 'done')]
+    await waitFor(() => expect($(`${inReady} [data-flag-detail]`)).toHaveTextContent('An old question?'), { timeout: 3000 })
+  })
+
+  it('shows the flag the refused merge left, which says more than the refusal', async () => {
+    const state = { jobs: [job('J-1', 'ready')], ideas: [] }
+    fakeServer({
+      'GET /state/board.json': () => state,
+      'POST /api/jobs/J-1/move': () => {
+        state.jobs = [job('J-1', 'ready', { updatedAt: '2026-11-01T13:00:00Z', flag: { reason: 'merge-blocked', detail: 'conflicts with main in a.cs' } })]
+        return { ok: false, message: 'merge blocked: conflicts with main' }
+      },
+    })
+    const { $ } = renderApp()
+    fireEvent.click(await find(`${inReady} [data-merge]`))
+    await waitFor(() => expect($(`${inReady} [data-flag-detail]`)).toHaveTextContent('conflicts with main in a.cs'))
+  })
+
+  it('does not pass through Ready when a merge someone else started ends', async () => {
+    let merging = ['J-1'], told = false, over = false
+    fakeServer({
+      'GET /api/merging': () => { if (over) { merging = []; told = true } return merging },
+      // The board that was read just before the merge ended is the last to say ready.
+      'GET /state/board.json': () => ({ jobs: [job('J-1', told ? 'done' : 'ready')], ideas: [] }),
+    })
+    const { $ } = renderApp()
+    await find(`${inDone} [data-merging]`)
+    let seenReady = false
+    const watch = new MutationObserver(() => { seenReady ||= !!$(inReady) })
+    watch.observe(document.body, { childList: true, subtree: true })
+    over = true
+    await waitFor(() => expect($(`${inDone} [data-merging]`)).toBeNull(), { timeout: 4000 })
+    await waitFor(() => expect($(inDone)).not.toBeNull())
+    watch.disconnect()
+    expect(seenReady).toBe(false)
+  })
+
+  it('is in Done for whoever else is looking, too', async () => {
+    fakeServer({ 'GET /api/merging': ['J-1'] }, { jobs: [job('J-1', 'ready')], ideas: [] })
+    renderApp()
+    expect(await find(`${inDone} [data-merging]`)).toHaveTextContent('Merging…')
+  })
+
+  it('says that it is tested again when another job merged first', async () => {
+    fakeServer({ 'GET /api/merging': ['J-1'] }, { jobs: [job('J-1', 'ready', { baseMoved: { by: 'J-9' } })], ideas: [] })
+    renderApp()
+    expect(await find(`${inDone} [data-merging]`)).toHaveTextContent('Merging… re-testing first, J-9 merged before it')
+  })
+
+  it('shows why a ready card was blocked', async () => {
+    fakeServer({}, { jobs: [job('J-1', 'ready', { flag: { reason: 'merge-blocked', detail: 'conflicts with main in a.cs' } })], ideas: [] })
+    renderApp()
+    expect(await find(`${inReady} [data-flag-detail]`)).toHaveTextContent('conflicts with main in a.cs')
+  })
+})
+
 describe('dragging a card', () => {
   const drag = (from: HTMLElement, to: HTMLElement) => {
     const dataTransfer = { setData: vi.fn(), effectAllowed: '' }
@@ -119,6 +199,39 @@ describe('dragging a card', () => {
     fireEvent.dragOver(to, { dataTransfer })
     fireEvent.drop(to, { dataTransfer })
   }
+
+  const inBuilding = '[data-column="building"] [data-card="J-1"]'
+  const inReady = '[data-column="ready"] [data-card="J-1"]'
+
+  it('to Building keeps the card there while the note is written, and closing without one puts it back', async () => {
+    const calls = fakeServer({}, { jobs: [job('J-1', 'ready'), job('J-2', 'build')], ideas: [] })
+    const { $ } = renderApp()
+    drag(await find(inReady), $('[data-column="building"]')!)
+    expect(await find(`${inBuilding} [data-needs-note]`)).toHaveTextContent('Write the rework note')
+    expect($(inReady)).toBeNull()
+    expect($(`${inBuilding} [data-ready-bar]`)).toBeNull()
+    fireEvent.keyDown(document.body, { key: 'Escape' })
+    expect(await find(`${inReady} [data-merge]`)).toBeEnabled()
+    expect(writes(calls)).toEqual([])
+  })
+
+  it('to Building stays there while the rework is sent, last in the queue, and a refusal puts it back and says why', async () => {
+    let answer = (_: object) => {}
+    fakeServer({ 'POST /api/jobs/J-1/move': () => new Promise<object>((r) => { answer = r }) },
+      { jobs: [job('J-1', 'ready'), job('J-2', 'build'), job('J-3', 'approved')], ideas: [] })
+    const { $, $$ } = renderApp()
+    drag(await find(inReady), $('[data-column="building"]')!)
+    fireEvent.change(await find('#rework-note'), { target: { value: 'bigger' } })
+    fireEvent.click($('#rework-btn')!)
+    expect(await find(`${inBuilding} [data-moving]`)).toHaveTextContent('Reworking…')
+    expect($$('[data-column="building"] [data-card]').map((c) => c.dataset.card)).toEqual(['J-3', 'J-1', 'J-2'])
+    answer({ ok: false, message: 'rework refused: the board is busy' })
+    await waitFor(() => expect($('#toast')).toHaveTextContent('the board is busy'))
+    // The note is still there to send again; the card goes back once it is given up.
+    expect($('#rework-note')).toHaveValue('bigger')
+    fireEvent.keyDown(document.body, { key: 'Escape' })
+    expect(await find(`${inReady} [data-flag-detail]`)).toHaveTextContent('rework refused: the board is busy')
+  })
 
   it('to Done merges a ready card, and lights the columns it may land on', async () => {
     const calls = fakeServer({}, { jobs: [job('J-1', 'ready')], ideas: [] })

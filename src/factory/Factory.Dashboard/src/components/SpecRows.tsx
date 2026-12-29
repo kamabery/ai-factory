@@ -9,7 +9,7 @@ import type { Job } from '@/lib/types'
 function SpecActions({ j, discard, session }: { j: Job; discard?: boolean; session?: string }) {
   const { move, moving, openModal, refusals } = useUi()
   const { board } = useData()
-  const refused = refusals.get(j.id)
+  const refused = refusals.get(j.id)?.text
   const baseJob = j.base ? board.jobs.find((x) => x.id === j.base) : null
   return (
     <>

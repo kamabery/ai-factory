@@ -32,6 +32,12 @@ export const blockedFromDeploy = (j: Job) => j.stage === 'blocked' && ['deploy',
 /** The pass the job is on (contract, "Passes"): its rounds since the human last started it. */
 export const passOf = (j: Job) => Math.max(1, j.round - (j.passFrom ?? 1) + 1)
 
+/** What a refused move depended on: the job, and the one it is built on. */
+export function stateOf(id: string, jobs: Job[]): string {
+  const j = jobs.find((x) => x.id === id)
+  return JSON.stringify([j?.stage, j?.round, j?.updatedAt, j?.flag, jobs.find((x) => x.id === j?.base)?.stage])
+}
+
 export const usageLimited = (j: Job) => j.flag?.reason === 'usage-limit'
 
 export const leaf = (p: string | undefined) => String(p ?? '').split(/[\\/]/).filter(Boolean).pop() ?? ''

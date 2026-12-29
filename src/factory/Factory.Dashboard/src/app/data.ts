@@ -1,6 +1,6 @@
 // The polls: the board, its events, the canary and the open idea sessions every 1.5 s, the config once. TanStack
 // Query's structural sharing keeps an unchanged file's data identical, so nothing re-renders when nothing changed.
-import { useQuery } from '@tanstack/react-query'
+import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { getJson, getText } from '@/lib/api'
 import type { Board, Canary, CanaryDue, Config, FactoryEvent, Result, SessionSummary } from '@/lib/types'
 
@@ -37,9 +37,18 @@ export function usePlatform() {
 }
 
 /** The jobs the server is merging now: their gate takes minutes, and no other write to them is taken. */
-export function useMerging(id: string): boolean {
-  const q = useQuery({ queryKey: keys.merging, queryFn: async () => (await getJson<string[]>('/api/merging')) ?? [], refetchInterval: POLL_MS })
-  return (q.data ?? []).includes(id)
+export function useServerMerging(): string[] {
+  const qc = useQueryClient()
+  return useQuery({
+    queryKey: keys.merging,
+    queryFn: async () => {
+      const now = (await getJson<string[]>('/api/merging')) ?? []
+      // One ended: the board first, or a board read before it ended would show the job in Ready for a moment.
+      if (qc.getQueryData<string[]>(keys.merging)?.some((id) => !now.includes(id))) await qc.refetchQueries({ queryKey: keys.board })
+      return now
+    },
+    refetchInterval: POLL_MS,
+  }).data ?? []
 }
 
 export function useConfig() {
