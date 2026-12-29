@@ -1,6 +1,6 @@
 # 44: Where and when the factory uses the `/code-review` skill
 
-**Status:** drafted 2026-12-28, grilled 2026-12-29 (S1 to S9), built and proven live on the board 2026-12-29 (J-071, J-072); in PR #75, not merged. **Branch:** `feature/44-when-to-use-code-review`. **Depends on:** 43 (the passes and the
+**Status:** drafted 2026-12-28, grilled 2026-12-29 (S1 to S9), built and proven live on the board 2026-12-29 (J-071, J-072), merged in PR #75. **Branch:** `feature/44-when-to-use-code-review`. **Depends on:** 43 (the passes and the
 local UI review change the same steps). "The design" below follows the decisions.
 
 ## Why
