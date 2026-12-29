@@ -64,6 +64,7 @@ public sealed class EvalMarkCommand(IFactoryPaths paths, IFileStore files, TimeP
             var e = new JsonObject { ["status"] = status, ["attempts"] = tries, ["at"] = Iso.Format(now) };
             if (why.Length > 0) e["detail"] = why;
             if (resetsAt is not null) e["resetsAt"] = resetsAt;
+            if (was["flag"] is { } flag) e["flag"] = flag.DeepClone();
             if (cost is { } usd) e["costUsd"] = PsNumber.Double(usd);
             j.Node["eval"] = e;
             session.Save();
@@ -74,6 +75,7 @@ public sealed class EvalMarkCommand(IFactoryPaths paths, IFileStore files, TimeP
     private JsonObject Facts(Job j, DateTimeOffset now)
     {
         var facts = new EvalSnapshot(paths, files).Of(j, now);
+        facts["flagged"] = (j.Node["flag"] ?? j.Node["eval"]?["flag"])?.DeepClone();
         facts["deepReview"] = j.Node["deepReview"]?.DeepClone();
         var list = ChecklistFile.Read(paths, files);
         var own = list.For(j.Target);

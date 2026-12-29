@@ -1,3 +1,4 @@
+using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json.Nodes;
 using Factory.Core;
@@ -40,22 +41,28 @@ public sealed class IssueFix(IFactoryPaths paths, IFileStore files, IGitHub gith
         return clone;
     }
 
-    /// <summary>A spec that <c>approve</c> would refuse is refused here, where the agent can still be asked again.</summary>
-    public void Check(JsonObject issue, IssueProposal proposal)
+    /// <summary>A spec that <c>approve</c> would refuse is refused here, where the agent can still be asked again. Its hash, or null when it needs none.</summary>
+    public string? Check(JsonObject issue, IssueProposal proposal)
     {
         var id = IssueList.Id(issue);
-        if (proposal.Ask is not null || proposal.Person is not null || proposal.Kind == "factory") return;
+        if (proposal.Ask is not null || proposal.Person is not null || (proposal.Kind == "factory" && IssueList.Kind(issue) == "unsure")) return null;
         var md = files.ReadText(Spec(id)) ?? throw new FactoryException("issue refused: there is no spec.md beside the proposal");
         IdeaTools.RequireSpec(Clone(id), md);
         var meta = SpecText.Meta(PsText.Lines(md));
         if (!PsJsonReader.Is(meta.Repo, Repo(issue))) throw new FactoryException($"issue refused: its spec is for '{meta.Repo}', and the fix belongs in {Repo(issue)}");
         if (meta.Gate.Count == 0) throw new FactoryException("issue refused: the spec's '## Gate' has no '- <name>: `<command>`' lines");
+        return Hash(md);
     }
+
+    private static string Hash(string md) => Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(md)));
 
     /// <summary>The approved job, through the commands an idea's spec goes through.</summary>
     public string Approve(JsonObject issue, IBoardSession session)
     {
         var id = IssueList.Id(issue);
+        // What was checked is what is approved: agents can write in the state folder.
+        if (files.ReadText(Spec(id)) is not { } md || !PsJsonReader.Is(PsJsonReader.Str(issue["proposal"]?["spec"]), Hash(md)))
+            throw new FactoryException($"issue refused: {id}'s spec changed since it was proposed; ask for changes, which writes it again");
         var idea = new NewIdeaCommand(paths, files, github, clock)
             .Run(CommandArgs.Parse(["new-idea", $"{id}: {PsJsonReader.Text(issue["title"])}", "-Target", Repo(issue)]), session).Out[0];
         var job = new AddSpecCommand(paths, files, options, clock).Run(CommandArgs.Parse(["add-spec", idea, Spec(id)]), session).Out[0];

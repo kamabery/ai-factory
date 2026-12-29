@@ -43,7 +43,12 @@ public sealed partial class IssueList
 
     public IReadOnlyList<JsonObject> Items => _issues;
 
-    public JsonObject Find(string id) => _issues.Find(i => PsJsonReader.Is(Id(i), id)) ?? throw new FactoryException($"issue refused: there is no issue {id}");
+    public JsonObject Find(string id) => Known(id) ?? throw new FactoryException($"issue refused: there is no issue {id}");
+
+    /// <summary>The issue, by its id or by that of one that was joined into it: a PR or an evaluation may still name that.</summary>
+    public JsonObject? Known(string id) => _issues.Find(i => PsJsonReader.Is(Id(i), id)) ?? _issues.Find(i => Was(i).Any(w => PsJsonReader.Is(w, id)));
+
+    private static IEnumerable<string> Was(JsonObject i) => (i["was"] as JsonArray ?? []).Select(PsJsonReader.Text);
 
     public static string Id(JsonObject i) => PsJsonReader.Text(i["id"]);
     public static string Status(JsonObject i) => PsJsonReader.Text(i["status"]);
@@ -105,18 +110,24 @@ public sealed partial class IssueList
         i["said"] = new JsonArray();
     }
 
-    /// <summary>The runner takes it: one more attempt.</summary>
-    public JsonObject Start(string id, string at)
+    /// <summary>The runner takes it: one more attempt. Null, and open again, when runners that died have used them all.</summary>
+    public JsonObject? Start(string id, string at)
     {
         var i = In(id, "start", Writing);
         var t = Try(i);
         var tries = PsJsonReader.Int(t["attempts"]);
+        if (tries >= MaxAttempts)
+        {
+            Fail(id, "the runner stopped during its last attempt", null, at);
+            return null;
+        }
         i["try"] = new JsonObject { ["attempts"] = tries + 1, ["running"] = true, ["at"] = at, ["detail"] = t["detail"]?.DeepClone(), ["costUsd"] = t["costUsd"]?.DeepClone() };
         return i;
     }
 
-    /// <summary>What the issue-fixer found. An unsure one that is the factory's goes back to open with its cause. Returns the template issue it added, if any.</summary>
-    public string? Take(string id, IssueProposal p, double? cost, string at)
+    /// <summary>What the issue-fixer found. An unsure one that is the factory's goes back to open with its cause.
+    /// <paramref name="spec"/> is the hash of the spec that was checked. Returns the template issue it added, if any.</summary>
+    public string? Take(string id, IssueProposal p, string? spec, double? cost, string at)
     {
         var i = In(id, "proposed", Writing);
         Settle(i, cost);
@@ -134,7 +145,7 @@ public sealed partial class IssueList
             if (p.Kind is not ("template" or "factory")) throw new FactoryException("issue refused: proposal.md has no '- Kind: template' or '- Kind: factory' line, and nobody knew which this is");
             i["kind"] = p.Kind;
         }
-        i["proposal"] = new JsonObject { ["fix"] = p.Fix, ["changes"] = new JsonArray([.. p.Changes.Select(c => (JsonNode)c)]), ["size"] = p.Size, ["person"] = p.Person };
+        i["proposal"] = new JsonObject { ["fix"] = p.Fix, ["changes"] = new JsonArray([.. p.Changes.Select(c => (JsonNode)c)]), ["size"] = p.Size, ["person"] = p.Person, ["spec"] = spec };
         i["status"] = Kind(i) == "factory" ? Open : Proposed;
         if (p.Templates is null || Kind(i) != "app" || i["also"] is not null) return null;
         var also = Put(new()
@@ -218,6 +229,7 @@ public sealed partial class IssueList
         if (Kind(from) != Kind(to) || !PsJsonReader.Is(App(from), App(to))) throw new FactoryException($"issue refused: {Id(from)} and {Id(to)} are not of the same kind and app");
         foreach (var j in Jobs(from)) AddJob(to, PsJsonReader.Text(j["job"]), PsJsonReader.Text(j["note"]));
         foreach (var other in _issues.Where(o => PsJsonReader.Is(PsJsonReader.Str(o["also"]), Id(from)))) other["also"] = Id(to);
+        to["was"] = new JsonArray([.. Was(to).Append(Id(from)).Concat(Was(from)).Select(w => (JsonNode)w)]);
         _issues.Remove(from);
     }
 

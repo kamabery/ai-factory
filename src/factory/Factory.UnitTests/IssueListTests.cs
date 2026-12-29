@@ -70,13 +70,13 @@ public class IssueListTests
     {
         var id = Writing();
         Assert.Contains("approve needs ISS-1 proposed, and it is writing", Refused(() => _list.Approve(id, "J-081")));
-        Assert.Null(_list.Take(id, Plan(), 0.5, At));
+        Assert.Null(_list.Take(id, Plan(), null, 0.5, At));
         Assert.Equal(("proposed", "Order them"), (Status(id), (string?)_list.Find(id)["proposal"]!["fix"]));
 
         _list.Say(id, "Keep it public", At);
         Assert.Equal(("writing", "Keep it public"), (Status(id), (string?)_list.Find(id)["said"]![0]));
         _list.Start(id, At);
-        _list.Take(id, Plan(), 0.25, At);
+        _list.Take(id, Plan(), null, 0.25, At);
         Assert.Equal(0.75, (double)_list.Find(id)["try"]!["costUsd"]!);
         _list.Approve(id, "J-081");
         Assert.Equal(("fixing", "J-081"), (Status(id), (string?)_list.Find(id)["job"]));
@@ -89,7 +89,7 @@ public class IssueListTests
     public void Not_now_leaves_it_open_with_nothing_kept_of_the_proposal()
     {
         var id = Writing();
-        _list.Take(id, Plan(), null, At);
+        _list.Take(id, Plan(), null, null, At);
         _list.Reject(id);
 
         Assert.Equal(("open", null, 0), (Status(id), _list.Find(id)["proposal"], _list.Find(id)["said"]!.AsArray().Count));
@@ -99,7 +99,7 @@ public class IssueListTests
     public void With_no_cause_found_it_asks_and_the_answer_starts_it_again()
     {
         var id = Writing("app");
-        _list.Take(id, Plan(ask: "Which page?"), null, At);
+        _list.Take(id, Plan(ask: "Which page?"), null, null, At);
         Assert.Equal(("asking", "Which page?", null), (Status(id), (string?)_list.Find(id)["ask"], _list.Find(id)["cause"]));
 
         Assert.Contains("say what should be different", Refused(() => _list.Say(id, " ", At)));
@@ -111,12 +111,12 @@ public class IssueListTests
     public void An_apps_issue_that_came_from_the_templates_adds_one_template_issue()
     {
         var id = Writing("app");
-        var also = _list.Take(id, Plan(templates: "The list loses its filter"), null, At);
+        var also = _list.Take(id, Plan(templates: "The list loses its filter"), null, null, At);
 
         Assert.Equal(("ISS-2", "template", "ISS-1"), (also, IssueList.Kind(_list.Find("ISS-2")), (string?)_list.Find("ISS-2")["by"]));
         Assert.Equal("J-068", (string?)Assert.Single(IssueList.Jobs(_list.Find("ISS-2")))["job"]);
         _list.Say(id, "Again", At);
-        Assert.Null(_list.Take(id, Plan(templates: "The list loses its filter"), null, At));
+        Assert.Null(_list.Take(id, Plan(templates: "The list loses its filter"), null, null, At));
         Assert.Equal(2, _list.Items.Count);
     }
 
@@ -124,13 +124,13 @@ public class IssueListTests
     public void An_unsure_one_is_placed_by_its_proposal_and_the_factorys_waits_for_a_human_session()
     {
         var id = Writing("unsure");
-        Assert.Contains("no '- Kind: template'", Refused(() => _list.Take(id, Plan(), null, At)));
-        _list.Take(id, Plan(kind: "factory"), null, At);
+        Assert.Contains("no '- Kind: template'", Refused(() => _list.Take(id, Plan(), null, null, At)));
+        _list.Take(id, Plan(kind: "factory"), null, null, At);
         Assert.Equal(("open", "factory", "No order"), (Status(id), IssueList.Kind(_list.Find(id)), (string?)_list.Find(id)["cause"]));
         Assert.Contains("a human session fixes", Refused(() => _list.Propose(id, At)));
 
         var other = Writing("unsure");
-        _list.Take(other, Plan(kind: "template"), null, At);
+        _list.Take(other, Plan(kind: "template"), null, null, At);
         Assert.Equal(("proposed", "template"), (Status(other), IssueList.Kind(_list.Find(other))));
     }
 
@@ -138,7 +138,7 @@ public class IssueListTests
     public void A_fix_no_job_may_make_cannot_be_approved()
     {
         var id = Writing();
-        _list.Take(id, Plan(person: "it is in .claude/"), null, At);
+        _list.Take(id, Plan(person: "it is in .claude/"), null, null, At);
 
         Assert.Equal("issue refused: no job may make ISS-1's fix: it is in .claude/", Refused(() => _list.Approve(id, "J-1")));
     }
@@ -181,7 +181,7 @@ public class IssueListTests
         Assert.Contains("is that issue", Refused(() => _list.Join("ISS-1", "ISS-1")));
         _list.Join("ISS-2", "ISS-1");
         Assert.Equal(["J-070", "J-071"], IssueList.Jobs(_list.Find("ISS-1")).Select(j => (string?)j["job"]));
-        Assert.Contains("no issue ISS-2", Refused(() => _list.Find("ISS-2")));
+        Assert.Equal(("ISS-1", 2), (IssueList.Id(_list.Find("ISS-2")), _list.Items.Count));
         Assert.Equal("ISS-4", _list.Add("x", "factory", null, null, At));
     }
 

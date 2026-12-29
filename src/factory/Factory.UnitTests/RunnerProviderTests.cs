@@ -141,6 +141,7 @@ public class RunnerProviderTests
         Assert.Contains($"Edit({HeadlessSettings.RulePath(state)}/checklist.json)", deny);
         Assert.Contains($"Edit({HeadlessSettings.RulePath(state)}/issues.json)", deny);
         Assert.Contains("Bash(factory issue*)", deny);
+        Assert.Contains($"Edit({HeadlessSettings.RulePath(state)}/issues/**)", deny);
     }
 
     // Spec 27: the SRE agent reads the live preview's container apps, and nothing else of az; Azure writes go through the

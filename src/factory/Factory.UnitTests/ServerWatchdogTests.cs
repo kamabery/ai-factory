@@ -74,6 +74,17 @@ public class ServerWatchdogTests : ServerTestBase
         Launcher.DidNotReceiveWithAnyArgs().StartDetached(default!);
     }
 
+    [Fact]
+    public void Issues_that_cannot_be_read_do_not_keep_an_approved_job_from_its_runner()
+    {
+        SetBoard(("J-001", "approved", false));
+        Files.Put(Path.Combine(Home, "issues.json"), "[");
+
+        Dog.Tick();
+
+        Launcher.Received(1).StartDetached(Arg.Is<IReadOnlyList<string>>(a => a.SequenceEqual(new[] { "runner" })));
+    }
+
     // Spec 46.
     [Theory]
     [InlineData("writing", "ISS-1", 1, 1)]

@@ -1240,7 +1240,7 @@ list, and a change is made under the machine's board lock and saves the board.
 { "issues": [ { "id": "ISS-4", "kind": "template" | "factory" | "app" | "outside" | "unsure", "app": "owner/name" | null, "title": "...", "what": "...",
     "cause": "..." | null, "belongs": "..." | null, "from": "J-068" | null, "by": "human" | "J-067", "jobs": [ { "job": "J-067", "note": "..." } ],
     "status": "open", "openedAt": "...", "again": false, "job": "J-081" | null, "fix": "<PR, words, or why it was dismissed>" | null, "also": "ISS-12" | null,
-    "said": [ "..." ], "ask": "..." | null, "proposal": { "fix": "...", "changes": [ "..." ], "size": "...", "person": "..." | null } | null,
+    "said": [ "..." ], "ask": "..." | null, "proposal": { "fix": "...", "changes": [ "..." ], "size": "...", "person": "..." | null, "spec": "<sha256>" } | null,
     "try": { "attempts": 1, "running": true, "detail": "...", "resetsAt": "...", "costUsd": 0.4 } | null } ],
   "last": 12 }
 ```
@@ -1262,7 +1262,7 @@ list, and a change is made under the machine's board lock and saves the board.
 | `issue propose <id>` · `issue say <id> -Text <words>` · `issue reject <id>` | asks for a fix; answers its question or asks for changes, which writes it again; Not now |
 | `issue approve <id>` | makes the proposal's spec an approved job on the repo it is for: the approval of a spec is this one |
 | `issue fixed <id> -Text <what fixed it>` · `issue dismiss <id> -Reason <why>` · `issue reopen <id>` | by hand |
-| `issue join <id> <into>` | they are the same: the jobs of the first go to the second, of the same kind and app, and the first goes |
+| `issue join <id> <into>` | they are the same: the jobs of the first go to the second, of the same kind and app, and the first goes; its id still finds the second (`was`) |
 | `issue import -File <json>` | an array of entries, for the one-time sort of the old lessons |
 | `issue start\|proposed\|failed\|limited <id>` | the runner's (below) |
 | `issue sync` | the server's: closes what has been fixed (below) |
@@ -1303,7 +1303,8 @@ fix, `issues/<id>/spec.md`:
 ```
 
 `issue proposed` checks both as `submit_specs` and `approve` check a spec, and refuses one that is not for the issue's repo. An `unsure` one that is the factory's
-goes back to `open` as a `factory` issue with its cause. A failure is tried once more; a usage limit is no attempt. Each deletes the clone.
+goes back to `open` as a `factory` issue with its cause. A failure is tried once more, a runner that died among them; a usage limit is no attempt. Each deletes the clone. `issue approve` refuses a spec that is
+not, by its hash, the one that was checked. The clone, and what `issue sync` asks GitHub, run with the board released.
 
 **A job on the templates repo has no preview.** It has `IaC/` and no deploy workflow of its own, so its deploy is skipped as [nothing to preview](#deploy); a
 canary proves the templates before the next new app's first deploy.

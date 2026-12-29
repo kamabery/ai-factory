@@ -42,7 +42,7 @@ Write only `eval.md` in the job folder, once, when you are done, following the t
 6. **Name the issues this job met.** An issue is wrong in what was already merged: the templates (`template`), or how the factory ran the job (`factory`), or it
    is neither's to fix, such as GitHub, Azure or Docker failing (`outside`). Look at every failed build, gate, deploy and canary in the events and reports, at each
    `## Template gaps` section, and at your own findings. This job's own bugs are not issues: its rounds or its reviewers deal with those. For a discarded job,
-   say what stopped it. `issues` in the facts lists the known ones, closed ones too: when one has the same cause, name it by its id, even when it looked
+   say what stopped it, starting from `flagged`. `issues` in the facts lists the known ones, closed ones too: when one has the same cause, name it by its id, even when it looked
    different here, since a second entry hides how often it happens. Else write a new one, which a person must understand without having seen this job. One
    entry per cause; one that a report already says is fixed in the templates' own repo is not new. Write `## Issues` exactly as the template shows, or "None.".
 7. Say what you could not tell. You have not used the product, so never write that it works, only what the evidence shows.

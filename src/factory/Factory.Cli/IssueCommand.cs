@@ -46,10 +46,12 @@ public sealed class IssueCommand(IFactoryPaths paths, IFileStore files, IBoardMu
             case "import":
                 return Import(list, args.Named("File"), at, session);
             case "sync":
-                var closed = sync.Run(list, session, at);
-                if (closed.Count > 0) Save(list, session);
-                foreach (var line in closed) Tell(session, null, line);
-                return CommandResult.Ok([.. closed]);
+                var closed = Closed(sync.Jobs(list, session, at));
+                IReadOnlyList<JsonObject> merges = [];
+                Released(session, () => merges = sync.Merges(list));
+                if (merges.Count == 0) return CommandResult.Ok([.. closed]);
+                list = IssuesFile.Read(paths, files);
+                return CommandResult.Ok([.. closed, .. Closed(IssueSync.Close(list, merges))]);
             case "propose":
                 fix.Repo(list.Find(id));
                 list.Propose(id, at);
@@ -80,13 +82,19 @@ public sealed class IssueCommand(IFactoryPaths paths, IFileStore files, IBoardMu
                 var issue = list.Start(id, at);
                 // The attempt is counted before the clone, so one that cannot be made is not tried for ever.
                 Save(list, session);
-                return CommandResult.Ok(fix.Prepare(issue));
+                if (issue is null) return new CommandResult(1, [], [$"factory: {id}'s proposal has had its {IssueList.MaxAttempts} attempts"]);
+                var clone = "";
+                Released(session, () => clone = fix.Prepare(issue));
+                return CommandResult.Ok(clone);
             case "proposed":
                 var proposal = IssueProposalText.Read(Read(args.Named("File")));
-                fix.Check(list.Find(id), proposal);
-                var also = list.Take(id, proposal, Cost(args), at);
+                var also = list.Take(id, proposal, fix.Check(list.Find(id), proposal), Cost(args), at);
                 fix.Clean(id);
                 return Saved($"{id}: {(proposal.Ask is not null ? "it asks for more" : "a fix is proposed")}{(also is null ? "" : $", and {also} was added for the templates")}");
+            // The person closed it meanwhile: there is nothing left to say of its proposal.
+            case "failed" or "limited" when IssueList.Status(list.Find(id)) != IssueList.Writing:
+                fix.Clean(id);
+                return CommandResult.Ok();
             case "failed":
                 var last = list.Fail(id, args.Named("Detail"), Cost(args), at);
                 fix.Clean(id);
@@ -99,12 +107,27 @@ public sealed class IssueCommand(IFactoryPaths paths, IFileStore files, IBoardMu
                 throw new FactoryException($"issue refused: unknown action '{action}'");
         }
 
+        IReadOnlyList<string> Closed(IReadOnlyList<string> lines)
+        {
+            if (lines.Count > 0) Save(list, session);
+            foreach (var line in lines) Tell(session, null, line);
+            return lines;
+        }
+
         CommandResult Saved(string what, string? print = null)
         {
             Save(list, session);
             Tell(session, null, what);
             return print is null ? CommandResult.Ok() : CommandResult.Ok(print);
         }
+    }
+
+    /// <summary>A long step with the board released, as <see cref="IBoardSession.Unlocked"/>, and this command's own hold on the lock with it.</summary>
+    private void Released(IBoardSession session, Action work)
+    {
+        mutex.Exit();
+        try { session.Unlocked(work); }
+        finally { mutex.Enter(-1); }
     }
 
     private CommandResult Record(IssueList list, string id, string file, string at, IBoardSession session)

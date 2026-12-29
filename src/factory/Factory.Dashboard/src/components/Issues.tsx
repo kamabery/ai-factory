@@ -59,7 +59,10 @@ function AddIssue({ list, onClose, onAdded }: { list: Issue[]; onClose: () => vo
   const label = 'grid content-start gap-1 text-[12.5px] text-content-muted'
   return (
     <form data-add-issue noValidate className="grid gap-2.5 rounded-surface border border-brand bg-surface-raised p-3.5"
-      onSubmit={(e) => { e.preventDefault(); if (!busy) void save(e.currentTarget) }} onKeyDown={(e) => { if (e.key === 'Escape' && !busy) onClose() }}>
+      onSubmit={(e) => { e.preventDefault(); if (!busy) void save(e.currentTarget) }} onKeyDown={(e) => {
+        // Only an empty one: what was written is lost with it, and Cancel is there.
+        if (e.key === 'Escape' && !busy && !String(new FormData(e.currentTarget).get('text')).trim()) onClose()
+      }}>
       <fieldset disabled={busy} className="contents">
         <label className={label}>What is wrong?<textarea autoFocus name="text" rows={4} className={control} placeholder="What you did, what you saw, and what you expected" /></label>
         <div className="grid gap-2.5 sm:grid-cols-2">
@@ -81,8 +84,8 @@ function AddIssue({ list, onClose, onAdded }: { list: Issue[]; onClose: () => vo
   )
 }
 
-/** One line for the person to fill in. It closes only when the command took it. */
-function Line({ label, send, choices, onSend, onCancel, cancel = 'Cancel' }:
+/** One line for the person to fill in. It closes only when the command took it, or on Esc when that only closes it. */
+function Line({ label, send, choices, onSend, onCancel, cancel }:
   { label: string; send: string; choices?: Issue[]; onSend: (text: string) => Promise<Result>; onCancel: () => void; cancel?: string }) {
   const [text, setText] = useState(choices?.[0]?.id ?? '')
   const [busy, setBusy] = useState(false)
@@ -95,7 +98,7 @@ function Line({ label, send, choices, onSend, onCancel, cancel = 'Cancel' }:
     if (!res.ok) setError(reason(res.message))
   }
   return (
-    <form className="grid gap-1.5" onSubmit={(e) => { e.preventDefault(); void go() }} onKeyDown={(e) => { if (e.key === 'Escape' && !busy) onCancel() }}>
+    <form className="grid gap-1.5" onSubmit={(e) => { e.preventDefault(); void go() }} onKeyDown={(e) => { if (e.key === 'Escape' && !busy && !cancel) onCancel() }}>
       <div className="flex flex-wrap gap-2">
         {choices ? (
           <select autoFocus aria-label={label} disabled={busy} className={cn(control, 'min-w-60 flex-1')} value={text} onChange={(e) => setText(e.target.value)}>
@@ -103,7 +106,7 @@ function Line({ label, send, choices, onSend, onCancel, cancel = 'Cancel' }:
           </select>
         ) : <input autoFocus aria-label={label} placeholder={label} readOnly={busy} className={cn(control, 'min-w-60 flex-1')} value={text} onChange={(e) => setText(e.target.value)} autoComplete="off" />}
         <Button data-send type="button" loading={busy} onClick={go}>{send}</Button>
-        <Button type="button" variant="secondary" disabled={busy} onClick={onCancel}>{cancel}</Button>
+        <Button type="button" variant="secondary" disabled={busy} onClick={onCancel}>{cancel ?? 'Cancel'}</Button>
       </div>
       {error && <div role="alert" className="text-[13px] text-intent-danger">{error}</div>}
     </form>

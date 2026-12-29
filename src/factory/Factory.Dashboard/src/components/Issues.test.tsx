@@ -93,6 +93,23 @@ describe('the Issues tab', () => {
     expect(row('ISS-7').querySelector('input')).toHaveValue('The list')
   })
 
+  it('Esc throws away neither the question nor what you wrote', async () => {
+    const { $, calls, show, type, row } = await openTab()
+    fireEvent.click($('[data-add]')!)
+    type('[data-add-issue] textarea', 'It jumps')
+    fireEvent.keyDown($('[data-add-issue] textarea')!, { key: 'Escape' })
+    expect($('[data-add-issue] textarea')).toHaveValue('It jumps')
+    type('[data-add-issue] textarea', '')
+    fireEvent.keyDown($('[data-add-issue] textarea')!, { key: 'Escape' })
+    expect($('[data-add-issue]')).toBeNull()
+    fireEvent.click($('[data-status="proposed"]')!)
+    show('ISS-7')
+    type('[data-issue="ISS-7"] input', 'The li')
+    fireEvent.keyDown(row('ISS-7').querySelector('input')!, { key: 'Escape' })
+    expect(row('ISS-7').querySelector('input')).toHaveValue('The li')
+    expect(writes(calls)).toEqual([])
+  })
+
   it("the factory's own, and a fix no job may make, are copied as a prompt", async () => {
     const writeText = vi.fn((_: string) => Promise.resolve())
     Object.assign(navigator, { clipboard: { writeText } })

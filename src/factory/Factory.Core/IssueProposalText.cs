@@ -17,14 +17,26 @@ public static partial class IssueProposalText
             var body = string.Join("\n", lines.SkipWhile(l => !Head().IsMatch(l)).Skip(1)).Trim();
             return new("", [], "", Ask: body.Length == 0 ? title : $"{title}\n{body}");
         }
-        var parts = lines.TakeWhile(l => !l.StartsWith("## ", StringComparison.Ordinal)).Select(l => Part().Match(l)).Where(m => m.Success)
+        var parts = Bullets(lines.TakeWhile(l => !l.StartsWith("## ", StringComparison.Ordinal))).Select(l => Part().Match(l)).Where(m => m.Success)
             .DistinctBy(m => m.Groups[1].Value).ToDictionary(m => m.Groups[1].Value, m => m.Groups[2].Value.Trim());
-        var changes = PsText.Lines(SpecText.Section(md, "Changes") ?? "").Where(l => l.StartsWith("- ", StringComparison.Ordinal)).Select(l => l[2..].Trim()).ToList();
+        var changes = Bullets(PsText.Lines(SpecText.Section(md, "Changes") ?? "")).Select(l => l[2..].Trim()).ToList();
         string Need(string name) => parts.GetValueOrDefault(name) is { Length: > 0 } v ? v : throw new FactoryException($"issue refused: proposal.md has no '- {name}: ' line");
         if (changes.Count == 0) throw new FactoryException("issue refused: proposal.md lists nothing under '## Changes'");
         return new(title, changes, Need("Size"), Need("Cause"), Need("Belongs"),
             JobId().Match(parts.GetValueOrDefault("From") ?? "") is { Success: true } from ? from.Value : null,
             parts.GetValueOrDefault("Templates"), parts.GetValueOrDefault("Kind"), parts.GetValueOrDefault("Person"));
+    }
+
+    /// <summary>Each bullet on one line, with the indented lines it wraps onto.</summary>
+    private static List<string> Bullets(IEnumerable<string> lines)
+    {
+        var bullets = new List<string>();
+        foreach (var l in lines)
+        {
+            if (l.StartsWith("- ", StringComparison.Ordinal)) bullets.Add(l);
+            else if (bullets.Count > 0 && l.Length > 0 && char.IsWhiteSpace(l[0]) && l.Trim().Length > 0) bullets[^1] += " " + l.Trim();
+        }
+        return bullets;
     }
 
     [GeneratedRegex(@"^# (Fix|Ask):\s*(\S.*)$")] private static partial Regex Head();

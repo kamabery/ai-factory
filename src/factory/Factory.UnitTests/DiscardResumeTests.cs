@@ -51,6 +51,23 @@ public class DiscardResumeTests : CommandTestBase
         Received.InOrder(() => { _work.RemoveJobWork(s, Arg.Any<Job>()); _work.StartDestroy(Arg.Any<Job>()); });
     }
 
+    /// <summary>The move clears the flag, and it is what stopped the job.</summary>
+    [Fact]
+    public void The_evaluation_of_a_discarded_job_is_told_what_flagged_it()
+    {
+        var s = FakeSession.With(Jobs.New("J-001", "blocked").With("history", new JsonArray(new JsonObject { ["to"] = "build" }))
+            .With("flag", new JsonObject { ["reason"] = "environment", ["detail"] = "no quota" }));
+        Discard.Run(Args("discard", "J-001"), s);
+
+        new EvalMarkCommand(Paths, Files, Clock).Run(Args("eval-mark", "J-001", "running"), s);
+        var facts = JsonNode.Parse(Files.Text(JobFile("J-001", "eval-facts.json"))!)!;
+        Assert.Equal(("environment", "no quota"), ((string?)facts["flag"], (string?)facts["flagged"]!["detail"]));
+
+        // Kept through a retry, for the snapshot the evaluation is stored with.
+        new EvalMarkCommand(Paths, Files, Clock).Run(Args("eval-mark", "J-001", "failed"), s);
+        Assert.Equal("environment", (string?)new EvalSnapshot(Paths, Files).Of(new Job(s.Job("J-001")), Clock.GetUtcNow(), "poor")["flag"]);
+    }
+
     [Fact]
     public void Discard_refuses_a_building_job_and_one_with_live_jobs_stacked_on_it()
     {

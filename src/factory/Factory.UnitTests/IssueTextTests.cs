@@ -69,6 +69,15 @@ public class IssueTextTests
     }
 
     [Fact]
+    public void A_proposals_lines_may_wrap()
+    {
+        var p = IssueProposalText.Read("# Fix: x\n- Cause: It is kept in the page, so\n  going back loses it.\n- Belongs: b\n- Size: Small\n\n## Changes\n- Drop the index\n  and rebuild it\n- A test\n");
+
+        Assert.Equal("It is kept in the page, so going back loses it.", p.Cause);
+        Assert.Equal(["Drop the index and rebuild it", "A test"], p.Changes);
+    }
+
+    [Fact]
     public void A_question_is_kept_whole() =>
         Assert.Equal("Which page were you on?\nI read the list and the chart.", IssueProposalText.Read("# Ask: Which page were you on?\n\nI read the list and the chart.\n").Ask);
 

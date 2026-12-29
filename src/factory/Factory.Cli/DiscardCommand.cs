@@ -23,7 +23,11 @@ public sealed class DiscardCommand(IJobWork work, IFactoryPaths paths, IFileStor
         // What stopped it may be the templates' or the factory's (contract, "The factory's evaluation"; spec 46).
         var built = (j.Node["history"] as JsonArray ?? []).Any(h => PsJsonReader.Is(PsJsonReader.Str(h?["to"]), Stages.Build));
         if (built && Evals.On(dotEnv) && files.Stat(Path.Combine(paths.Home, "evals", $"{j.Id}.json")) is null)
+        {
             j.Node["eval"] = new JsonObject { ["status"] = JobEval.Pending, ["attempts"] = 0, ["at"] = Iso.Format(clock.GetUtcNow()) };
+            // The move clears it.
+            if (j.Node["flag"] is JsonObject flag) j.Node["eval"]!["flag"] = flag.DeepClone();
+        }
         BoardMoves.Move(session, j, Stages.Discarded, "human", clock);
         IdeaClosing.AfterDecided(session, j, clock);
         work.RemoveJobWork(session, j);

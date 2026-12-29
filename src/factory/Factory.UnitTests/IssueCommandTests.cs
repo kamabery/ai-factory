@@ -304,6 +304,112 @@ public class IssueCommandTests : CommandTestBase
         _gh.ReceivedWithAnyArgs(1).Send(default!, default!);
     }
 
+    /// <summary>A clone or a GitHub that is slow must not hold up a drag, or another command's lock.</summary>
+    [Fact]
+    public void The_clone_and_the_GitHub_reads_are_made_with_the_board_released_and_the_list_read_again()
+    {
+        var held = 0;
+        _mutex.When(m => m.Enter(Arg.Any<int>())).Do(_ => held++);
+        _mutex.When(m => m.Exit()).Do(_ => held--);
+        Run("add", "-Text", "x", "-Kind", "factory");
+        Run("add", "-Text", "y", "-Kind", "template");
+        Run("propose", "ISS-2");
+        _git.Run(Arg.Any<string>(), Arg.Any<string[]>()).Returns(_ => { Assert.Equal(0, held); return new GitResult(0, ""); });
+        Run("start", "ISS-2");
+        Assert.Equal(1, _board.Unlocks);
+
+        Merged("kamabery/ai-factory", "Fixes ISS-1", "2026-11-10T13:00:00Z");
+        _gh.When(g => g.Send(Arg.Any<HttpMethod>(), Arg.Any<string>(), Arg.Any<JsonNode?>())).Do(_ => Assert.Equal(0, held));
+        var added = false;
+        _board.WhileUnlocked = _ =>
+        {
+            if (added) return;
+            added = true;
+            var list = IssueList.Parse(Files.ReadText(Path.Combine(Home, "issues.json")));
+            list.Add("meanwhile", "factory", null, null, "2026-11-10T12:00:00.000Z");
+            Files.Put(Path.Combine(Home, "issues.json"), list.ToJson());
+        };
+        Run("sync");
+        Assert.Equal(("fixed", "open", 0), (Status(), Status("ISS-3"), held));
+    }
+
+    [Fact]
+    public void Only_an_unsure_issue_can_be_found_to_be_the_factorys_without_a_spec()
+    {
+        const string factorys = "# Fix: x\n- Cause: c\n- Belongs: b\n- Kind: factory\n- Size: s\n\n## Changes\n- y\n";
+        Run("add", "-Text", "x", "-Kind", "template");
+        Assert.Contains("no spec.md", Assert.Throws<FactoryException>(() => Proposed(factorys, null)).Message);
+        Assert.Equal("writing", Status());
+    }
+
+    /// <summary>A job's agent can write in the state folder, and the person approved the spec that was checked.</summary>
+    [Theory]
+    [InlineData(null)]
+    [InlineData("# Spec: J-000 — Something else\n")]
+    public void A_spec_that_changed_after_it_was_proposed_is_refused_before_anything_is_made(string? changed)
+    {
+        Run("add", "-Text", "x", "-Kind", "template");
+        Proposed();
+        if (changed is null) Files.DeleteFile(InIssue("spec.md")); else Files.Put(InIssue("spec.md"), changed);
+
+        Assert.Contains("changed since it was proposed", Refused("approve", "ISS-1"));
+        Assert.Empty(_board.Board["ideas"]!.AsArray());
+        Assert.Equal("proposed", Status());
+    }
+
+    [Fact]
+    public void A_proposal_whose_runner_dies_every_time_is_given_up_after_its_attempts()
+    {
+        Run("add", "-Text", "x", "-Kind", "template");
+        Run("propose", "ISS-1");
+        Run("start", "ISS-1");
+        Run("start", "ISS-1");
+
+        Assert.Equal(1, Run("start", "ISS-1").ExitCode);
+
+        Assert.Equal(("open", "the runner stopped during its last attempt"), (Status(), (string?)Issue()["try"]!["detail"]));
+    }
+
+    [Fact]
+    public void What_a_runner_says_of_an_issue_that_was_closed_meanwhile_changes_nothing()
+    {
+        Run("add", "-Text", "x", "-Kind", "template");
+        Run("propose", "ISS-1");
+        Run("start", "ISS-1");
+        Run("dismiss", "ISS-1", "-Reason", "not ours");
+
+        Assert.Equal(0, Run("failed", "ISS-1", "-Detail", "refused").ExitCode);
+        Assert.Equal(0, Run("limited", "ISS-1", "-Detail", "limit").ExitCode);
+        Assert.Equal("dismissed", Status());
+    }
+
+    [Fact]
+    public void A_joined_issue_is_still_known_by_its_old_id()
+    {
+        foreach (var t in new[] { "x", "y", "z" }) Run("add", "-Text", t, "-Kind", "factory");
+        Run("join", "ISS-3", "ISS-2");
+        Run("join", "ISS-2", "ISS-1");
+        Files.Put(Path.Combine(Home, "eval.md"), "## Issues\n- ISS-3: again\n");
+        Assert.Equal(["ISS-1 met again"], Run("record", "J-070", "-File", "eval.md").Out);
+        Merged("kamabery/ai-factory", "Fixes ISS-3", "2026-11-10T13:00:00Z");
+
+        Run("sync");
+
+        Assert.Equal("fixed", Status());
+    }
+
+    [Fact]
+    public void A_job_cleared_without_an_evaluation_is_known_by_its_merge()
+    {
+        Fixing();
+        _board.Board["jobs"]!.AsArray().Remove(_board.Job("J-072"));
+        Files.Put(Paths.EventsPath, """{"job":"J-072","kind":"merge","detail":"abc"}""" + "\n");
+
+        Run("sync");
+
+        Assert.Equal(("fixed", "J-072"), (Status(), (string?)Issue()["fix"]));
+    }
+
     [Fact]
     public void An_import_is_all_or_nothing()
     {

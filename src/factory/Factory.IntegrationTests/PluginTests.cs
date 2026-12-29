@@ -75,6 +75,10 @@ public sealed class PluginTests
     }
 
     // Spec 36: the factory's own evaluation, judged by an agent that took no part in the job.
+    [Fact]
+    public void The_approver_knows_the_note_of_a_templates_job() =>
+        Assert.Contains("deploy skipped: the templates", File.ReadAllText(Plugin("agents", "approver.md")));
+
     // Spec 46: the evaluator and the issue-fixer write what the CLI reads.
     [Fact]
     public void The_evaluators_template_and_the_issue_fixers_two_answers_are_what_the_factory_reads()

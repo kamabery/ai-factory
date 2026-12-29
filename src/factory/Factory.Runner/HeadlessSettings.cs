@@ -56,6 +56,7 @@ public static class HeadlessSettings
             (JsonNode)$"Edit({RulePath(stateDir)}/jobs/*/spec.md)",
             (JsonNode)$"Edit({RulePath(Path.Combine(stateDir, "checklist.json"))})",
             (JsonNode)$"Edit({RulePath(Path.Combine(stateDir, "issues.json"))})",
+            (JsonNode)$"Edit({RulePath(stateDir)}/issues/**)",
             (JsonNode)$"Edit({RulePath(templatesRoot)}/**)",
             (JsonNode)$"Read({RulePath(Path.Combine(factoryRoot, ".env"))})"]);
         return new JsonObject

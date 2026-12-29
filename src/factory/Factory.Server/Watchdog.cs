@@ -76,8 +76,16 @@ public sealed class Watchdog(
         }
     }
 
-    private bool AnyIssue(params string[] statuses) =>
-        IssueList.Parse(files.ReadText(Path.Combine(paths.Home, "issues.json"))).Items.Any(i => statuses.Contains(IssueList.Status(i)));
+    /// <summary>False when they cannot be read, which must not keep a job from its runner; the Issues tab says so.</summary>
+    private bool AnyIssue(params string[] statuses)
+    {
+        try { return IssueList.Parse(files.ReadText(Path.Combine(paths.Home, "issues.json"))).Items.Any(i => statuses.Contains(IssueList.Status(i))); }
+        catch (FactoryException e)
+        {
+            log.LogWarning("issues: {Message}", e.Message);
+            return false;
+        }
+    }
 
     /// <summary>A job a usage limit stopped goes on by itself once the limit has reset (spec 38).</summary>
     private void ResumeLimited(DateTimeOffset now)
