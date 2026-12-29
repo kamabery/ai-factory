@@ -25,7 +25,7 @@ The factory already writes most of them down. What is missing is what happens ne
    factory lessons; and 44's findings in template-sourced code.
 3. **A repeat adds its job to the entry that is there,** so what happens most rises to the top. The evaluator is given the open entries and names the
    one it matches; with no match it is a new entry.
-4. **Statuses:** open, being fixed, fixed (with its PR), dismissed (with a reason). A fixed one that comes back reopens.
+4. **Statuses:** open, to approve (a fix is proposed), being fixed, fixed (with its PR), dismissed (with a reason). A fixed one that comes back reopens.
 5. **Propose template fix** stays, now on the chosen entries, and something like it for factory entries, which a human session fixes.
 6. **The old lessons and the evaluations' factory lessons are sorted once,** each checked against today's code, so the list starts true.
 
@@ -40,8 +40,8 @@ Every change goes through the `factory` CLI and leaves an event. `purge` never t
 | I3 | **Fixed when a PR that names the entry merges** (`Fixes ISS-n`), or by hand. A later job that hits it reopens it. |
 | I4 | **An outside problem gets an entry the first time,** listed below the others, so that a repeat is noticed. |
 | I5 | **The old lessons are sorted once,** factory notes included: one agent run, at most $10, each checked against today's code. The person sees the result first, and nothing is added before a yes. |
-| I6 | **A template entry opens an idea session that proposes the fix; a factory entry copies a prompt** for a human session, since no job may change what judges it. |
-| I7 | **The menu counts open template and factory problems that hit two or more jobs,** and they are listed first. |
+| I6 | **A template entry gets a short proposed fix, and nothing starts before the person approves it** (Kurt, 2026-12-29, on the prototype): what would change, its tests and its size, with Approve fix, Ask for changes and Not now. Approving queues the job. **A factory entry copies a prompt** for a human session, since no job may change what judges it. |
+| I7 | **The menu counts open template and factory problems that hit two or more jobs,** which are listed first, and every proposal that waits for approval. |
 | I8 | **The tab is built to a clickable prototype** (`D:\code\Scratchpad\spec-46\issues-tab.html`), once the person has approved it. |
 
 ## Done when
