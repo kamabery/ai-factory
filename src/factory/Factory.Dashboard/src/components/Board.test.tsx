@@ -112,6 +112,43 @@ describe('a job the server is merging (spec 38)', () => {
   })
 })
 
+describe('a merge on the board', () => {
+  const inDone = '[data-column="done"] [data-card="J-1"]'
+  const inReady = '[data-column="ready"] [data-card="J-1"]'
+
+  it('is in Done from the drop on, and goes back to Ready with the reason when it is refused', async () => {
+    let answer = (_: object) => {}
+    fakeServer({ 'POST /api/jobs/J-1/move': () => new Promise<object>((r) => { answer = r }) }, { jobs: [job('J-1', 'ready')], ideas: [] })
+    const { $ } = renderApp()
+    fireEvent.click(await find('[data-card="J-1"] [data-merge]'))
+    await waitFor(() => expect($(`${inDone} [data-merging]`)).toHaveTextContent('Merging…'), { timeout: 300 })
+    expect($(inReady)).toBeNull()
+    expect($(`${inDone} [data-ready-bar]`)).toBeNull()
+
+    answer({ ok: false, message: 'merge blocked: the board is busy' })
+    await waitFor(() => expect($(`${inReady} [data-flag-detail]`)).toHaveTextContent('merge blocked: the board is busy'))
+    expect($(`${inReady} [data-merge]`)).toBeEnabled()
+  })
+
+  it('is in Done for whoever else is looking, too', async () => {
+    fakeServer({ 'GET /api/merging': ['J-1'] }, { jobs: [job('J-1', 'ready')], ideas: [] })
+    renderApp()
+    expect(await find(`${inDone} [data-merging]`)).toHaveTextContent('Merging…')
+  })
+
+  it('says that it is tested again when another job merged first', async () => {
+    fakeServer({ 'GET /api/merging': ['J-1'] }, { jobs: [job('J-1', 'ready', { baseMoved: { by: 'J-9' } })], ideas: [] })
+    renderApp()
+    expect(await find(`${inDone} [data-merging]`)).toHaveTextContent('Merging… re-testing first, J-9 merged before it')
+  })
+
+  it('shows why a ready card was blocked', async () => {
+    fakeServer({}, { jobs: [job('J-1', 'ready', { flag: { reason: 'merge-blocked', detail: 'conflicts with main in a.cs' } })], ideas: [] })
+    renderApp()
+    expect(await find(`${inReady} [data-flag-detail]`)).toHaveTextContent('conflicts with main in a.cs')
+  })
+})
+
 describe('dragging a card', () => {
   const drag = (from: HTMLElement, to: HTMLElement) => {
     const dataTransfer = { setData: vi.fn(), effectAllowed: '' }

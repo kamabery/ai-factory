@@ -5,7 +5,7 @@ import type { ReactNode } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
 import { api } from '@/lib/api'
 import { COLUMNS } from '@/lib/board'
-import { keys } from './data'
+import { keys, useServerMerging } from './data'
 
 export type OpenKind = 'job' | 'idea' | 'session' | 'new-session'
 export type Open = { kind: OpenKind; id: string | null; focusRework?: boolean; n: number }
@@ -31,6 +31,8 @@ type Ui = {
   toast: (text: string, error?: boolean, opts?: { sticky?: boolean }) => void
   dismissToast: () => void
   moving: ReadonlySet<string>
+  /** The jobs whose merge this page asked for, from the drop until the board has been read after it. */
+  mergingHere: ReadonlySet<string>
   /** A refused approval per job, kept until its next try succeeds (contract, "Board columns and stages"). */
   refusals: ReadonlyMap<string, string>
   move: (id: string, to: string, note?: string) => Promise<boolean>
@@ -45,6 +47,12 @@ export function useUi(): Ui {
   const ui = useContext(UiContext)
   if (!ui) throw new Error('useUi must be used inside UiProvider.')
   return ui
+}
+
+/** The jobs that are merging: what the server says, and at once what this page has just asked for. */
+export function useMerging(): ReadonlySet<string> {
+  const { mergingHere } = useUi()
+  return new Set([...useServerMerging(), ...mergingHere])
 }
 
 /** The Epics view is the one with an address: #epics, and #epics/I-NNN/<k> for a feature's page (contract, "The Epics page"). */
@@ -74,6 +82,7 @@ export function UiProvider({ children }: { children: ReactNode }) {
   const [open, setOpen] = useState<Open | null>(null)
   const [toastState, setToast] = useState<ToastState>(null)
   const [moving, setMoving] = useState<ReadonlySet<string>>(new Set())
+  const [mergingHere, setMergingHere] = useState<ReadonlySet<string>>(new Set())
   const [refusals, setRefusals] = useState<ReadonlyMap<string, string>>(new Map())
   const [armed, setArmed] = useState<string | null>(null)
   const dirty = useRef(false)
@@ -113,19 +122,20 @@ export function UiProvider({ children }: { children: ReactNode }) {
   }
 
   const move = useCallback(async (id: string, to: string, note?: string) => {
-    if (to === 'approved') {
-      if (movingNow.current.has(id)) return false   // already on its way; a second request would be refused
-      setMove(id, true)
-    }
+    if (movingNow.current.has(id)) return false   // already on its way; a second request would be refused
+    if (to === 'approved') setMove(id, true)
+    if (to === 'done') { setMove(id, true); setMergingHere((m) => new Set(m).add(id)) }
     if (to === 'done') toast(`${id}: merging…`)
     const res = await api('POST', `/api/jobs/${id}/move`, note ? { to, note } : { to })
-    if (to === 'approved') {
-      setMove(id, false)
+    if (to === 'approved') setMove(id, false)
+    if (to === 'approved' || to === 'done') {
       setRefusals((m) => { const n = new Map(m); if (res.ok) n.delete(id); else n.set(id, res.message || 'refused'); return n })
     }
     if (res.ok) toast(`${id} → ${to === 'discarded' ? 'discarded' : to === 'approved' ? 'Approved' : COLUMNS.find((c) => c.key === to)?.label ?? to}`)
     else toast(res.message || 'refused', true)
     await refresh()
+    // Only once the board has been read again: until then it still has the job in Ready, and the card would go there and back.
+    if (to === 'done') { setMove(id, false); setMergingHere((m) => { const n = new Set(m); n.delete(id); return n }) }
     return res.ok
   }, [toast, refresh])
 
@@ -155,8 +165,8 @@ export function UiProvider({ children }: { children: ReactNode }) {
   const setDirty = useCallback((on: boolean) => { dirty.current = on }, [])
 
   const value = useMemo<Ui>(() => ({
-    view, setView, feature, open, openModal, closeModal, isDirty, setDirty, toastState, toast, dismissToast, moving, refusals, move, refresh, armed, abandon,
-  }), [view, setView, feature, open, openModal, closeModal, isDirty, setDirty, toastState, toast, dismissToast, moving, refusals, move, refresh, armed, abandon])
+    view, setView, feature, open, openModal, closeModal, isDirty, setDirty, toastState, toast, dismissToast, moving, mergingHere, refusals, move, refresh, armed, abandon,
+  }), [view, setView, feature, open, openModal, closeModal, isDirty, setDirty, toastState, toast, dismissToast, moving, mergingHere, refusals, move, refresh, armed, abandon])
 
   return <UiContext.Provider value={value}>{children}</UiContext.Provider>
 }

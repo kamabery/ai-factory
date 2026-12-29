@@ -2,7 +2,7 @@ import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import type { CSSProperties, DragEvent } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
 import { keys, useData } from '@/app/data'
-import { useUi } from '@/app/ui'
+import { useMerging, useUi } from '@/app/ui'
 import { Button } from '@/components/ui/button'
 import { Info } from '@/components/ui/info'
 import { api } from '@/lib/api'
@@ -16,17 +16,33 @@ import { JobCard } from './JobCard'
 
 const TICK_MS = 15_000
 
-/** FLIP: each card animates from where it was to where it is now. */
+type Place = { el: HTMLElement; x: number; y: number; slide?: Animation }
+
+/**
+ * FLIP: each card slides from where it was to where it is now. Its place is its offset on the board, which neither scrolling
+ * nor a slide under way changes: the board is drawn on every poll, and only a card whose place changed may start one.
+ */
 function useFlip(root: React.RefObject<HTMLElement | null>) {
-  const was = useRef(new Map<string, DOMRect>())
+  const was = useRef(new Map<string, Place>())
   useLayoutEffect(() => {
-    const now = new Map<string, DOMRect>()
+    const now = new Map<string, Place>()
+    const top = root.current?.offsetTop ?? 0
     for (const el of root.current?.querySelectorAll<HTMLElement>('[data-card]') ?? []) {
-      const r = el.getBoundingClientRect()
-      now.set(el.dataset.card!, r)
+      const place: Place = { el, x: el.offsetLeft, y: el.offsetTop - top }
       const before = was.current.get(el.dataset.card!)
-      const dx = before ? before.left - r.left : 0, dy = before ? before.top - r.top : 0
-      if (dx || dy) el.animate?.([{ transform: `translate(${dx}px, ${dy}px)` }, { transform: 'none' }], { duration: 450, easing: 'cubic-bezier(.2,.7,.2,1)' })
+      now.set(el.dataset.card!, place)
+      if (!before) continue
+      if (before.el === el) place.slide = before.slide
+      let dx = before.x - place.x, dy = before.y - place.y
+      if (!dx && !dy) continue
+      // Its place changed again while it slides: go on from where it is seen.
+      if (place.slide?.playState === 'running') {
+        const at = new DOMMatrix(getComputedStyle(el).transform)
+        dx += at.e
+        dy += at.f
+        place.slide.cancel()
+      }
+      place.slide = el.animate?.([{ transform: `translate(${dx}px, ${dy}px)` }, { transform: 'none' }], { duration: 450, easing: 'cubic-bezier(.2,.7,.2,1)' })
     }
     was.current = now
   })
@@ -71,6 +87,9 @@ export function Board() {
     toast(res.ok ? [cleared, keptMsg].filter(Boolean).join(' · ') : res.message, !res.ok)
   }
 
+  // A merge takes as long as its re-test: its card is in Done from the drop on, and goes back only when it is refused.
+  const merging = useMerging()
+  const stageShown = (j: Job) => (j.stage === 'ready' && merging.has(j.id) ? 'done' : j.stage)
   const inSession = new Set(sessions.map((x) => x.idea).filter(Boolean))
   // Epics are off the board (spec 32): a drafting list epic and a merged repo session are on the Epics page.
   const { sessions: shownSessions, ideas: shownIdeas } = ideasColumn(board, sessions)
@@ -84,7 +103,7 @@ export function Board() {
         ...shownIdeas.map((i) => <IdeaCard key={i.id} i={i} stage={board.jobs.find((j) => j.id === i.jobs?.[0])?.stage} />),
         ...loose.map((j) => <SpecCard key={j.id} j={j} />)]
       : c.key === 'prototype' ? sessions.filter((x) => x.phase?.name === 'prototype').map((x) => <SessionCard key={x.id} x={x} />)
-      : approvedFirst(board.jobs.filter((j) => c.stages!.includes(j.stage))).map((j) => (
+      : approvedFirst(board.jobs.filter((j) => c.stages!.includes(stageShown(j)))).map((j) => (
         <JobCard key={j.id} j={j} now={now} onDragStart={onDragStart} onDragEnd={() => setDragging(null)} />
       ))
     // An empty column is a strip, and the others take its room (spec 37). Ideas never is: New idea is there.

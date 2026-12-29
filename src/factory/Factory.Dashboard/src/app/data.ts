@@ -37,9 +37,8 @@ export function usePlatform() {
 }
 
 /** The jobs the server is merging now: their gate takes minutes, and no other write to them is taken. */
-export function useMerging(id: string): boolean {
-  const q = useQuery({ queryKey: keys.merging, queryFn: async () => (await getJson<string[]>('/api/merging')) ?? [], refetchInterval: POLL_MS })
-  return (q.data ?? []).includes(id)
+export function useServerMerging(): string[] {
+  return useQuery({ queryKey: keys.merging, queryFn: async () => (await getJson<string[]>('/api/merging')) ?? [], refetchInterval: POLL_MS }).data ?? []
 }
 
 export function useConfig() {

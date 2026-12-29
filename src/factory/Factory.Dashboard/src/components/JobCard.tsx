@@ -1,8 +1,8 @@
 import type { DragEvent, MouseEvent, ReactNode } from 'react'
 import { useState } from 'react'
-import { useCanaryDue, useData, useMerging } from '@/app/data'
+import { useCanaryDue, useData } from '@/app/data'
 import { canaryProgress } from '@/components/CanaryBanner'
-import { useUi } from '@/app/ui'
+import { useMerging, useUi } from '@/app/ui'
 import { Button, LinkButton } from '@/components/ui/button'
 import { Spinner } from '@/components/ui/spinner'
 import { api, enc } from '@/lib/api'
@@ -53,8 +53,11 @@ function PreviewBar({ j, now }: { j: Job; now: number }) {
   )
 }
 
+/** The flags of a Ready card whose detail it shows: a question for the human, and a merge that did not go through. */
+const STOPPED = new Set(['decision', 'merge-blocked', 'gate-failed'])
+
 /** A Ready for review card's two buttons (spec 40, U10): Open preview, or Open PR without one, and Merge. */
-function ReadyBar({ j, now, merging }: { j: Job; now: number; merging: boolean }) {
+function ReadyBar({ j, now }: { j: Job; now: number }) {
   const { move } = useUi()
   const [busy, setBusy] = useState(false)
   if (j.stage !== 'ready' || usageLimited(j)) return null
@@ -72,7 +75,7 @@ function ReadyBar({ j, now, merging }: { j: Job; now: number; merging: boolean }
       <div data-ready-bar className="mt-1.5 flex flex-wrap gap-2">
         {url ? <LinkButton size="sm" data-launch href={url}>Open preview</LinkButton>
           : j.pr?.url && <LinkButton size="sm" data-open-pr href={j.pr.url}>Open PR</LinkButton>}
-        <Button size="sm" variant="secondary" type="button" data-merge disabled={busy || merging} onClick={merge}>Merge</Button>
+        <Button size="sm" variant="secondary" type="button" data-merge disabled={busy} onClick={merge}>Merge</Button>
       </div>
     </>
   )
@@ -122,9 +125,12 @@ export function JobCard({ j, now, onDragStart, onDragEnd }: {
   j: Job; now: number; onDragStart: (j: Job, e: DragEvent) => void; onDragEnd: () => void
 }) {
   const { board, config } = useData()
-  const { open, openModal, moving } = useUi()
-  const isMoving = moving.has(j.id)
-  const merging = useMerging(j.id)
+  const { open, openModal, moving, refusals } = useUi()
+  const merging = useMerging().has(j.id)
+  const isMoving = moving.has(j.id) && !merging
+  // Why it is not merged: what the board keeps on the job, else what this page's own request was told.
+  const stopped = j.stage === 'blocked' || (j.stage === 'ready' && !!j.flag && STOPPED.has(j.flag.reason ?? ''))
+  const why = merging ? null : stopped ? j.flag?.detail : j.stage === 'ready' ? refusals.get(j.id) : null
   const draggable = j.stage === 'ready' && !isMoving && !merging
   const passed = reviewsPassed(j)
   const reviews = !passed && j.reviews && ROLES.some((r) => j.reviews![r] && j.reviews![r] !== 'pending')
@@ -141,10 +147,10 @@ export function JobCard({ j, now, onDragStart, onDragEnd }: {
       {j.target && <div className="repo" title={j.target}>→ {leaf(j.target)}</div>}
       <div className="meta">
         {isMoving && <span className="sub inline-flex items-center gap-1" data-moving><Spinner size="sm" label="Moving…" className="text-intent-running" />Moving…</span>}
-        {merging && <span className="sub inline-flex items-center gap-1" data-merging><Spinner size="sm" label="Merging…" className="text-intent-running" />Merging…</span>}
+        {merging && <span className="sub inline-flex items-center gap-1" data-merging><Spinner size="sm" label="Merging…" className="text-intent-running" />Merging…{j.baseMoved?.by && ` re-testing first, ${j.baseMoved.by} merged before it`}</span>}
         {j.kind === 'bootstrap' && <span className="chip kind" data-kind="bootstrap">bootstrap</span>}
         {baseJob && baseJob.stage !== 'done' && <span className="chip kind" data-base title={`built on ${j.base}'s unmerged branch; merges after it`}>on {j.base}</span>}
-        {j.baseMoved?.by && (
+        {j.baseMoved?.by && !merging && (
           <span className="chip kind" data-base-moved title={`${j.baseMoved.by} merged after this spec was written; check the spec still fits main`}>base moved: {j.baseMoved.by} merged</span>
         )}
         {j.pr?.url && (j.stage === 'ready' || j.stage === 'blocked') && (
@@ -169,9 +175,9 @@ export function JobCard({ j, now, onDragStart, onDragEnd }: {
         {j.stage === 'done' && evalState(j) && <span className={j.eval?.status === 'failed' ? 'flag' : 'sub'} data-eval-state title={j.eval?.detail}>{evalState(j)}</span>}
         {j.costUsd != null && <span data-cost>${Number(j.costUsd).toFixed(2)}</span>}
       </div>
-      {(j.stage === 'blocked' || j.flag?.reason === 'decision') && j.flag?.detail && <p data-flag-detail className="my-1 line-clamp-4 text-[12.5px] break-words">{j.flag.detail}</p>}
+      {why && <p data-flag-detail className="my-1 line-clamp-4 text-[12.5px] break-words">{why}</p>}
       <PreviewBar j={j} now={now} />
-      <ReadyBar j={j} now={now} merging={!!merging} />
+      {!merging && <ReadyBar j={j} now={now} />}
       <BlockedBar j={j} />
       <CanaryBar j={j} now={now} />
     </div>
