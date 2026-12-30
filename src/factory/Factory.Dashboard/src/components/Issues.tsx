@@ -282,6 +282,13 @@ function Row({ i, open, onToggle, ...rest }: { i: Issue; open: boolean; onToggle
   )
 }
 
+/** Whether every word is somewhere in what the issue says: its id, its jobs, its app, its text, its fix or its proposal. */
+function matches(i: Issue, words: string[]): boolean {
+  const text = [i.id, i.title, i.what, i.cause, i.belongs, i.app, i.job, i.fix, i.ask, i.proposal?.fix, ...(i.proposal?.changes ?? []), ...i.jobs.flatMap((j) => [j.job, j.note])]
+    .join('\n').toLowerCase()
+  return words.every((w) => text.includes(w))
+}
+
 export function Issues() {
   const { issue: shown, setIssue, toast } = useUi()
   const { data, isError } = useQuery({ ...issuesQuery, refetchInterval: VIEW_POLL_MS })
@@ -291,14 +298,17 @@ export function Issues() {
   const at = all.find((i) => i.id === shown)
   const tab = picked ?? (at ? tabOf(at) : 'open')
   const [kind, setKind] = useState('')
+  const [text, setText] = useState('')
   const [adding, setAdding] = useState(false)
   if (isError && !data) return (
     <main id="issues" className="mx-auto max-w-[1080px] px-4 py-5">
       <p role="alert">The issues cannot be read. <span className="text-content-muted">Run <code>factory issue</code> to see why; this page tries again by itself.</span></p>
     </main>
   )
-  const list = all.filter((i) => tabOf(i) === tab && (!kind || i.kind === kind)).sort((a, b) => b.jobs.length - a.jobs.length)
-  const go = (t: Tab) => { setTab(t); setKind('') }
+  const words = text.toLowerCase().split(/\s+/).filter(Boolean)
+  const found = all.filter((i) => (!kind || i.kind === kind) && matches(i, words))
+  const list = found.filter((i) => tabOf(i) === tab).sort((a, b) => b.jobs.length - a.jobs.length)
+  const go = (t: Tab) => { setTab(t); setKind(''); setText('') }
   const rows = (items: Issue[]) => (
     <div className="overflow-hidden rounded-surface border border-border-subtle bg-surface-raised">
       {items.map((i) => (
@@ -314,11 +324,12 @@ export function Issues() {
             <button key={t} type="button" data-status={t} aria-pressed={tab === t} onClick={() => { setTab(t); setIssue(null) }}
               className={cn('cursor-pointer rounded-control border px-3 py-1.5 text-sm focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus-ring',
                 tab === t ? 'border-brand bg-brand-subtle text-content' : 'border-border-subtle bg-surface-raised text-content-muted hover:text-content')}>
-              {TABS[t]} {all.filter((i) => tabOf(i) === t).length}
+              {TABS[t]} {found.filter((i) => tabOf(i) === t).length}
             </button>
           ))}
         </div>
-        <div className="flex gap-2">
+        <div className="flex grow flex-wrap justify-end gap-2">
+          <input data-filter type="search" aria-label="Filter issues" placeholder="Filter: ISS-34, J-073 or words" className={cn(control, 'w-auto min-w-56 grow sm:max-w-72')} value={text} onChange={(e) => setText(e.target.value)} />
           <select data-kind-filter aria-label="Kind" className={cn(control, 'w-auto')} value={kind} onChange={(e) => setKind(e.target.value)}>
             <option value="">Every kind</option>
             {Object.entries(KIND).map(([k, text]) => <option key={k} value={k}>{text}</option>)}
@@ -335,7 +346,7 @@ export function Issues() {
         </section>
       )) : list.length > 0 && rows(list)}
       {data && list.length === 0 && (
-        <p className="text-content-muted">{tab === 'open' && !kind ? 'No open issues. An evaluation adds what a job met; Add issue adds what you saw.' : 'Nothing here.'}</p>
+        <p className="text-content-muted">{tab === 'open' && !kind && !words.length ? 'No open issues. An evaluation adds what a job met; Add issue adds what you saw.' : 'Nothing here.'}</p>
       )}
     </main>
   )

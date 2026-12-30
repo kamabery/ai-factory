@@ -52,6 +52,32 @@ describe('the Issues tab', () => {
     expect($('#issues')).toHaveTextContent('Nothing here.')
   })
 
+  it('the filter finds an issue by its id, its job or its words, on whichever tab it is', async () => {
+    const { $, ids, type, act, show } = await openTab(list(), { 'POST /api/issues': { ok: true, message: 'J-82' } })
+    const counts = () => ['open', 'proposed', 'fixing', 'fixed', 'dismissed'].map((s) => $(`[data-status="${s}"]`)!.textContent!.match(/\d+$/)![0]).join(' ')
+    expect(counts()).toBe('6 2 1 1 1')
+    type('[data-filter]', ' iss-4 ')
+    expect(ids()).toEqual(['ISS-4'])
+    type('[data-filter]', 'J-2')
+    expect(ids()).toEqual(['ISS-1', 'ISS-3'])
+    // Every word, in any order.
+    type('[data-filter]', 'cause again')
+    expect(ids()).toEqual(['ISS-1', 'ISS-3'])
+    // The tabs count what matches, so one that is elsewhere is found.
+    type('[data-filter]', 'depends_on')
+    expect($('#issues')).toHaveTextContent('Nothing here.')
+    expect(counts()).toBe('0 1 0 0 0')
+    fireEvent.click($('[data-status="proposed"]')!)
+    expect(ids()).toEqual(['ISS-6'])
+    fireEvent.change($('[data-kind-filter]')!, { target: { value: 'app' } })
+    expect(counts()).toBe('0 0 0 0 0')
+    fireEvent.change($('[data-kind-filter]')!, { target: { value: '' } })
+    // An action that moves on to another tab must not hide the issue behind the filter.
+    show('ISS-6')
+    act('ISS-6', '[data-do="approve"]')
+    await waitFor(() => expect($('[data-filter]')).toHaveValue(''))
+  })
+
   it('an open one says what happens, why, and which jobs met it; asking for a fix is one command', async () => {
     const { calls, show, act, row } = await openTab()
     show('ISS-1')
