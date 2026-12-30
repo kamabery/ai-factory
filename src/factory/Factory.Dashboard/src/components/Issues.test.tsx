@@ -78,6 +78,53 @@ describe('the Issues tab', () => {
     await waitFor(() => expect($('[data-filter]')).toHaveValue(''))
   })
 
+  it('the filter reads all an issue shows, and the ids that were joined into it', async () => {
+    const { ids, type } = await openTab([
+      issue('ISS-1', 'template', { from: 'J-61' }), issue('ISS-2', 'template', { was: [{ id: 'ISS-12' }] }), issue('ISS-3', 'template', { try: { attempts: 3, running: false, detail: 'over its cap' } }),
+    ])
+    for (const [text, id] of [['J-61', 'ISS-1'], ['iss-12', 'ISS-2'], ['cap', 'ISS-3']]) {
+      type('[data-filter]', text)
+      expect(ids()).toEqual([id])
+    }
+  })
+
+  it('the filter keeps what was typed in an open form', async () => {
+    const { $, show, type, row } = await openTab()
+    fireEvent.click($('[data-status="proposed"]')!)
+    show('ISS-7')
+    type('[data-issue="ISS-7"] input', 'The list page')
+    type('[data-filter]', 'depends_on')
+    expect(row('ISS-7')).not.toBeVisible()
+    type('[data-filter]', 'nothing has this')
+    expect($('#issues')).toHaveTextContent('Nothing here.')
+    type('[data-filter]', '')
+    expect(row('ISS-7')).toBeVisible()
+    expect(row('ISS-7').querySelector('input')).toHaveValue('The list page')
+  })
+
+  it('joining one opens the other, whatever the filter and its tab', async () => {
+    const { $, show, act, type, row } = await openTab()
+    type('[data-filter]', 'ISS-1 J-2')
+    show('ISS-1')
+    act('ISS-1', '[data-do="join"]')
+    type('[data-issue="ISS-1"] select', 'ISS-6')
+    act('ISS-1', '[data-send]')
+    await waitFor(() => expect($('[data-status="proposed"]')).toHaveAttribute('aria-pressed', 'true'))
+    expect(row('ISS-6')).toBeVisible()
+    expect(row('ISS-6').querySelector('[data-toggle]')).toHaveAttribute('aria-expanded', 'true')
+  })
+
+  it('a filter typed while a command runs stays', async () => {
+    const { $, show, act, type } = await openTab(list(), { 'POST /api/issues': { ok: true, message: 'J-82' } })
+    fireEvent.click($('[data-status="proposed"]')!)
+    show('ISS-6')
+    act('ISS-6', '[data-do="approve"]')
+    type('[data-filter]', 'page')
+    await waitFor(() => expect($('#toast')).toHaveTextContent('J-82'))
+    expect($('[data-filter]')).toHaveValue('page')
+    expect($('[data-status="proposed"]')).toHaveAttribute('aria-pressed', 'true')
+  })
+
   it('an open one says what happens, why, and which jobs met it; asking for a fix is one command', async () => {
     const { calls, show, act, row } = await openTab()
     show('ISS-1')

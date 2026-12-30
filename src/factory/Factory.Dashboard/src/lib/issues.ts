@@ -9,6 +9,8 @@ export type Issue = {
   openedAt: string; again: boolean; job: string | null; fix: string | null; also: string | null; said: string[]; ask: string | null
   proposal: { fix: string; changes: string[]; unchecked?: string[]; size: string; person: string | null; close?: 'fixed' | 'dismissed' | null; shows?: string | null } | null
   try: { attempts: number; running: boolean; detail?: string | null } | null
+  /** The ids that were joined into this one: a PR or an evaluation may still name them. */
+  was?: { id: string }[]
 }
 
 export const issuesQuery = {
