@@ -9,7 +9,7 @@ import { leaf } from '@/lib/board'
 import { FLAG_MEANS } from '@/lib/flags'
 import { cn } from '@/lib/cn'
 import type { EvalEntry } from '@/lib/evals'
-import { changeIssue, fixPrompt, issuesQuery, mine, reason, sections, TABS, tabOf, waiting, type Issue, type Tab } from '@/lib/issues'
+import { changeIssue, fixPrompt, issuesQuery, mine, openCount, reason, sections, TABS, tabOf, type Issue, type Tab } from '@/lib/issues'
 import type { Result } from '@/lib/types'
 import { VIEW_POLL_MS } from './Evals'
 import { IssueKind } from './IssueKind'
@@ -20,8 +20,8 @@ const KIND: Record<Issue['kind'], string> = { template: 'Template', factory: 'Fa
 const card = 'rounded-surface border border-border-subtle bg-surface-sunken p-3.5'
 
 /** For the menu item, on every page. */
-export function useIssuesWaiting(): number {
-  return waiting(useQuery({ ...issuesQuery, refetchInterval: 30_000 }).data ?? [])
+export function useOpenIssues(): number {
+  return openCount(useQuery({ ...issuesQuery, refetchInterval: 30_000 }).data ?? [])
 }
 
 /** One change at a time, then the list as the command left it. */

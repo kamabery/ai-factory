@@ -1333,8 +1333,8 @@ canary proves the templates before the next new app's first deploy.
 
 **The Issues tab** lists them by status, filtered by kind and by the words typed (an id, a job, any text); each tab counts what matches. **In progress** holds those whose proposal is being written (`writing`) and those a job is fixing (`fixing`). The page follows the unfolded issue to the tab it moves to, unless the person closed it: they stay in the list they were working down. Open is in sections: issues in the apps, others the person reported, those that hit two or more jobs, those seen once, and outside ones
 last. A factory issue has **Copy fix prompt** for a human session, with the proposal in it when there is one, since no job may change what judges it. One in `fixing` says where its job is and opens it, and has **Abort fix** once the job can be discarded (`ready` or `blocked`):
-that discards the job, which opens the issue again. The menu counts what is the person's move, their own open issues, and
-open template and factory ones that hit two or more jobs: `Issues (3)`. Human feedback has **Also add to Issues**.
+that discards the job, which opens the issue again. The menu has the Open tab's
+number: `Issues (84)`. Human feedback has **Also add to Issues**.
 
 `lessons/`, what jobs taught before this, stays as it is and nothing writes it.
 

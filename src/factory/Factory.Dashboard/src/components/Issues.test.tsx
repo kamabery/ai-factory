@@ -1,4 +1,4 @@
-import { fireEvent, waitFor } from '@testing-library/react'
+import { cleanup, fireEvent, waitFor } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { Issue } from '@/lib/issues'
 import { fakeServer, find, job, renderApp, writes, type Routes } from '@/test/server'
@@ -31,11 +31,17 @@ async function openTab(issues = list(), routes: Routes = {}, jobs = [job('J-1', 
 }
 
 describe('the Issues tab', () => {
-  it('counts in the menu what is your move, your own open ones, and what keeps coming back', async () => {
+  it('counts in the menu what the Open tab counts', async () => {
     fakeServer({ 'GET /api/issues': { issues: list(), last: 11 } })
     const { $ } = renderApp()
-    // ISS-1 (two jobs), 4 and 5 (yours), 6 (proposed), 7 (asking); not the outside one.
     await waitFor(() => expect($('[data-view="issues"]')).toHaveTextContent('Issues (5)'))
+    fireEvent.click($('[data-view="issues"]')!)
+    expect($('[data-status="open"]')).toHaveTextContent('Open 5')
+    cleanup()
+    // One more that hit a single job: open, so it counts.
+    fakeServer({ 'GET /api/issues': { issues: [...list(), issue('ISS-12', 'factory')], last: 12 } })
+    const again = renderApp()
+    await waitFor(() => expect(again.$('[data-view="issues"]')).toHaveTextContent('Issues (6)'))
   })
 
   it('lists the open ones in sections, and the others by status', async () => {
