@@ -1263,7 +1263,7 @@ list, and a change is made under the machine's board lock and saves the board.
 | `issue propose <id>` · `issue say <id> -Text <words>` · `issue reject <id>` | asks for a fix; answers its question or asks for changes, which writes it again; Not now |
 | `issue approve <id>` | makes the proposal's spec an approved job on the repo it is for: the approval of a spec is this one. Refused for a factory issue, a fix for a person, and a suggestion to close |
 | `issue fixed <id> -Text <what fixed it>` · `issue dismiss <id> -Reason <why>` · `issue reopen <id>` | by hand |
-| `issue join <id> <into>` | they are the same: the jobs of the first go to the second, of the same kind and app, and the first goes; its id still finds the second (`was`) |
+| `issue join <id> <into>` | they are the same: the jobs of the first go to the second, of the same kind and app, and the first goes; its id still finds the second (`was`, `[ { "id", "openedAt" } ]`), for a PR merged since the first was opened |
 | `issue import -File <json>` | an array of entries, for the one-time sort of the old lessons |
 | `issue start\|proposed\|failed\|limited <id>` | the runner's (below) |
 | `issue sync` | the server's: closes what has been fixed (below) |
@@ -1315,8 +1315,8 @@ That is a suggestion (`close`, with its evidence in `shows`; `fix` is the headin
 **Mark fixed** or **Dismiss** does, with those words.
 
 `issue proposed` checks both as `submit_specs` and `approve` check a spec, and refuses one that is not for the issue's repo. An `unsure` one that is the factory's
-becomes a `factory` issue. A factory issue's fix is `proposed` with no spec, and `issue approve` refuses it: no job may change what judges it. A failure is tried once more, a runner that died among them; a usage limit is no attempt. Each deletes the clone. `issue approve` refuses a spec that is
-not, by its hash, the one that was checked. The clone, and what `issue sync` asks GitHub, run with the board released.
+becomes a `factory` issue and is due again, at once: it was read in the templates' clone, and is read next in the factory's. A factory issue's fix is `proposed` with no spec, and `issue approve` refuses it: no job may change what judges it. A failure is tried once more, a runner that died among them; a usage limit is no attempt. Each deletes the clone. `issue approve` refuses a spec that is
+not, by its hash, the one that was checked. The clone, and what `issue sync` asks GitHub, run with the board released, `issues.json` shared before it.
 
 **A job on the templates repo has no preview.** It has `IaC/` and no deploy workflow of its own, so its deploy is skipped as [nothing to preview](#deploy); a
 canary proves the templates before the next new app's first deploy.

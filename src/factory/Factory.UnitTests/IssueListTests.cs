@@ -142,7 +142,11 @@ public class IssueListTests
         var id = Writing("unsure");
         Assert.Contains("no '- Kind: template'", Refused(() => _list.Take(id, Plan(), null, null, At)));
         _list.Take(id, Plan(kind: "factory"), null, null, At);
-        Assert.Equal(("proposed", "factory", "No order"), (Status(id), IssueList.Kind(_list.Find(id)), (string?)_list.Find(id)["cause"]));
+        // It was read in the templates' clone, which cannot show the factory's cause: it is read again in the factory's own.
+        Assert.Equal(("writing", "factory", null, id), (Status(id), IssueList.Kind(_list.Find(id)), _list.Find(id)["proposal"], _list.Due(Clock)));
+        _list.Start(id, At);
+        _list.Take(id, Plan(), null, null, At);
+        Assert.Equal("proposed", Status(id));
         Assert.Contains("a human session", Refused(() => _list.Approve(id, "J-081")));
 
         var other = Writing("unsure");
