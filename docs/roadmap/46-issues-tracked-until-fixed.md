@@ -52,6 +52,7 @@ Every change goes through the `factory` CLI and leaves an event. `purge` never t
 | I10 | **An issue in an app needs no job number.** The proposal reads the app and its history, and says the cause, the job that brought it in when the history shows one, and whether it came from the templates, which adds a template issue. When it cannot find the cause it asks, and proposes no guess. |
 | I11 | **A job on the templates repo has no preview** (found while building): it has `IaC/` and no deploy workflow of its own. A fix that belongs in `.claude/` is one no job may make, so its proposal says a person has to. |
 | I12 | **A factory entry gets a proposal too, and a proposal may suggest closing the entry** (Kurt, 2026-12-30, on the first real one). A factory fix is still made by a human session, whose prompt then holds the proposal. "Looks fixed already" and "Not a problem to fix" come with what shows it, and only the person's click closes it. An outside entry still gets none. |
+| I13 | **While a job builds the fix, only the job closes the entry** (Kurt, 2026-12-30, on ISS-2): its merge marks it fixed. Mark fixed and Dismiss are gone meanwhile, and **Abort fix**, once the job has stopped or is ready, discards the job and opens the entry again. |
 
 ## Done when
 

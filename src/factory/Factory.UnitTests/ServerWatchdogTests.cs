@@ -103,6 +103,32 @@ public class ServerWatchdogTests : ServerTestBase
         Launcher.Received(syncs).StartDetached(Arg.Is<IReadOnlyList<string>>(a => a.SequenceEqual(new[] { "issue", "sync" })));
     }
 
+    /// <summary>The person looks at the issue right after the merge: it does not wait for the next five minutes. A sync
+    /// that could not take the board lock is tried again after 30 seconds, for as long as the issue has not followed its job.</summary>
+    [Theory]
+    [InlineData("done", 3)]
+    [InlineData("discarded", 3)]
+    [InlineData(null, 3)]
+    [InlineData("review", 1)]
+    [InlineData("blocked", 1)]
+    public void An_issue_whose_job_has_ended_is_synced_at_once(string? stage, int syncs)
+    {
+        SetBoard(("J-001", "build", false));
+        Files.Put(Path.Combine(Home, "issues.json"), """{"issues":[{"id":"ISS-1","status":"fixing","job":"J-001"}]}""");
+        var dog = Dog;
+        dog.Tick();
+        if (stage is null) SetBoard(); else SetBoard(("J-001", stage, false));
+
+        for (var n = 0; n < 6; n++)
+        {
+            Clock.Advance(TimeSpan.FromSeconds(10));
+            dog.Tick();
+        }
+
+        // The five minutes' own, then after 10 and 40 seconds.
+        Launcher.Received(syncs).StartDetached(Arg.Is<IReadOnlyList<string>>(a => a.SequenceEqual(new[] { "issue", "sync" })));
+    }
+
     [Fact]
     public void In_the_cloud_an_evaluation_that_is_due_starts_an_execution()
     {

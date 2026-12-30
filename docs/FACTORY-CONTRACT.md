@@ -1252,7 +1252,7 @@ list, and a change is made under the machine's board lock and saves the board.
 | `writing` | the runner owes it a proposal | the proposal, a question, or two failures: `open` again, with why in `try.detail` |
 | `asking` | the proposal's agent found no cause and asks for more | `say`, `reject` |
 | `proposed` | a fix, or a suggestion to close it, waits for the person | `approve` (not a factory one), `fixed`, `dismiss`, `say` (ask for changes), `reject` (Not now) |
-| `fixing` | `job` is building it | the job's merge (`fixed`), its discard (`open`) |
+| `fixing` | `job` is building it | the job's merge (`fixed`), its discard (`open`); never `fixed` or `dismiss` by hand, which are refused |
 | `fixed`, `dismissed` | closed, with `fix` saying by what or why | `reopen`; a fixed one also when a later job hits it (`again`) |
 
 | Command | What it does |
@@ -1324,12 +1324,13 @@ not, by its hash, the one that was checked. The clone, and what `issue sync` ask
 **A job on the templates repo has no preview.** It has `IaC/` and no deploy workflow of its own, so its deploy is skipped as [nothing to preview](#deploy); a
 canary proves the templates before the next new app's first deploy.
 
-**Closing.** While an issue is open the server runs `issue sync` every five minutes. An issue in `fixing` whose job is done is `fixed`, with its PR; one whose job was discarded is
+**Closing.** While an issue is open the server runs `issue sync` every five minutes, and at once, then every 30 seconds, while the job of one in `fixing` is done, discarded or gone. An issue in `fixing` whose job is done is `fixed`, with its PR; one whose job was discarded is
 `open`. A merged PR whose text says `Fixes ISS-4`, merged after the issue was opened, on `FACTORY_TEMPLATES_REPO`, `FACTORY_SOURCE_REPO` (default
 `kamabery/ai-factory`) or an app that has an issue, makes it `fixed`. With no answer from GitHub it stops there until the next one. A repo the factory's credential cannot read is skipped, and its issues are marked by hand.
 
 **The Issues tab** lists them by status. Open is in sections: issues in the apps, others the person reported, those that hit two or more jobs, those seen once, and outside ones
-last. A factory issue has **Copy fix prompt** for a human session, with the proposal in it when there is one, since no job may change what judges it. The menu counts what is the person's move, their own open issues, and
+last. A factory issue has **Copy fix prompt** for a human session, with the proposal in it when there is one, since no job may change what judges it. One in `fixing` says where its job is and opens it, and has **Abort fix** once the job can be discarded (`ready` or `blocked`):
+that discards the job, which opens the issue again. The menu counts what is the person's move, their own open issues, and
 open template and factory ones that hit two or more jobs: `Issues (3)`. Human feedback has **Also add to Issues**.
 
 `lessons/`, what jobs taught before this, stays as it is and nothing writes it.

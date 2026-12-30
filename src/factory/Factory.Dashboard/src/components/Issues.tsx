@@ -2,10 +2,11 @@
 import { useState } from 'react'
 import type { ReactNode } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
-import { useConfig, useData } from '@/app/data'
+import { keys, useConfig, useData } from '@/app/data'
 import { useUi } from '@/app/ui'
 import { getJson } from '@/lib/api'
 import { leaf } from '@/lib/board'
+import { FLAG_MEANS } from '@/lib/flags'
 import { cn } from '@/lib/cn'
 import type { EvalEntry } from '@/lib/evals'
 import { changeIssue, fixPrompt, issuesQuery, mine, reason, sections, TABS, tabOf, waiting, type Issue, type Tab } from '@/lib/issues'
@@ -30,6 +31,8 @@ function useChange() {
   const change = async (body: Record<string, string>): Promise<Result> => {
     setBusy(true)
     const res = await changeIssue(body)
+    // The board first: an approved fix has a new job, which the list must not name before the board has it.
+    await qc.invalidateQueries({ queryKey: keys.board })
     await qc.invalidateQueries({ queryKey: issuesQuery.queryKey })
     setBusy(false)
     return res
@@ -124,6 +127,33 @@ const FORMS = {
 const CLOSE = { fixed: 'Looks fixed already', dismissed: 'Not a problem to fix' } as const
 
 type InList = { list: Issue[]; onTab: (t: Tab) => void; onOpen: (id: string) => void }
+
+/** While a job builds the fix, only the job's end closes the issue: its merge, or a discard, which opens it again. */
+function Fixing({ i }: { i: Issue }) {
+  const { board } = useData()
+  const { openModal, move } = useUi()
+  const [busy, setBusy] = useState(false)
+  const j = board.jobs.find((b) => b.id === i.job)
+  // Cleared, or the board could not be read: either way nothing more is known here.
+  if (!j) return <p className="text-content-muted">{i.job} is not on the board. If it was cleared, this one is closed or opened again shortly.</p>
+  if (j.stage === 'done' || j.stage === 'discarded') return <p className="text-content-muted">{j.id} was {j.stage === 'done' ? 'merged' : 'discarded'}. This one follows in a moment.</p>
+  const ended = j.stage === 'blocked' || j.stage === 'ready'
+  // A job stops in Ready too, with a flag that says why.
+  const stopped = j.stage === 'blocked' || (ended && !!j.flag)
+  const abort = async () => { setBusy(true); await move(j.id, 'discarded'); setBusy(false) }
+  return (
+    <div className="grid gap-3">
+      <p>{stopped ? `${j.id} stopped: ${FLAG_MEANS[j.flag?.reason ?? ''] ?? 'open it to see why.'}`
+        : `${j.id} is ${j.stage === 'ready' ? 'ready for review' : j.stage === 'approved' ? 'in the build queue' : 'building it'}. Its merge marks this one fixed.`}</p>
+      {stopped && j.flag?.detail && <p className="break-words whitespace-pre-line text-content-muted">{j.flag.detail}</p>}
+      <div className="flex flex-wrap gap-2">
+        <Button data-do="job" onClick={() => openModal('job', j.id)}>Open {j.id}</Button>
+        {ended && <Button data-do="abort" variant="danger" loading={busy} title={`Discards ${j.id}, its branch and its PR, and opens this one again`}
+          onClick={() => void abort()}>Abort fix</Button>}
+      </div>
+    </div>
+  )
+}
 
 function Actions({ i, list, onTab, onOpen }: { i: Issue } & InList) {
   const { busy, change } = useChange()
@@ -220,7 +250,7 @@ function Body({ i, ...rest }: { i: Issue } & InList) {
           <p className="text-[13px] text-content-muted">{i.proposal.size}</p>
         </div>
       )}
-      {i.status !== 'writing' && <Actions i={i} {...rest} />}
+      {i.status === 'fixing' ? <Fixing i={i} /> : i.status !== 'writing' && <Actions i={i} {...rest} />}
     </div>
   )
 }

@@ -19,8 +19,8 @@ const list = () => [
   issue('ISS-10', 'factory', { status: 'dismissed', fix: 'as designed' }), issue('ISS-11', 'template', { status: 'writing' }),
 ]
 
-async function openTab(issues = list(), routes: Routes = {}) {
-  const calls = fakeServer({ 'GET /api/issues': { issues, last: 11 }, ...routes }, { jobs: [job('J-1', 'done', { target: 'sim/new' })], ideas: [] })
+async function openTab(issues = list(), routes: Routes = {}, jobs = [job('J-1', 'done', { target: 'sim/new' })]) {
+  const calls = fakeServer({ 'GET /api/issues': { issues, last: 11 }, ...routes }, { jobs, ideas: [] })
   const r = renderApp()
   fireEvent.click(await find('#views [data-view="issues"]'))
   await find('[data-issue]')
@@ -150,6 +150,44 @@ describe('the Issues tab', () => {
     await waitFor(() => expect(writeText).toHaveBeenLastCalledWith(expect.stringContaining('Not checked:\n- That it compiles')))
     show('ISS-7')
     expect(row('ISS-7').querySelector('[data-unchecked]')).toBeNull()
+  })
+
+  it.each([
+    ['build', 'J-81 is building it', false], ['approved', 'J-81 is in the build queue', false], ['blocked', 'J-81 stopped', true], ['ready', 'J-81 is ready for review', true], [null, 'J-81 is not on the board', false], ['done', 'J-81 was merged', false],
+  ] as const)('while its job is in %s only the job closes it', async (stage, text, abort) => {
+    const { $, calls, show, act, row } = await openTab(list(), { 'POST /api/jobs/J-81/move': { ok: true, message: '' } }, stage ? [job('J-81', stage)] : [])
+    fireEvent.click($('[data-status="fixing"]')!)
+    show('ISS-8')
+    expect(row('ISS-8')).toHaveTextContent(text)
+    for (const gone of ['fixed', 'dismiss']) expect(row('ISS-8').querySelector(`[data-do="${gone}"]`)).toBeNull()
+    expect(!!row('ISS-8').querySelector('[data-do="job"]')).toBe(!!stage && stage !== 'done')
+    expect(!!row('ISS-8').querySelector('[data-do="abort"]')).toBe(abort)
+    if (!abort) return
+    // A discard takes seconds: a second click must not send another, which would be refused.
+    act('ISS-8', '[data-do="abort"]')
+    expect(row('ISS-8').querySelector('[data-do="abort"]')).toBeDisabled()
+    act('ISS-8', '[data-do="abort"]')
+    await waitFor(() => expect(writes(calls)).toEqual([{ method: 'POST', url: '/api/jobs/J-81/move', body: { to: 'discarded' } }]))
+  })
+
+  it('a job that stopped in Ready is not called ready for review', async () => {
+    const { $, show, row } = await openTab(list(), {}, [job('J-81', 'ready', { flag: { reason: 'gate-failed', detail: 'test=1' } })])
+    fireEvent.click($('[data-status="fixing"]')!)
+    show('ISS-8')
+    expect(row('ISS-8')).toHaveTextContent('J-81 stopped: a gate command exited non-zero')
+    expect(row('ISS-8')).toHaveTextContent('test=1')
+    expect(row('ISS-8')).not.toHaveTextContent('ready for review')
+  })
+
+  it('an approved fix reads the board again before the list, so its new job is there', async () => {
+    const { $, calls, show, act } = await openTab(list(), { 'POST /api/issues': { ok: true, message: 'J-82' } })
+    fireEvent.click($('[data-status="proposed"]')!)
+    show('ISS-6')
+    act('ISS-6', '[data-do="approve"]')
+    await waitFor(() => expect($('#toast')).toHaveTextContent('J-82'))
+    const after = calls.slice(calls.findIndex((c) => c.method === 'POST') + 1).map((c) => c.url)
+    expect(after.indexOf('/state/board.json')).toBeGreaterThanOrEqual(0)
+    expect(after.indexOf('/state/board.json')).toBeLessThan(after.indexOf('/api/issues'))
   })
 
   it("the factory's own, and a fix no job may make, are copied as a prompt", async () => {
