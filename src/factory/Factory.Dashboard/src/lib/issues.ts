@@ -45,7 +45,7 @@ export function sections(list: Issue[]): { title: string; lead: string; items: I
     { title: 'Issues in your apps', lead: 'Only you add these. A proposal finds the cause and the job that brought it in.', items: list.filter((i) => i.kind === 'app') },
     { title: 'Other problems you reported', lead: 'In the templates, the factory, or not sure yet.', items: list.filter((i) => i.kind !== 'app' && i.kind !== 'outside' && yours(i)) },
     { title: 'Serious', lead: 'Shown at once, however many jobs met it.', items: list.filter((i) => ours(i) && !!i.serious) },
-    { title: 'Keeps coming back', lead: 'Hit three or more jobs, or came back after it was closed.', items: list.filter((i) => ours(i) && !i.serious) },
+    { title: 'Keeps coming back', lead: 'Hit three or more jobs, or open again after it was closed or worked on.', items: list.filter((i) => ours(i) && !i.serious) },
     { title: 'Outside our control', lead: 'GitHub, Azure or Docker. Kept so that a repeat is noticed.', items: list.filter((i) => i.kind === 'outside') },
   ].filter((s) => s.items.length > 0)
 }

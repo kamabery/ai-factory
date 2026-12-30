@@ -274,6 +274,46 @@ public class IssueListTests
         Assert.Equal("security", (string?)_list.Find("ISS-1")["serious"]);
     }
 
+    /// <summary>The person has seen it, so going back to open does not take it off the board.</summary>
+    [Theory]
+    [InlineData("reject")]
+    [InlineData("fail")]
+    [InlineData("drop")]
+    public void One_the_person_took_up_stays_on_the_board_when_it_is_open_again(string how)
+    {
+        _list.Record(New(), "J-070", At);
+        _list.Propose("ISS-1", At);
+        _list.Start("ISS-1", At);
+        if (how == "fail")
+        {
+            _list.Fail("ISS-1", "stopped", null, At);
+            _list.Start("ISS-1", At);
+            _list.Fail("ISS-1", "stopped", null, At);
+        }
+        else _list.Take("ISS-1", Plan(), null, null, At);
+        if (how == "reject") _list.Reject("ISS-1");
+        if (how == "drop")
+        {
+            _list.Approve("ISS-1", "J-081");
+            _list.Drop("ISS-1", Later);
+        }
+
+        Assert.Equal(("open", false), (Status("ISS-1"), IssueList.Held(_list.Find("ISS-1"))));
+    }
+
+    [Fact]
+    public void Joining_one_that_is_on_the_board_puts_the_other_there()
+    {
+        _list.Record(New(kind: "factory"), "J-070", At);
+        _list.Record(New(kind: "factory", title: "b"), "J-071", At);
+        _list.Join("ISS-2", "ISS-1");
+        Assert.True(IssueList.Held(_list.Find("ISS-1")));
+
+        _list.Add("It stops", "factory", null, null, At);
+        _list.Join("ISS-3", "ISS-1");
+        Assert.False(IssueList.Held(_list.Find("ISS-1")));
+    }
+
     /// <summary>Theirs, one found through theirs, one a fix did not hold for, one they opened again, and any that is not open.</summary>
     [Fact]
     public void What_the_person_has_a_hand_in_is_never_held()

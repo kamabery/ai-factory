@@ -52,7 +52,7 @@ public static partial class IssueAdviceText
     }
 
     [GeneratedRegex(@"^none\.?$", RegexOptions.IgnoreCase)] private static partial Regex None();
-    [GeneratedRegex(@"^(no|none|n/a)\.?$", RegexOptions.IgnoreCase)] private static partial Regex No();
+    [GeneratedRegex(@"^(not serious\b|(no|none|n/a)\s*([.,;:(–—-]|$))", RegexOptions.IgnoreCase)] private static partial Regex No();
     [GeneratedRegex(@"^(ISS-\d+):\s*(\S.*)$", RegexOptions.IgnoreCase)] private static partial Regex Match();
     [GeneratedRegex(@"^new (template|factory|outside):\s*(\S.*)$")] private static partial Regex New();
     [GeneratedRegex(@"^\s+- (What|Cause|Belongs|Here|Serious):\s*(.*)$")] private static partial Regex PartLine();

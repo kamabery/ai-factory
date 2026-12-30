@@ -40,6 +40,17 @@ public class IssueTextTests
         Assert.Equal(["security, a code leaks", "data is lost", null, null], advice.Select(a => a.Serious));
     }
 
+    [Theory]
+    [InlineData("No, only a nuisance.", false)]
+    [InlineData("none", false)]
+    [InlineData("N/A", false)]
+    [InlineData("Not serious", false)]
+    [InlineData("no - it is a cost", false)]
+    [InlineData("No new app can deploy", true)]
+    [InlineData("Nothing checks the merge", true)]
+    public void A_serious_line_that_says_no_is_none(string text, bool serious) =>
+        Assert.Equal(serious ? text : null, Assert.Single(IssueAdviceText.Read($"## Issues\n- ISS-4: again\n  - Serious: {text}\n").Advice).Serious);
+
     [Fact]
     public void A_bullet_that_says_too_little_is_left_out_with_why()
     {

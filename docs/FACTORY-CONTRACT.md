@@ -1243,7 +1243,7 @@ list, and a change is made under the machine's board lock and saves the board.
     "said": [ "..." ], "ask": "..." | null, "proposal": { "fix": "...", "changes": [ "..." ], "unchecked": [ "..." ], "size": "...", "cost": "..." | null, "person": "..." | null, "spec": "<sha256>" | null,
                   "close": "fixed" | "dismissed" | null, "shows": "..." | null } | null,
     "try": { "attempts": 1, "running": true, "detail": "...", "resetsAt": "...", "costUsd": 0.4 } | null,
-    "serious": "<why it cannot wait>" | null } ],
+    "serious": "<why it cannot wait>" | null, "shown": false } ],
   "last": 12 }
 ```
 
@@ -1289,8 +1289,8 @@ stays dismissed. A bullet that names no issue, or lacks a part, is left out, pri
 
 **Held until its third job.** An open issue that an evaluation added is kept off the board (`GET /api/issues` leaves it out) until three jobs have met it, so
 the board holds what is worth a fix. Evaluations match against it all the same, and its third job shows it. Shown at once: one that is `serious` (a hole in
-security, lost data, a merge that skips the checks, a new app that cannot build or deploy), one that came back after it was closed (`again`), and those the
-person reported or that were found through theirs.
+security, lost data, a merge that skips the checks, a new app that cannot build or deploy), one that is open again after it was closed or worked on (`shown`), and
+those the person reported or that were found through theirs. One of these joined into a held one shows that one.
 
 **A proposal.** `next -Proposal` prints the oldest issue in `writing` that is due. The runner takes it as it takes an evaluation: in a free slot, one at a time, after the
 approved jobs. `issue start` clones the repo with its history to `<work>/issues/<id>` (the app's own; a factory one's, `FACTORY_SOURCE_REPO`; else `FACTORY_TEMPLATES_REPO`) and writes `issues/<id>/facts.json`. The
