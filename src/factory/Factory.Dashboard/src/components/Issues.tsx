@@ -135,7 +135,7 @@ function Fixing({ i }: { i: Issue }) {
   return (
     <div className="grid gap-3">
       <p>{j.stage === 'blocked' ? `${j.id} stopped. Open it to see why and send it on, or abort the fix.`
-        : `${j.id} is ${j.stage === 'ready' ? 'ready for review' : 'building it'}. Its merge marks this one fixed.`}</p>
+        : `${j.id} is ${j.stage === 'ready' ? 'ready for review' : j.stage === 'approved' ? 'in the build queue' : 'building it'}. Its merge marks this one fixed.`}</p>
       <div className="flex flex-wrap gap-2">
         <Button data-do="job" onClick={() => openModal('job', j.id)}>Open {j.id}</Button>
         {ended && <Button data-do="abort" variant="danger" disabled={moving.has(j.id)} title={`Discards ${j.id}, its branch and its PR, and opens this one again`}

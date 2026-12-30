@@ -153,7 +153,7 @@ describe('the Issues tab', () => {
   })
 
   it.each([
-    ['build', 'J-81 is building it', false], ['blocked', 'J-81 stopped', true], ['ready', 'J-81 is ready for review', true], [null, 'J-81 has ended', false],
+    ['build', 'J-81 is building it', false], ['approved', 'J-81 is in the build queue', false], ['blocked', 'J-81 stopped', true], ['ready', 'J-81 is ready for review', true], [null, 'J-81 has ended', false],
   ] as const)('while its job is in %s only the job closes it', async (stage, text, abort) => {
     const { $, calls, show, act, row } = await openTab(list(), { 'POST /api/jobs/J-81/move': { ok: true, message: '' } }, stage ? [job('J-81', stage)] : [])
     fireEvent.click($('[data-status="fixing"]')!)

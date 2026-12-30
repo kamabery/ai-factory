@@ -729,8 +729,8 @@ test.describe.serial('factory dashboard', () => {
     await expect(page.locator('[data-status="fixing"]')).toHaveAttribute('aria-pressed', 'true');
     expect(one('ISS-3').status).toBe('fixing');
     expect(board().jobs.find((j: Job) => j.id === one('ISS-3').job).target).toBe('sim/sandbox');
-    // Its job is what closes it now.
-    await row.locator('[data-toggle]').click();
+    // Its job is what closes it now. The row is still open.
+    await expect(row.locator('[data-toggle]')).toHaveAttribute('aria-expanded', 'true');
     await expect(row).toContainText('Its merge marks this one fixed');
     await expect(row.locator('[data-do="fixed"], [data-do="dismiss"]')).toHaveCount(0);
 
