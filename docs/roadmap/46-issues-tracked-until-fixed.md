@@ -46,7 +46,7 @@ Every change goes through the `factory` CLI and leaves an event. `purge` never t
 | I4 | **An outside problem gets an entry the first time,** listed below the others, so that a repeat is noticed. |
 | I5 | **The old lessons are sorted once,** factory notes included: one agent run, at most $10, each checked against today's code. The person sees the result first, and nothing is added before a yes. |
 | I6 | **A template entry gets a short proposed fix, and nothing starts before the person approves it** (Kurt, 2026-12-29, on the prototype): what would change, its tests and its size, with Approve fix, Ask for changes and Not now. Approving queues the job. **A factory entry copies a prompt** for a human session, since no job may change what judges it. |
-| I7 | **The menu counts open template and factory problems that hit two or more jobs,** which are listed first, and every proposal that waits for approval. |
+| I7 | **The menu counts open template and factory problems that hit two or more jobs,** which are listed first, and every proposal that waits for approval. **Changed 2026-12-30:** the menu shows the Open tab's number, all open ones, because two numbers that did not match looked like a fault. |
 | I8 | **The tab is built to a clickable prototype** (`D:\code\Scratchpad\spec-46\issues-tab.html`), approved 2026-12-29. |
 | I9 | **The person adds issues too:** on the template, the factory, one app, or "not sure", with **Add issue** or a tick under Human feedback. Theirs count at once, and an evaluation never rewrites their words. |
 | I10 | **An issue in an app needs no job number.** The proposal reads the app and its history, and says the cause, the job that brought it in when the history shows one, and whether it came from the templates, which adds a template issue. When it cannot find the cause it asks, and proposes no guess. |
@@ -54,6 +54,7 @@ Every change goes through the `factory` CLI and leaves an event. `purge` never t
 | I12 | **A factory entry gets a proposal too, and a proposal may suggest closing the entry** (Kurt, 2026-12-30, on the first real one). A factory fix is still made by a human session, whose prompt then holds the proposal. "Looks fixed already" and "Not a problem to fix" come with what shows it, and only the person's click closes it. An outside entry still gets none. |
 | I13 | **While a job builds the fix, only the job closes the entry** (Kurt, 2026-12-30, on ISS-2): its merge marks it fixed. Mark fixed and Dismiss are gone meanwhile, and **Abort fix**, once the job has stopped or is ready, discards the job and opens the entry again. |
 | I14 | **A proposed fix says what it adds to a hosted app's monthly bill** (Kurt, 2026-12-30, on ISS-34): "Nothing", or the resource that makes it cost more. The fixer cannot look up a price, so it names no amount the repo does not state. |
+| I15 | **An entry being worked on is on In progress** (Kurt, 2026-12-30, on ISS-36, whose proposal was being rewritten: "it looked like it just disappeared"): one whose proposal is being written, and one a job is fixing. The page follows the unfolded entry when it moves. |
 
 ## Done when
 

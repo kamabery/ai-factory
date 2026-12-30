@@ -1,4 +1,4 @@
-import { fireEvent, waitFor } from '@testing-library/react'
+import { cleanup, fireEvent, waitFor } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { Issue } from '@/lib/issues'
 import { fakeServer, find, job, renderApp, writes, type Routes } from '@/test/server'
@@ -31,19 +31,25 @@ async function openTab(issues = list(), routes: Routes = {}, jobs = [job('J-1', 
 }
 
 describe('the Issues tab', () => {
-  it('counts in the menu what is your move, your own open ones, and what keeps coming back', async () => {
+  it('counts in the menu what the Open tab counts', async () => {
     fakeServer({ 'GET /api/issues': { issues: list(), last: 11 } })
     const { $ } = renderApp()
-    // ISS-1 (two jobs), 4 and 5 (yours), 6 (proposed), 7 (asking); not the outside one.
     await waitFor(() => expect($('[data-view="issues"]')).toHaveTextContent('Issues (5)'))
+    fireEvent.click($('[data-view="issues"]')!)
+    expect($('[data-status="open"]')).toHaveTextContent('Open 5')
+    cleanup()
+    // One more that hit a single job: open, so it counts.
+    fakeServer({ 'GET /api/issues': { issues: [...list(), issue('ISS-12', 'factory')], last: 12 } })
+    const again = renderApp()
+    await waitFor(() => expect(again.$('[data-view="issues"]')).toHaveTextContent('Issues (6)'))
   })
 
   it('lists the open ones in sections, and the others by status', async () => {
     const { $, $$, ids } = await openTab()
     expect($$('#issues section').map((s) => [s.querySelector('h2')!.textContent, ...[...s.querySelectorAll<HTMLElement>('[data-issue]')].map((e) => e.dataset.issue)])).toEqual([
-      ['Issues in your apps', 'ISS-4'], ['Other problems you reported', 'ISS-5'], ['Keeps coming back', 'ISS-1'], ['Seen once', 'ISS-2', 'ISS-11'], ['Outside our control', 'ISS-3'],
+      ['Issues in your apps', 'ISS-4'], ['Other problems you reported', 'ISS-5'], ['Keeps coming back', 'ISS-1'], ['Seen once', 'ISS-2'], ['Outside our control', 'ISS-3'],
     ])
-    for (const [status, expected] of [['proposed', ['ISS-6', 'ISS-7']], ['fixing', ['ISS-8']], ['fixed', ['ISS-9']], ['dismissed', ['ISS-10']]] as const) {
+    for (const [status, expected] of [['proposed', ['ISS-6', 'ISS-7']], ['fixing', ['ISS-8', 'ISS-11']], ['fixed', ['ISS-9']], ['dismissed', ['ISS-10']]] as const) {
       fireEvent.click($(`[data-status="${status}"]`)!)
       expect(ids()).toEqual(expected)
       expect($(`[data-status="${status}"]`)).toHaveTextContent(String(expected.length))
@@ -55,7 +61,7 @@ describe('the Issues tab', () => {
   it('the filter finds an issue by its id, its job or its words, on whichever tab it is', async () => {
     const { $, ids, type, act, show } = await openTab(list(), { 'POST /api/issues': { ok: true, message: 'J-82' } })
     const counts = () => ['open', 'proposed', 'fixing', 'fixed', 'dismissed'].map((s) => $(`[data-status="${s}"]`)!.textContent!.match(/\d+$/)![0]).join(' ')
-    expect(counts()).toBe('6 2 1 1 1')
+    expect(counts()).toBe('5 2 2 1 1')
     type('[data-filter]', ' iss-4 ')
     expect(ids()).toEqual(['ISS-4'])
     type('[data-filter]', 'J-2')
@@ -76,6 +82,75 @@ describe('the Issues tab', () => {
     show('ISS-6')
     act('ISS-6', '[data-do="approve"]')
     await waitFor(() => expect($('[data-filter]')).toHaveValue(''))
+  })
+
+  it.each([
+    ['propose', 'ISS-1', 'open', 'writing', 'fixing'], ['say', 'ISS-6', 'proposed', 'writing', 'fixing'], ['reject', 'ISS-6', 'proposed', 'open', 'open'],
+  ] as const)('after %s the page goes where the issue went, still unfolded', async (action, id, from, status, to) => {
+    const issues = list()
+    const { $, show, act, type, row } = await openTab(issues)
+    fireEvent.click($(`[data-status="${from}"]`)!)
+    show(id)
+    issues.find((i) => i.id === id)!.status = status
+    act(id, `[data-do="${action}"]`)
+    if (action === 'say') {
+      type(`[data-issue="${id}"] input`, 'Smaller')
+      act(id, '[data-send]')
+    }
+    await waitFor(() => expect($(`[data-status="${to}"]`)).toHaveAttribute('aria-pressed', 'true'))
+    expect(row(id).querySelector('[data-toggle]')).toHaveAttribute('aria-expanded', 'true')
+    if (status === 'writing') expect(row(id)).toHaveTextContent('Writing a proposal')
+    // Folded, it stays where it is.
+    show(id)
+    expect($(`[data-status="${to}"]`)).toHaveAttribute('aria-pressed', 'true')
+  })
+
+  it('closing one yourself leaves you in the list you were working down', async () => {
+    const issues = list()
+    const { $, ids, show, act, type } = await openTab(issues)
+    show('ISS-2')
+    act('ISS-2', '[data-do="dismiss"]')
+    type('[data-issue="ISS-2"] input', 'As designed')
+    issues.find((i) => i.id === 'ISS-2')!.status = 'dismissed'
+    act('ISS-2', '[data-send]')
+    await waitFor(() => expect(ids()).not.toContain('ISS-2'))
+    expect($('[data-status="open"]')).toHaveAttribute('aria-pressed', 'true')
+  })
+
+  it.each([['ISS-2', 'open'], ['ISS-6', 'proposed']] as const)('%s, closed from %s by a merged PR, is followed to Fixed', async (id, from) => {
+    const issues = list()
+    const { $, show, row, client } = await openTab(issues)
+    fireEvent.click($(`[data-status="${from}"]`)!)
+    show(id)
+    issues.find((i) => i.id === id)!.status = 'fixed'
+    await client.invalidateQueries()
+    await waitFor(() => expect($('[data-status="fixed"]')).toHaveAttribute('aria-pressed', 'true'))
+    expect(row(id).querySelector('[data-toggle]')).toHaveAttribute('aria-expanded', 'true')
+  })
+
+  it('accepting a suggestion to close leaves you on Your move', async () => {
+    const issues = list()
+    Object.assign(issues[5], { proposal: { ...proposal, changes: [], close: 'fixed', shows: 'line 40' } })
+    const { $, ids, show, act } = await openTab(issues)
+    fireEvent.click($('[data-status="proposed"]')!)
+    show('ISS-6')
+    issues[5].status = 'fixed'
+    act('ISS-6', '[data-do="accept"]')
+    await waitFor(() => expect(ids()).toEqual(['ISS-7']))
+    expect($('[data-status="proposed"]')).toHaveAttribute('aria-pressed', 'true')
+  })
+
+  it('one its job closed is followed to Fixed', async () => {
+    const issues = list()
+    const { $, show, row, client } = await openTab(issues)
+    show('ISS-2')
+    // Unfolded on Open, it is proposed, approved, then merged, while the page stays open.
+    for (const [status, tab] of [['proposed', 'proposed'], ['fixing', 'fixing'], ['fixed', 'fixed']] as const) {
+      issues.find((i) => i.id === 'ISS-2')!.status = status
+      await client.invalidateQueries()
+      await waitFor(() => expect($(`[data-status="${tab}"]`)).toHaveAttribute('aria-pressed', 'true'))
+      expect(row('ISS-2').querySelector('[data-toggle]')).toHaveAttribute('aria-expanded', 'true')
+    }
   })
 
   it('the filter reads all an issue shows, and the ids that were joined into it', async () => {
@@ -135,6 +210,7 @@ describe('the Issues tab', () => {
     expect(row('ISS-4')).toHaveTextContent('Not known yet')
     show('ISS-3')
     expect(row('ISS-3').querySelector('[data-do="propose"]')).toBeNull()
+    fireEvent.click(document.querySelector('[data-status="fixing"]')!)
     show('ISS-11')
     expect(row('ISS-11')).toHaveTextContent('You can leave this page')
   })

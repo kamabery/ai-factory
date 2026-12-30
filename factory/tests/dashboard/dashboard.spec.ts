@@ -703,8 +703,10 @@ test.describe.serial('factory dashboard', () => {
     const cliRun = (...args: string[]) => execFileSync('dotnet', [cli, 'issue', ...args], { env: { ...process.env, ...factoryEnv }, encoding: 'utf8' });
     await page.goto('/');
     const menu = page.locator('#views [data-view="issues"]');
-    await expect(menu).toHaveText('Issues (2)');
+    // The Open tab's number.
+    await expect(menu).toHaveText('Issues (3)');
     await menu.click();
+    await expect(page.locator('[data-status="open"]')).toHaveText('Open 3');
     const often = page.locator('[data-issue="ISS-1"]');
     await expect(often).toContainText('2 jobs');
     await often.locator('[data-toggle]').click();

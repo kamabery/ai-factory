@@ -25,15 +25,15 @@ export const issuesQuery = {
 export const changeIssue = (body: Record<string, string>): Promise<Result> => api('POST', '/api/issues', body)
 export const reason = (message: string) => message.replace(/^(factory: )?issue refused: /, '')
 
-export const TABS = { open: 'Open', proposed: 'Your move', fixing: 'Being fixed', fixed: 'Fixed', dismissed: 'Dismissed' } as const
+export const TABS = { open: 'Open', proposed: 'Your move', fixing: 'In progress', fixed: 'Fixed', dismissed: 'Dismissed' } as const
 export type Tab = keyof typeof TABS
-export const tabOf = (i: Issue): Tab => (i.status === 'writing' ? 'open' : i.status === 'asking' ? 'proposed' : i.status)
+export const tabOf = (i: Issue): Tab => (i.status === 'writing' ? 'fixing' : i.status === 'asking' ? 'proposed' : i.status)
 
 export const mine = (i: Issue) => i.by === 'human'
 const often = (i: Issue) => i.jobs.length > 1
 
-/** For the menu: what is the person's move, their own open ones, and what keeps coming back and can be fixed here. */
-export const waiting = (list: Issue[]) => list.filter((i) => tabOf(i) === 'proposed' || (tabOf(i) === 'open' && (mine(i) || (i.kind !== 'outside' && often(i))))).length
+/** For the menu: the Open tab's number. */
+export const openCount = (list: Issue[]) => list.filter((i) => tabOf(i) === 'open').length
 
 /** The open ones, each in one section. */
 export function sections(list: Issue[]): { title: string; lead: string; items: Issue[] }[] {

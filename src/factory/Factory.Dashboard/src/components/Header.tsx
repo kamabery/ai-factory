@@ -3,7 +3,7 @@ import { AppAlerts } from '@/components/AppAlerts'
 import { CanaryDueChip } from '@/components/CanaryDueChip'
 import { useChecklistWaiting } from '@/components/Checklist'
 import { useEpicsWaiting } from '@/components/Epics'
-import { useIssuesWaiting } from '@/components/Issues'
+import { useOpenIssues } from '@/components/Issues'
 import { PlatformChip } from '@/components/PlatformChip'
 import { useUi, type View } from '@/app/ui'
 import { cn } from '@/lib/cn'
@@ -16,7 +16,7 @@ export function Header() {
   const { config, loaded } = useConfig()
   const chip = loaded ? modeChip(config) : null
   // What waits on the human in a view (the epics of spec 32, the checklist's changes of spec 44, the issues of spec 46), counted on its menu item from every page.
-  const waiting: Partial<Record<View, number>> = { epics: useEpicsWaiting(), checklist: useChecklistWaiting(), issues: useIssuesWaiting() }
+  const waiting: Partial<Record<View, number>> = { epics: useEpicsWaiting(), checklist: useChecklistWaiting(), issues: useOpenIssues() }
   return (
     <header className="flex flex-wrap items-start gap-3 border-b border-border-subtle bg-surface-raised px-4 py-3">
       <h1 className="mt-1.5 mr-2 text-base font-semibold whitespace-nowrap">Factory</h1>
