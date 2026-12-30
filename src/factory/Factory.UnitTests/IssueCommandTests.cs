@@ -110,6 +110,22 @@ public class IssueCommandTests : CommandTestBase
         Assert.Equal("o/shop", (string?)JsonNode.Parse(Files.Text(InIssue("facts.json"))!)!["repo"]);
     }
 
+    [Theory]
+    [InlineData(null, "kamabery/ai-factory")]
+    [InlineData("me/factory", "me/factory")]
+    public void The_factorys_own_is_proposed_from_its_repo_with_no_spec_and_no_job(string? set, string repo)
+    {
+        DotEnv.Get("FACTORY_SOURCE_REPO").Returns(set);
+        DotEnv.Get("FACTORY_TEMPLATES_REPO").Returns((string?)null);
+        Run("add", "-Text", "x", "-Kind", "factory");
+        Proposed("# Fix: x\n- Cause: c\n- Belongs: b\n- Size: s\n\n## Changes\n- y\n", null);
+
+        _git.Received().Run(Arg.Any<string>(), Arg.Is<string[]>(a => a.Contains($"https://x/{repo}.git")));
+        Assert.Equal("proposed", Status());
+        Assert.Contains("a human session", Refused("approve", "ISS-1"));
+        Assert.Empty(_board.Board["ideas"]!.AsArray());
+    }
+
     [Fact]
     public void A_clone_that_fails_has_used_an_attempt()
     {
@@ -155,6 +171,8 @@ public class IssueCommandTests : CommandTestBase
 
     [Theory]
     [InlineData("# Ask: Which page?\n", "asking")]
+    [InlineData("# Fixed: PR #35\n\nline 40\n", "proposed")]
+    [InlineData("# Dismiss: as designed\n\nline 40\n", "proposed")]
     [InlineData("# Fix: x\n- Cause: c\n- Belongs: b\n- Person: it is in .claude/\n- Size: s\n\n## Changes\n- y\n", "proposed")]
     public void A_question_or_a_fix_for_a_person_needs_no_spec(string proposal, string status)
     {
@@ -396,6 +414,39 @@ public class IssueCommandTests : CommandTestBase
         Run("sync");
 
         Assert.Equal("fixed", Status());
+    }
+
+    /// <summary>The PR it came back after names the old id, and is older than the problem.</summary>
+    [Fact]
+    public void A_joined_issue_that_came_back_is_not_closed_by_the_PR_from_before()
+    {
+        Run("add", "-Text", "x", "-Kind", "factory");
+        Run("add", "-Text", "y", "-Kind", "factory");
+        Run("fixed", "ISS-2", "-Text", "PR #1");
+        Clock.Advance(TimeSpan.FromDays(10));
+        Run("reopen", "ISS-2");
+        Run("join", "ISS-2", "ISS-1");
+        Merged("kamabery/ai-factory", "Fixes ISS-2", "2026-11-12T13:00:00Z");
+
+        Run("sync");
+        Assert.Equal("open", Status());
+
+        Merged("kamabery/ai-factory", "Fixes ISS-2", "2026-11-25T13:00:00Z");
+        Run("sync");
+        Assert.Equal("fixed", Status());
+    }
+
+    /// <summary>With shared files, what this command saved must be there before another machine can write its own.</summary>
+    [Fact]
+    public void The_list_is_shared_before_the_board_is_released()
+    {
+        Run("add", "-Text", "x", "-Kind", "template");
+        Run("propose", "ISS-1");
+        _git.Run(Arg.Any<string>(), Arg.Any<string[]>()).Returns(_ => { Assert.Equal(["issues.json"], _board.Shared); return new GitResult(0, ""); });
+
+        Run("start", "ISS-1");
+
+        Assert.Equal(1, _board.Unlocks);
     }
 
     [Fact]

@@ -12,9 +12,6 @@ namespace Factory.Cli;
 /// <summary>Closes the issues that have been fixed (contract, "Issues", "Closing"): by their job's merge, or by a merged PR that says <c>Fixes ISS-n</c>.</summary>
 public sealed partial class IssueSync(IFactoryPaths paths, IFileStore files, IGitHub github, IDotEnv dotEnv)
 {
-    /// <summary>The repo a factory issue is fixed in, unless .env says another.</summary>
-    private const string FactorySource = "kamabery/ai-factory";
-
     /// <summary>What their jobs' ends closed or opened, a line each.</summary>
     public IReadOnlyList<string> Jobs(IssueList list, IBoardSession session, string at)
     {
@@ -29,7 +26,7 @@ public sealed partial class IssueSync(IFactoryPaths paths, IFileStore files, IGi
         var merges = new List<JsonObject>();
         var open = list.Items.Where(i => IssueList.Status(i) is not (IssueList.Fixed or IssueList.Dismissed)).ToList();
         if (open.Count == 0) return merges;
-        var repos = open.Select(IssueList.App).Append(dotEnv.Get("FACTORY_TEMPLATES_REPO")).Append(dotEnv.Get("FACTORY_SOURCE_REPO") ?? FactorySource)
+        var repos = open.Select(IssueList.App).Append(dotEnv.Get("FACTORY_TEMPLATES_REPO")).Append(IssueFix.FactoryRepo(dotEnv))
             .Where(r => !string.IsNullOrEmpty(r)).Distinct(StringComparer.OrdinalIgnoreCase);
         foreach (var repo in repos)
         {
@@ -78,7 +75,7 @@ public sealed partial class IssueSync(IFactoryPaths paths, IFileStore files, IGi
             var i = list.Known(m.Groups[1].Value);
             if (i is null || IssueList.Status(i) is IssueList.Fixed or IssueList.Dismissed) continue;
             // An older PR is what it came back after.
-            if (Iso.Parse(PsJsonReader.Str(i["openedAt"])) is { } opened && mergedAt < opened) continue;
+            if (Iso.Parse(IssueList.OpenedAt(i, m.Groups[1].Value)) is { } opened && mergedAt < opened) continue;
             var url = PsJsonReader.Text(pr["html_url"]);
             list.Fix(IssueList.Id(i), url);
             done.Add($"{IssueList.Id(i)} fixed by {url}");

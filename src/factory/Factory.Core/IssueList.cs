@@ -46,9 +46,17 @@ public sealed partial class IssueList
     public JsonObject Find(string id) => Known(id) ?? throw new FactoryException($"issue refused: there is no issue {id}");
 
     /// <summary>The issue, by its id or by that of one that was joined into it: a PR or an evaluation may still name that.</summary>
-    public JsonObject? Known(string id) => _issues.Find(i => PsJsonReader.Is(Id(i), id)) ?? _issues.Find(i => Was(i).Any(w => PsJsonReader.Is(w, id)));
+    public JsonObject? Known(string id) => _issues.Find(i => PsJsonReader.Is(Id(i), id)) ?? _issues.Find(i => Was(i).Any(w => PsJsonReader.Is(Id(w), id)));
 
-    private static IEnumerable<string> Was(JsonObject i) => (i["was"] as JsonArray ?? []).Select(PsJsonReader.Text);
+    private static IEnumerable<JsonObject> Was(JsonObject i) => (i["was"] as JsonArray ?? []).OfType<JsonObject>();
+
+    /// <summary>Since when <paramref name="i"/> is open as <paramref name="id"/>: for the id of one joined into it, no earlier than that one was opened.</summary>
+    public static string? OpenedAt(JsonObject i, string id)
+    {
+        var own = PsJsonReader.Str(i["openedAt"]);
+        var was = Was(i).Where(w => PsJsonReader.Is(Id(w), id)).Select(w => PsJsonReader.Str(w["openedAt"])).FirstOrDefault();
+        return string.CompareOrdinal(was, own) > 0 ? was : own;
+    }
 
     public static string Id(JsonObject i) => PsJsonReader.Text(i["id"]);
     public static string Status(JsonObject i) => PsJsonReader.Text(i["status"]);
@@ -82,11 +90,11 @@ public sealed partial class IssueList
         return $"{Id(i)} came back";
     }
 
-    /// <summary>Asks for a proposal. The factory's own is for a human session, and nobody here can fix an outside one.</summary>
+    /// <summary>Asks for a proposal. Nobody here can fix an outside one.</summary>
     public void Propose(string id, string at)
     {
         var i = In(id, "propose", Open);
-        if (Kind(i) is "factory" or "outside") throw new FactoryException($"issue refused: {Id(i)} is {(Kind(i) == "factory" ? "the factory's own, which a human session fixes" : "outside our control")}");
+        if (Kind(i) == "outside") throw new FactoryException($"issue refused: {Id(i)} is outside our control");
         i["proposal"] = null;
         i["said"] = new JsonArray();
         Write(i, at);
@@ -125,7 +133,7 @@ public sealed partial class IssueList
         return i;
     }
 
-    /// <summary>What the issue-fixer found. An unsure one that is the factory's goes back to open with its cause.
+    /// <summary>What the issue-fixer found: a question, a fix, or that there is nothing to change, which the person decides.
     /// <paramref name="spec"/> is the hash of the spec that was checked. Returns the template issue it added, if any.</summary>
     public string? Take(string id, IssueProposal p, string? spec, double? cost, string at)
     {
@@ -137,6 +145,12 @@ public sealed partial class IssueList
             i["status"] = Asking;
             return null;
         }
+        if (p.Close is not null)
+        {
+            i["proposal"] = new JsonObject { ["fix"] = p.Fix, ["changes"] = new JsonArray(), ["size"] = "", ["person"] = null, ["spec"] = null, ["close"] = p.Close, ["shows"] = p.Shows };
+            i["status"] = Proposed;
+            return null;
+        }
         i["cause"] = p.Cause;
         i["belongs"] = p.Belongs;
         i["from"] = p.From;
@@ -144,9 +158,17 @@ public sealed partial class IssueList
         {
             if (p.Kind is not ("template" or "factory")) throw new FactoryException("issue refused: proposal.md has no '- Kind: template' or '- Kind: factory' line, and nobody knew which this is");
             i["kind"] = p.Kind;
+            if (p.Kind == "factory")
+            {
+                // It was read in the templates' clone, which cannot show the factory's cause: read again, in the factory's own.
+                i["cause"] = i["belongs"] = i["from"] = null;
+                Write(i, at);
+                return null;
+            }
         }
-        i["proposal"] = new JsonObject { ["fix"] = p.Fix, ["changes"] = new JsonArray([.. p.Changes.Select(c => (JsonNode)c)]), ["size"] = p.Size, ["person"] = p.Person, ["spec"] = spec };
-        i["status"] = Kind(i) == "factory" ? Open : Proposed;
+        i["proposal"] = new JsonObject { ["fix"] = p.Fix, ["changes"] = new JsonArray([.. p.Changes.Select(c => (JsonNode)c)]),
+            ["unchecked"] = new JsonArray([.. (p.Unchecked ?? []).Select(c => (JsonNode)c)]), ["size"] = p.Size, ["person"] = p.Person, ["spec"] = spec };
+        i["status"] = Proposed;
         if (p.Templates is null || Kind(i) != "app" || i["also"] is not null) return null;
         var also = Put(new()
         {
@@ -191,6 +213,8 @@ public sealed partial class IssueList
     public JsonObject Approvable(string id)
     {
         var i = In(id, "approve", Proposed);
+        if (i["proposal"]?["close"] is not null) throw new FactoryException($"issue refused: {Id(i)}'s proposal has nothing to build; mark it fixed or dismiss it");
+        if (Kind(i) == "factory") throw new FactoryException($"issue refused: {Id(i)} is the factory's own, which a human session fixes");
         return i["proposal"]?["person"] is null ? i : throw new FactoryException($"issue refused: no job may make {Id(i)}'s fix: {PsJsonReader.Text(i["proposal"]!["person"])}");
     }
 
@@ -229,7 +253,7 @@ public sealed partial class IssueList
         if (Kind(from) != Kind(to) || !PsJsonReader.Is(App(from), App(to))) throw new FactoryException($"issue refused: {Id(from)} and {Id(to)} are not of the same kind and app");
         foreach (var j in Jobs(from)) AddJob(to, PsJsonReader.Text(j["job"]), PsJsonReader.Text(j["note"]));
         foreach (var other in _issues.Where(o => PsJsonReader.Is(PsJsonReader.Str(o["also"]), Id(from)))) other["also"] = Id(to);
-        to["was"] = new JsonArray([.. Was(to).Append(Id(from)).Concat(Was(from)).Select(w => (JsonNode)w)]);
+        to["was"] = new JsonArray([.. Was(to).Append(new JsonObject { ["id"] = Id(from), ["openedAt"] = from["openedAt"]?.DeepClone() }).Concat(Was(from)).Select(w => w.DeepClone())]);
         _issues.Remove(from);
     }
 

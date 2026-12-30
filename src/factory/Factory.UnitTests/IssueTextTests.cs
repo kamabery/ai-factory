@@ -78,8 +78,30 @@ public class IssueTextTests
     }
 
     [Fact]
+    public void What_it_could_not_check_is_read_apart_from_the_changes()
+    {
+        const string fix = "# Fix: x\n- Cause: c\n- Belongs: b\n- Size: s\n\n## Changes\n- y\n";
+        var p = IssueProposalText.Read(fix + "\n## Not checked\n- That it compiles, as I\n  cannot build\n- The version\n");
+
+        Assert.Equal(["y"], p.Changes);
+        Assert.Equal(["That it compiles, as I cannot build", "The version"], p.Unchecked);
+        Assert.Empty(IssueProposalText.Read(fix).Unchecked!);
+    }
+
+    [Fact]
     public void A_question_is_kept_whole() =>
         Assert.Equal("Which page were you on?\nI read the list and the chart.", IssueProposalText.Read("# Ask: Which page were you on?\n\nI read the list and the chart.\n").Ask);
+
+    [Theory]
+    [InlineData("Fixed", "fixed")]
+    [InlineData("Dismiss", "dismissed")]
+    public void One_that_finds_nothing_to_change_says_why_and_what_shows_it(string head, string close)
+    {
+        var p = IssueProposalText.Read($"# {head}: PR #35 orders it\n\n`IaC/app.tf` line 40 has\nthe `depends_on`.\n");
+
+        Assert.Equal((close, "PR #35 orders it", "`IaC/app.tf` line 40 has\nthe `depends_on`."), (p.Close, p.Fix, p.Shows));
+        Assert.Contains("does not say what shows it", Assert.Throws<FactoryException>(() => IssueProposalText.Read($"# {head}: x\n")).Message);
+    }
 
     [Theory]
     [InlineData(null, "does not start with")]

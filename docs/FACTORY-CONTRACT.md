@@ -1240,17 +1240,18 @@ list, and a change is made under the machine's board lock and saves the board.
 { "issues": [ { "id": "ISS-4", "kind": "template" | "factory" | "app" | "outside" | "unsure", "app": "owner/name" | null, "title": "...", "what": "...",
     "cause": "..." | null, "belongs": "..." | null, "from": "J-068" | null, "by": "human" | "J-067", "jobs": [ { "job": "J-067", "note": "..." } ],
     "status": "open", "openedAt": "...", "again": false, "job": "J-081" | null, "fix": "<PR, words, or why it was dismissed>" | null, "also": "ISS-12" | null,
-    "said": [ "..." ], "ask": "..." | null, "proposal": { "fix": "...", "changes": [ "..." ], "size": "...", "person": "..." | null, "spec": "<sha256>" } | null,
+    "said": [ "..." ], "ask": "..." | null, "proposal": { "fix": "...", "changes": [ "..." ], "unchecked": [ "..." ], "size": "...", "person": "..." | null, "spec": "<sha256>" | null,
+                  "close": "fixed" | "dismissed" | null, "shows": "..." | null } | null,
     "try": { "attempts": 1, "running": true, "detail": "...", "resetsAt": "...", "costUsd": 0.4 } | null } ],
   "last": 12 }
 ```
 
 | Status | Means | Leaves it by |
 | --- | --- | --- |
-| `open` | nobody is on it | `propose` (not a factory or outside one), `fixed`, `dismiss`, `join` |
+| `open` | nobody is on it | `propose` (not an outside one), `fixed`, `dismiss`, `join` |
 | `writing` | the runner owes it a proposal | the proposal, a question, or two failures: `open` again, with why in `try.detail` |
 | `asking` | the proposal's agent found no cause and asks for more | `say`, `reject` |
-| `proposed` | a fix waits for the person | `approve`, `say` (ask for changes), `reject` (Not now) |
+| `proposed` | a fix, or a suggestion to close it, waits for the person | `approve` (not a factory one), `fixed`, `dismiss`, `say` (ask for changes), `reject` (Not now) |
 | `fixing` | `job` is building it | the job's merge (`fixed`), its discard (`open`) |
 | `fixed`, `dismissed` | closed, with `fix` saying by what or why | `reopen`; a fixed one also when a later job hits it (`again`) |
 
@@ -1260,9 +1261,9 @@ list, and a change is made under the machine's board lock and saves the board.
 | `issue add -Text <words> -Kind <template\|factory\|app\|unsure> [-App <owner/name>] [-Job <J-NNN>]` | the person's; `app` needs `-App`; prints its id |
 | `issue record <J-NNN> -File <eval.md>` | the runner, after an evaluation: its `## Issues` section |
 | `issue propose <id>` · `issue say <id> -Text <words>` · `issue reject <id>` | asks for a fix; answers its question or asks for changes, which writes it again; Not now |
-| `issue approve <id>` | makes the proposal's spec an approved job on the repo it is for: the approval of a spec is this one |
+| `issue approve <id>` | makes the proposal's spec an approved job on the repo it is for: the approval of a spec is this one. Refused for a factory issue, a fix for a person, and a suggestion to close |
 | `issue fixed <id> -Text <what fixed it>` · `issue dismiss <id> -Reason <why>` · `issue reopen <id>` | by hand |
-| `issue join <id> <into>` | they are the same: the jobs of the first go to the second, of the same kind and app, and the first goes; its id still finds the second (`was`) |
+| `issue join <id> <into>` | they are the same: the jobs of the first go to the second, of the same kind and app, and the first goes; its id still finds the second (`was`, `[ { "id", "openedAt" } ]`), for a PR merged since the first was opened |
 | `issue import -File <json>` | an array of entries, for the one-time sort of the old lessons |
 | `issue start\|proposed\|failed\|limited <id>` | the runner's (below) |
 | `issue sync` | the server's: closes what has been fixed (below) |
@@ -1284,9 +1285,9 @@ Every change appends an `issue` event. No agent of a job can write them: `deny` 
 stays dismissed. A bullet that names no issue, or lacks a part, is left out, printed as `skipped: <reason>` and logged by the runner.
 
 **A proposal.** `next -Proposal` prints the oldest issue in `writing` that is due. The runner takes it as it takes an evaluation: in a free slot, one at a time, after the
-approved jobs. `issue start` clones the repo with its history to `<work>/issues/<id>` (the app's own, else `FACTORY_TEMPLATES_REPO`) and writes `issues/<id>/facts.json`. The
-`issue-fixer` agent ([Agents](#agents)) reads the clone and its history, at most $3, and writes `issues/<id>/proposal.md` and, unless it asks or a person has to make the
-fix, `issues/<id>/spec.md`:
+approved jobs. `issue start` clones the repo with its history to `<work>/issues/<id>` (the app's own; a factory one's, `FACTORY_SOURCE_REPO`; else `FACTORY_TEMPLATES_REPO`) and writes `issues/<id>/facts.json`. The
+`issue-fixer` agent ([Agents](#agents)) reads the clone and its history, at most $3, and writes `issues/<id>/proposal.md` and, unless it asks, suggests closing the issue, or a person has to make the
+fix (a factory one always), `issues/<id>/spec.md`:
 
 ```
 # Fix: <one sentence>            or   # Ask: <what it needs to know>
@@ -1300,11 +1301,25 @@ fix, `issues/<id>/spec.md`:
 
 ## Changes
 - <one line each, the test among them>
+
+## Not checked                   only when there is something the person has to know
+- <what it could not confirm, one line each>
 ```
 
+or, when there is nothing to change:
+
+```
+# Fixed: <what fixed it>         or   # Dismiss: <why it is no problem to fix>
+
+<what shows it: the commit, the file and the line>
+```
+
+That is a suggestion (`close`, with its evidence in `shows`; `fix` is the heading's words). It is refused without its evidence, and closes nothing: the person's
+**Mark fixed** or **Dismiss** does, with those words.
+
 `issue proposed` checks both as `submit_specs` and `approve` check a spec, and refuses one that is not for the issue's repo. An `unsure` one that is the factory's
-goes back to `open` as a `factory` issue with its cause. A failure is tried once more, a runner that died among them; a usage limit is no attempt. Each deletes the clone. `issue approve` refuses a spec that is
-not, by its hash, the one that was checked. The clone, and what `issue sync` asks GitHub, run with the board released.
+becomes a `factory` issue and is due again, at once: it was read in the templates' clone, and is read next in the factory's. A factory issue's fix is `proposed` with no spec, and `issue approve` refuses it: no job may change what judges it. A failure is tried once more, a runner that died among them; a usage limit is no attempt. Each deletes the clone. `issue approve` refuses a spec that is
+not, by its hash, the one that was checked. The clone, and what `issue sync` asks GitHub, run with the board released, `issues.json` shared before it.
 
 **A job on the templates repo has no preview.** It has `IaC/` and no deploy workflow of its own, so its deploy is skipped as [nothing to preview](#deploy); a
 canary proves the templates before the next new app's first deploy.
@@ -1314,7 +1329,7 @@ canary proves the templates before the next new app's first deploy.
 `kamabery/ai-factory`) or an app that has an issue, makes it `fixed`. With no answer from GitHub it stops there until the next one. A repo the factory's credential cannot read is skipped, and its issues are marked by hand.
 
 **The Issues tab** lists them by status. Open is in sections: issues in the apps, others the person reported, those that hit two or more jobs, those seen once, and outside ones
-last. A factory issue has **Copy fix prompt** for a human session, since no job may change what judges it. The menu counts what is the person's move, their own open issues, and
+last. A factory issue has **Copy fix prompt** for a human session, with the proposal in it when there is one, since no job may change what judges it. The menu counts what is the person's move, their own open issues, and
 open template and factory ones that hit two or more jobs: `Issues (3)`. Human feedback has **Also add to Issues**.
 
 `lessons/`, what jobs taught before this, stays as it is and nothing writes it.

@@ -81,7 +81,7 @@ public sealed class PluginTests
 
     // Spec 46: the evaluator and the issue-fixer write what the CLI reads.
     [Fact]
-    public void The_evaluators_template_and_the_issue_fixers_two_answers_are_what_the_factory_reads()
+    public void The_evaluators_template_and_the_issue_fixers_answers_are_what_the_factory_reads()
     {
         var template = File.ReadAllText(Path.Combine(Plugin(), "..", "templates", "eval.md"));
         var (advice, _) = Factory.Core.IssueAdviceText.Read(template);
@@ -92,6 +92,8 @@ public sealed class PluginTests
         Assert.NotNull(Factory.Core.IssueProposalText.Read(blocks[0]).Ask);
         var fix = Factory.Core.IssueProposalText.Read(blocks[1]);
         Assert.All(new[] { fix.Cause, fix.Belongs, fix.Templates, fix.Kind, fix.Person, fix.Size }, Assert.NotNull);
+        Assert.NotEmpty(fix.Unchecked!);
+        Assert.Equal(["fixed", "dismissed"], blocks.Skip(2).Select(b => Factory.Core.IssueProposalText.Read(b).Close));
         Assert.DoesNotContain("issue-fixer", File.ReadAllText(Plugin("skills", "factory", "SKILL.md")));
     }
 

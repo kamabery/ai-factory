@@ -120,14 +120,43 @@ public class IssueListTests
         Assert.Equal(2, _list.Items.Count);
     }
 
+    /// <summary>It closes nothing by itself, and there is nothing to approve.</summary>
+    [Theory]
+    [InlineData("fixed")]
+    [InlineData("dismissed")]
+    public void A_suggestion_to_close_it_waits_for_the_person(string close)
+    {
+        var id = Writing("unsure");
+        _list.Take(id, new("PR #35 orders it", [], "", Close: close, Shows: "line 40"), null, null, At);
+
+        var p = _list.Find(id)["proposal"]!;
+        Assert.Equal(("proposed", "unsure", close, "PR #35 orders it", "line 40"), (Status(id), IssueList.Kind(_list.Find(id)), (string?)p["close"], (string?)p["fix"], (string?)p["shows"]));
+        Assert.Contains("nothing to build", Refused(() => _list.Approve(id, "J-081")));
+        if (close == "fixed") _list.Fix(id, "PR #35 orders it"); else _list.Dismiss(id, "PR #35 orders it");
+        Assert.Equal((close, "PR #35 orders it"), (Status(id), (string?)_list.Find(id)["fix"]));
+    }
+
+    [Fact]
+    public void What_a_proposal_could_not_check_is_kept_for_the_person()
+    {
+        var id = Writing();
+        _list.Take(id, Plan() with { Unchecked = ["That it compiles"] }, null, null, At);
+
+        Assert.Equal("That it compiles", (string?)_list.Find(id)["proposal"]!["unchecked"]![0]);
+    }
+
     [Fact]
     public void An_unsure_one_is_placed_by_its_proposal_and_the_factorys_waits_for_a_human_session()
     {
         var id = Writing("unsure");
         Assert.Contains("no '- Kind: template'", Refused(() => _list.Take(id, Plan(), null, null, At)));
         _list.Take(id, Plan(kind: "factory"), null, null, At);
-        Assert.Equal(("open", "factory", "No order"), (Status(id), IssueList.Kind(_list.Find(id)), (string?)_list.Find(id)["cause"]));
-        Assert.Contains("a human session fixes", Refused(() => _list.Propose(id, At)));
+        // It was read in the templates' clone, which cannot show the factory's cause: it is read again in the factory's own.
+        Assert.Equal(("writing", "factory", null, id), (Status(id), IssueList.Kind(_list.Find(id)), _list.Find(id)["proposal"], _list.Due(Clock)));
+        _list.Start(id, At);
+        _list.Take(id, Plan(), null, null, At);
+        Assert.Equal("proposed", Status(id));
+        Assert.Contains("a human session", Refused(() => _list.Approve(id, "J-081")));
 
         var other = Writing("unsure");
         _list.Take(other, Plan(kind: "template"), null, null, At);

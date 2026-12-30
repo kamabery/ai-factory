@@ -155,6 +155,19 @@ public class DatabaseStoreTests
         _rows.Received(1).AddEvent("""{"ts":"2026-11-16T10:00:00.000Z","kind":"note","detail":"pruned 3 blobs, 4096 bytes freed"}""");
     }
 
+    /// <summary>Another machine may have changed a file during the long step, as it may the board.</summary>
+    [Fact]
+    public void After_a_long_step_the_shared_files_are_pulled_again()
+    {
+        _settings.SharesFiles.Returns(true);
+        using var s = Store().Open();
+        _sync.ClearReceivedCalls();
+
+        s.Unlocked(() => _sync.DidNotReceiveWithAnyArgs().Pull());
+
+        _sync.Received(1).Pull();
+    }
+
     [Fact]
     public void Share_uploads_just_that_file_with_shared_files_ignores_a_failure_and_is_nothing_without()
     {

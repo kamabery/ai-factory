@@ -19,8 +19,11 @@ public sealed class IssueFix(IFactoryPaths paths, IFileStore files, IGitHub gith
     private string Clone(string id) => Path.Combine(paths.WorkRoot, "issues", id);
     private string Spec(string id) => Path.Combine(Dir(id), "spec.md");
 
-    /// <summary>The repo that gets the fix: the app's own, else the templates'.</summary>
-    public string Repo(JsonObject issue) => IssueList.App(issue) ?? dotEnv.Get("FACTORY_TEMPLATES_REPO")
+    /// <summary>The factory's own repo, unless .env says another.</summary>
+    public static string FactoryRepo(IDotEnv dotEnv) => dotEnv.Get("FACTORY_SOURCE_REPO") is { Length: > 0 } repo ? repo : "kamabery/ai-factory";
+
+    /// <summary>The repo that gets the fix: the app's own, the factory's, else the templates'.</summary>
+    public string Repo(JsonObject issue) => IssueList.App(issue) ?? (IssueList.Kind(issue) == "factory" ? FactoryRepo(dotEnv) : null) ?? dotEnv.Get("FACTORY_TEMPLATES_REPO")
         ?? throw new FactoryException("issue refused: set FACTORY_TEMPLATES_REPO in .env to the template-projects repo");
 
     /// <summary>A fresh clone with its history, which says the job that brought a problem in, and the issue as facts.json; the clone's folder.</summary>
@@ -45,7 +48,9 @@ public sealed class IssueFix(IFactoryPaths paths, IFileStore files, IGitHub gith
     public string? Check(JsonObject issue, IssueProposal proposal)
     {
         var id = IssueList.Id(issue);
-        if (proposal.Ask is not null || proposal.Person is not null || (proposal.Kind == "factory" && IssueList.Kind(issue) == "unsure")) return null;
+        if (proposal.Ask is not null || proposal.Person is not null || proposal.Close is not null) return null;
+        // No job may make the factory's own.
+        if (IssueList.Kind(issue) == "factory" || (proposal.Kind == "factory" && IssueList.Kind(issue) == "unsure")) return null;
         var md = files.ReadText(Spec(id)) ?? throw new FactoryException("issue refused: there is no spec.md beside the proposal");
         IdeaTools.RequireSpec(Clone(id), md);
         var meta = SpecText.Meta(PsText.Lines(md));
