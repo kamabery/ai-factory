@@ -166,7 +166,8 @@ public sealed partial class IssueList
                 return null;
             }
         }
-        i["proposal"] = new JsonObject { ["fix"] = p.Fix, ["changes"] = new JsonArray([.. p.Changes.Select(c => (JsonNode)c)]), ["size"] = p.Size, ["person"] = p.Person, ["spec"] = spec };
+        i["proposal"] = new JsonObject { ["fix"] = p.Fix, ["changes"] = new JsonArray([.. p.Changes.Select(c => (JsonNode)c)]),
+            ["unchecked"] = new JsonArray([.. (p.Unchecked ?? []).Select(c => (JsonNode)c)]), ["size"] = p.Size, ["person"] = p.Person, ["spec"] = spec };
         i["status"] = Proposed;
         if (p.Templates is null || Kind(i) != "app" || i["also"] is not null) return null;
         var also = Put(new()

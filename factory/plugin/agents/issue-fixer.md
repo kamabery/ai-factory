@@ -54,10 +54,14 @@ or:
 
 ## Changes
 - <what changes, one line each, the test among them>
+
+## Not checked
+- <what you could not confirm and the fix depends on, one line each>
 ```
 
 `Cause`, `Belongs`, `Size` and `## Changes` are always there. Leave out a line that does not apply: `From` when the history does not show the job; `Templates` unless it is
-an app's and came with the scaffold; `Kind` unless the issue is `unsure`; `Person` unless the fix is under `.claude/`, which no job may edit, or is no code at all.
+an app's and came with the scaffold; `Kind` unless the issue is `unsure`; `Person` unless the fix is under `.claude/`, which no job may edit, or is no code at all;
+`## Not checked` when nothing is in doubt. The person sees only these parts: a doubt written anywhere else never reaches them.
 
 or, with nothing to change, one of:
 

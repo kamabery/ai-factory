@@ -1240,7 +1240,7 @@ list, and a change is made under the machine's board lock and saves the board.
 { "issues": [ { "id": "ISS-4", "kind": "template" | "factory" | "app" | "outside" | "unsure", "app": "owner/name" | null, "title": "...", "what": "...",
     "cause": "..." | null, "belongs": "..." | null, "from": "J-068" | null, "by": "human" | "J-067", "jobs": [ { "job": "J-067", "note": "..." } ],
     "status": "open", "openedAt": "...", "again": false, "job": "J-081" | null, "fix": "<PR, words, or why it was dismissed>" | null, "also": "ISS-12" | null,
-    "said": [ "..." ], "ask": "..." | null, "proposal": { "fix": "...", "changes": [ "..." ], "size": "...", "person": "..." | null, "spec": "<sha256>" | null,
+    "said": [ "..." ], "ask": "..." | null, "proposal": { "fix": "...", "changes": [ "..." ], "unchecked": [ "..." ], "size": "...", "person": "..." | null, "spec": "<sha256>" | null,
                   "close": "fixed" | "dismissed" | null, "shows": "..." | null } | null,
     "try": { "attempts": 1, "running": true, "detail": "...", "resetsAt": "...", "costUsd": 0.4 } | null } ],
   "last": 12 }
@@ -1301,6 +1301,9 @@ fix (a factory one always), `issues/<id>/spec.md`:
 
 ## Changes
 - <one line each, the test among them>
+
+## Not checked                   only when there is something the person has to know
+- <what it could not confirm, one line each>
 ```
 
 or, when there is nothing to change:

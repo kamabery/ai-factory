@@ -209,6 +209,12 @@ function Body({ i, ...rest }: { i: Issue } & InList) {
           <p>{i.proposal.fix}</p>
           {i.proposal.shows && <p className="mt-2 whitespace-pre-line text-content-muted">{i.proposal.shows}</p>}
           {i.proposal.changes.length > 0 && <ul className="my-2 list-disc pl-5">{i.proposal.changes.map((c, n) => <li key={n}>{c}</li>)}</ul>}
+          {!!i.proposal.unchecked?.length && (
+            <div data-unchecked className="my-2">
+              <b>Not checked</b>
+              <ul className="list-disc pl-5">{i.proposal.unchecked.map((c, n) => <li key={n}>{c}</li>)}</ul>
+            </div>
+          )}
           {!i.proposal.close && (i.proposal.person ? <p>No job can make this one: {i.proposal.person}</p>
             : i.kind === 'factory' && <p>No job may change the factory: copy the prompt into Claude Code, and its PR closes this one.</p>)}
           <p className="text-[13px] text-content-muted">{i.proposal.size}</p>

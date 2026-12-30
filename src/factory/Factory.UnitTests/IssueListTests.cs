@@ -137,6 +137,15 @@ public class IssueListTests
     }
 
     [Fact]
+    public void What_a_proposal_could_not_check_is_kept_for_the_person()
+    {
+        var id = Writing();
+        _list.Take(id, Plan() with { Unchecked = ["That it compiles"] }, null, null, At);
+
+        Assert.Equal("That it compiles", (string?)_list.Find(id)["proposal"]!["unchecked"]![0]);
+    }
+
+    [Fact]
     public void An_unsure_one_is_placed_by_its_proposal_and_the_factorys_waits_for_a_human_session()
     {
         var id = Writing("unsure");

@@ -92,6 +92,7 @@ public sealed class PluginTests
         Assert.NotNull(Factory.Core.IssueProposalText.Read(blocks[0]).Ask);
         var fix = Factory.Core.IssueProposalText.Read(blocks[1]);
         Assert.All(new[] { fix.Cause, fix.Belongs, fix.Templates, fix.Kind, fix.Person, fix.Size }, Assert.NotNull);
+        Assert.NotEmpty(fix.Unchecked!);
         Assert.Equal(["fixed", "dismissed"], blocks.Skip(2).Select(b => Factory.Core.IssueProposalText.Read(b).Close));
         Assert.DoesNotContain("issue-fixer", File.ReadAllText(Plugin("skills", "factory", "SKILL.md")));
     }

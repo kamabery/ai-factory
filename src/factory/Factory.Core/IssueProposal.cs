@@ -4,4 +4,4 @@ namespace Factory.Core;
 /// <c>Close</c> set (<c>fixed</c> or <c>dismissed</c>), that there is nothing to change, <c>Fix</c> saying why and <c>Shows</c> what proves it.</summary>
 public sealed record IssueProposal(string Fix, IReadOnlyList<string> Changes, string Size, string? Cause = null, string? Belongs = null, string? From = null,
     string? Templates = null, string? Kind = null, string? Person = null, string? Ask = null,
-    string? Close = null, string? Shows = null);
+    string? Close = null, string? Shows = null, IReadOnlyList<string>? Unchecked = null);

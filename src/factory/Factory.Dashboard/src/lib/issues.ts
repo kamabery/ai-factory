@@ -7,7 +7,7 @@ export type Issue = {
   id: string; kind: Kind; app: string | null; title: string; what: string; cause: string | null; belongs: string | null; from: string | null
   by: string; jobs: { job: string; note: string }[]; status: 'open' | 'writing' | 'asking' | 'proposed' | 'fixing' | 'fixed' | 'dismissed'
   openedAt: string; again: boolean; job: string | null; fix: string | null; also: string | null; said: string[]; ask: string | null
-  proposal: { fix: string; changes: string[]; size: string; person: string | null; close?: 'fixed' | 'dismissed' | null; shows?: string | null } | null
+  proposal: { fix: string; changes: string[]; unchecked?: string[]; size: string; person: string | null; close?: 'fixed' | 'dismissed' | null; shows?: string | null } | null
   try: { attempts: number; running: boolean; detail?: string | null } | null
 }
 
@@ -51,5 +51,6 @@ export function fixPrompt(i: Issue): string {
   return `Fix this problem in ${i.kind === 'factory' ? 'the factory' : i.app ?? 'the templates'} (${i.id}).\n\n${i.title}\n${line('What happens', i.what)}${line('Cause', i.cause)}${line('Fix belongs in', i.belongs)}`
     + line('Seen in', i.jobs.map((j) => `${j.job}: ${j.note}`).join('; '))
     + (i.proposal ? `${line('Proposed fix', i.proposal.fix)}${i.proposal.changes.map((c) => `- ${c}\n`).join('')}` : '')
+    + (i.proposal?.unchecked?.length ? `Not checked:\n${i.proposal.unchecked.map((c) => `- ${c}\n`).join('')}` : '')
     + `\nWrite "Fixes ${i.id}" in the PR.`
 }

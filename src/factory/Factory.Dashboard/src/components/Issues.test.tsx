@@ -139,6 +139,19 @@ describe('the Issues tab', () => {
     await waitFor(() => expect(writes(calls).map((c) => c.body)).toEqual([body]))
   })
 
+  it('a proposal says what it could not check, in the tab and in the prompt', async () => {
+    const writeText = vi.fn((_: string) => Promise.resolve())
+    Object.assign(navigator, { clipboard: { writeText } })
+    const { $, show, act, row } = await openTab([issue('ISS-1', 'template'), issue('ISS-6', 'factory', { status: 'proposed', proposal: { ...proposal, unchecked: ['That it compiles'] } }), issue('ISS-7', 'template', { status: 'proposed', proposal })])
+    fireEvent.click($('[data-status="proposed"]')!)
+    show('ISS-6')
+    expect(row('ISS-6').querySelector('[data-unchecked]')).toHaveTextContent('Not checkedThat it compiles')
+    act('ISS-6', '[data-do="copy"]')
+    await waitFor(() => expect(writeText).toHaveBeenLastCalledWith(expect.stringContaining('Not checked:\n- That it compiles')))
+    show('ISS-7')
+    expect(row('ISS-7').querySelector('[data-unchecked]')).toBeNull()
+  })
+
   it("the factory's own, and a fix no job may make, are copied as a prompt", async () => {
     const writeText = vi.fn((_: string) => Promise.resolve())
     Object.assign(navigator, { clipboard: { writeText } })

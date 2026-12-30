@@ -78,6 +78,17 @@ public class IssueTextTests
     }
 
     [Fact]
+    public void What_it_could_not_check_is_read_apart_from_the_changes()
+    {
+        const string fix = "# Fix: x\n- Cause: c\n- Belongs: b\n- Size: s\n\n## Changes\n- y\n";
+        var p = IssueProposalText.Read(fix + "\n## Not checked\n- That it compiles, as I\n  cannot build\n- The version\n");
+
+        Assert.Equal(["y"], p.Changes);
+        Assert.Equal(["That it compiles, as I cannot build", "The version"], p.Unchecked);
+        Assert.Empty(IssueProposalText.Read(fix).Unchecked!);
+    }
+
+    [Fact]
     public void A_question_is_kept_whole() =>
         Assert.Equal("Which page were you on?\nI read the list and the chart.", IssueProposalText.Read("# Ask: Which page were you on?\n\nI read the list and the chart.\n").Ask);
 
