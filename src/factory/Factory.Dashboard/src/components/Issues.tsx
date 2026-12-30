@@ -120,6 +120,9 @@ const FORMS = {
   join: { label: 'Same as', send: 'Join them', field: 'into' },
 } as const
 
+/** A proposal with nothing to change. Only the person's click closes the issue. */
+const CLOSE = { fixed: 'Looks fixed already', dismissed: 'Not a problem to fix' } as const
+
 type InList = { list: Issue[]; onTab: (t: Tab) => void; onOpen: (id: string) => void }
 
 function Actions({ i, list, onTab, onOpen }: { i: Issue } & InList) {
@@ -148,19 +151,26 @@ function Actions({ i, list, onTab, onOpen }: { i: Issue } & InList) {
     }} />
   }
   if (i.status === 'fixed' || i.status === 'dismissed') return <div>{button('reopen', 'Reopen', () => act('reopen', () => onTab('open')))}</div>
-  const prompt = button('copy', 'Copy fix prompt', copy, 'primary')
-  const person = !!i.proposal?.person
+  const prompt = button('copy', 'Copy fix prompt', copy, i.status === 'proposed' ? 'primary' : 'secondary')
+  // No job may change the factory, which judges every job.
+  const person = !!i.proposal?.person || i.kind === 'factory'
+  const close = i.status === 'proposed' ? i.proposal?.close : null
+  const accept = async () => {
+    const words = i.proposal!.fix
+    const res = await change(close === 'fixed' ? { action: 'fixed', id: i.id, text: words } : { action: 'dismiss', id: i.id, reason: words })
+    if (!res.ok) toast(reason(res.message), true)
+  }
   return (
     <div className="flex flex-wrap gap-2">
       {i.status === 'proposed' && <>
-        {person ? prompt : button('approve', 'Approve fix', () => act('approve', (job) => { toast(`Approved: ${job} is in the build queue. Its merge marks this one fixed.`); onTab('fixing') }), 'primary')}
+        {close ? button('accept', close === 'fixed' ? 'Mark fixed' : 'Dismiss', accept, 'primary') : person ? prompt : button('approve', 'Approve fix', () => act('approve', (job) => { toast(`Approved: ${job} is in the build queue. Its merge marks this one fixed.`); onTab('fixing') }), 'primary')}
         {button('say', 'Ask for changes', () => setForm('say'))}
         {button('reject', 'Not now', notNow, 'ghost')}
       </>}
-      {i.status === 'open' && i.kind === 'factory' && prompt}
-      {i.status === 'open' && i.kind !== 'factory' && i.kind !== 'outside'
+      {i.status === 'open' && i.kind !== 'outside'
         && button('propose', 'Propose a fix', () => act('propose', () => toast('Writing a proposal. Nothing is changed until you approve it.')), 'primary')}
-      {(i.status !== 'proposed' || person) && button('fixed', 'Mark fixed', () => setForm('fixed'))}
+      {i.status === 'open' && i.kind === 'factory' && prompt}
+      {(i.status !== 'proposed' || (person && !close)) && button('fixed', 'Mark fixed', () => setForm('fixed'))}
       {i.status !== 'proposed' && button('dismiss', 'Dismiss', () => setForm('dismiss'))}
       {i.status === 'open' && others.length > 0 && button('join', 'Same as another…', () => setForm('join'), 'ghost')}
     </div>
@@ -179,7 +189,7 @@ function Body({ i, ...rest }: { i: Issue } & InList) {
     <div className="grid gap-3 px-3.5 pb-3.5 pl-9">
       <dl className="grid gap-x-4 gap-y-1.5 sm:grid-cols-[130px_1fr]">
         <Fact label="What happens">{i.what}</Fact>
-        <Fact label="Cause">{i.cause || (i.kind === 'factory' ? 'Not known yet.' : 'Not known yet. Propose a fix finds it.')}</Fact>
+        <Fact label="Cause">{i.cause || (i.kind === 'outside' ? 'Not known yet.' : 'Not known yet. Propose a fix finds it.')}</Fact>
         {i.belongs && <Fact label="Fix belongs in">{i.belongs}</Fact>}
         {i.from && <Fact label="Brought in by">{i.from}</Fact>}
         {i.also && <Fact label="Other apps">It came from the templates, so {i.also} was added for them.</Fact>}
@@ -195,10 +205,12 @@ function Body({ i, ...rest }: { i: Issue } & InList) {
       {i.status === 'asking' && <div className={card}><b>I could not find the cause</b><p className="whitespace-pre-line">{i.ask}</p></div>}
       {i.status === 'proposed' && i.proposal && (
         <div data-proposal className={card}>
-          <b>Proposed fix</b>
+          <b>{i.proposal.close ? CLOSE[i.proposal.close] : 'Proposed fix'}</b>
           <p>{i.proposal.fix}</p>
-          <ul className="my-2 list-disc pl-5">{i.proposal.changes.map((c, n) => <li key={n}>{c}</li>)}</ul>
-          {i.proposal.person && <p>No job can make this one: {i.proposal.person}</p>}
+          {i.proposal.shows && <p className="mt-2 whitespace-pre-line text-content-muted">{i.proposal.shows}</p>}
+          {i.proposal.changes.length > 0 && <ul className="my-2 list-disc pl-5">{i.proposal.changes.map((c, n) => <li key={n}>{c}</li>)}</ul>}
+          {!i.proposal.close && (i.proposal.person ? <p>No job can make this one: {i.proposal.person}</p>
+            : i.kind === 'factory' && <p>No job may change the factory: copy the prompt into Claude Code, and its PR closes this one.</p>)}
           <p className="text-[13px] text-content-muted">{i.proposal.size}</p>
         </div>
       )}

@@ -110,6 +110,22 @@ public class IssueCommandTests : CommandTestBase
         Assert.Equal("o/shop", (string?)JsonNode.Parse(Files.Text(InIssue("facts.json"))!)!["repo"]);
     }
 
+    [Theory]
+    [InlineData(null, "kamabery/ai-factory")]
+    [InlineData("me/factory", "me/factory")]
+    public void The_factorys_own_is_proposed_from_its_repo_with_no_spec_and_no_job(string? set, string repo)
+    {
+        DotEnv.Get("FACTORY_SOURCE_REPO").Returns(set);
+        DotEnv.Get("FACTORY_TEMPLATES_REPO").Returns((string?)null);
+        Run("add", "-Text", "x", "-Kind", "factory");
+        Proposed("# Fix: x\n- Cause: c\n- Belongs: b\n- Size: s\n\n## Changes\n- y\n", null);
+
+        _git.Received().Run(Arg.Any<string>(), Arg.Is<string[]>(a => a.Contains($"https://x/{repo}.git")));
+        Assert.Equal("proposed", Status());
+        Assert.Contains("a human session", Refused("approve", "ISS-1"));
+        Assert.Empty(_board.Board["ideas"]!.AsArray());
+    }
+
     [Fact]
     public void A_clone_that_fails_has_used_an_attempt()
     {
@@ -155,6 +171,8 @@ public class IssueCommandTests : CommandTestBase
 
     [Theory]
     [InlineData("# Ask: Which page?\n", "asking")]
+    [InlineData("# Fixed: PR #35\n\nline 40\n", "proposed")]
+    [InlineData("# Dismiss: as designed\n\nline 40\n", "proposed")]
     [InlineData("# Fix: x\n- Cause: c\n- Belongs: b\n- Person: it is in .claude/\n- Size: s\n\n## Changes\n- y\n", "proposed")]
     public void A_question_or_a_fix_for_a_person_needs_no_spec(string proposal, string status)
     {
