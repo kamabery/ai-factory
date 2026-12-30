@@ -1,6 +1,6 @@
 # 46: Problems are tracked one by one until they are fixed
 
-**Status:** drafted and grilled 2026-12-29 (I1 to I11); the prototype approved the same day; being built. **Branch:** `feature/46-issues-tracked-until-fixed`. **Depends on:** 44 (its findings in template code are
+**Status:** drafted and grilled 2026-12-29 (I1 to I11); the prototype approved the same day; built and reviewed, not merged. Not yet run for real: the issue-fixer agent and the sort of the old lessons. **Branch:** `feature/46-issues-tracked-until-fixed`. **Depends on:** 44 (its findings in template code are
 one source). **Order:** right after 44, before 33 (Kurt, 2026-12-29).
 
 ## Why

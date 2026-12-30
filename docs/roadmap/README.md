@@ -87,7 +87,7 @@ are merged. "Done (local)" is proven on the local board, and reaches the cloud b
 | 31 | [More than one job building at a time](31-parallel-jobs.md) | Done (local; its cloud part is not scheduled) | 5 | 30 | 2 sessions |
 | 36 | [The factory writes a job's eval when it moves to Done](36-eval-on-done.md) | Done (local) | 5 | - | not estimated |
 | 34 | [Leave HCP Terraform: state in Azure Blob Storage, runs in GitHub Actions](34-leave-hcp-terraform.md) | Done (local) | 5 | - | not estimated |
-| 46 | [Problems are tracked one by one until they are fixed](46-issues-tracked-until-fixed.md) | Grilled 2026-12-29, not built | 5 | 44 | not estimated |
+| 46 | [Problems are tracked one by one until they are fixed](46-issues-tracked-until-fixed.md) | Built 2026-12-29, not merged, not seen live | 5 | 44 | not estimated |
 | 33 | [Previewing a Blazor MAUI Hybrid app, on an emulator and on a phone, with no app store](33-maui-previews.md) | Drafted; to grill. Local board only | 5 | 40 (+ a template-projects half, likely) | not estimated |
 | 35 | [Spec 34's follow-up: the cloud root at the cloud release](35-spec34-followups.md) | Not started; last | 5 | 34, the last spec | 1 session |
 
