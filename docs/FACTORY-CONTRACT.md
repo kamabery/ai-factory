@@ -1331,7 +1331,7 @@ canary proves the templates before the next new app's first deploy.
 `open`. A merged PR whose text says `Fixes ISS-4`, merged after the issue was opened, on `FACTORY_TEMPLATES_REPO`, `FACTORY_SOURCE_REPO` (default
 `kamabery/ai-factory`) or an app that has an issue, makes it `fixed`. With no answer from GitHub it stops there until the next one. A repo the factory's credential cannot read is skipped, and its issues are marked by hand.
 
-**The Issues tab** lists them by status, filtered by kind and by the words typed (an id, a job, any text); each tab counts what matches. Open is in sections: issues in the apps, others the person reported, those that hit two or more jobs, those seen once, and outside ones
+**The Issues tab** lists them by status, filtered by kind and by the words typed (an id, a job, any text); each tab counts what matches. **In progress** holds those whose proposal is being written (`writing`) and those a job is fixing (`fixing`). The page follows the unfolded issue to the tab it moves to. Open is in sections: issues in the apps, others the person reported, those that hit two or more jobs, those seen once, and outside ones
 last. A factory issue has **Copy fix prompt** for a human session, with the proposal in it when there is one, since no job may change what judges it. One in `fixing` says where its job is and opens it, and has **Abort fix** once the job can be discarded (`ready` or `blocked`):
 that discards the job, which opens the issue again. The menu counts what is the person's move, their own open issues, and
 open template and factory ones that hit two or more jobs: `Issues (3)`. Human feedback has **Also add to Issues**.

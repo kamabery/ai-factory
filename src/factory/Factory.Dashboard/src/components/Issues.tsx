@@ -296,10 +296,8 @@ export function Issues() {
   const { issue: shown, setIssue, toast } = useUi()
   const { data, isError } = useQuery({ ...issuesQuery, refetchInterval: VIEW_POLL_MS })
   const all = data ?? []
-  // One that is shown from elsewhere opens on its own tab.
   const [picked, setTab] = useState<Tab | null>(null)
   const at = all.find((i) => i.id === shown)
-  const tab = picked ?? (at ? tabOf(at) : 'open')
   const [filter, setFilter] = useState({ kind: '', text: '' })
   const latest = useRef(filter)
   const narrow = (f: typeof filter) => { latest.current = f; setFilter(f) }
@@ -313,6 +311,9 @@ export function Issues() {
   const words = text.toLowerCase().split(/\s+/).filter(Boolean)
   const found = all.filter((i) => (!kind || i.kind === kind) && matches(i, words))
   const hidden = (i: Issue) => !found.includes(i)
+  // The unfolded one's tab, wherever its last change moved it, or it would seem to vanish. Out of sight, it moves nothing.
+  const tab = at && !hidden(at) ? tabOf(at) : picked ?? (at ? tabOf(at) : 'open')
+  const retype = (f: typeof filter) => { setTab(tab); narrow(f) }
   // The unfolded one stays, out of sight: what was typed in its form is still there when the filter is cleared.
   const list = all.filter((i) => tabOf(i) === tab && (!hidden(i) || i.id === shown)).sort((a, b) => b.jobs.length - a.jobs.length)
   // The filter would hide where an action leads. One typed while its command ran is the person's next step, and stays.
@@ -334,10 +335,10 @@ export function Issues() {
       <div className="grid gap-3">
         <div className="flex flex-wrap items-center gap-2">
           <div className="min-w-56 flex-1">
-            <input data-filter type="search" aria-label="Filter issues" placeholder="Filter: ISS-34, J-073 or words" className={control} value={text} onChange={(e) => narrow({ kind, text: e.target.value })} />
+            <input data-filter type="search" aria-label="Filter issues" placeholder="Filter: ISS-34, J-073 or words" className={control} value={text} onChange={(e) => retype({ kind, text: e.target.value })} />
           </div>
           <div>
-            <select data-kind-filter aria-label="Kind" className={control} value={kind} onChange={(e) => narrow({ text, kind: e.target.value })}>
+            <select data-kind-filter aria-label="Kind" className={control} value={kind} onChange={(e) => retype({ text, kind: e.target.value })}>
               <option value="">Every kind</option>
               {Object.entries(KIND).map(([k, label]) => <option key={k} value={k}>{label}</option>)}
             </select>

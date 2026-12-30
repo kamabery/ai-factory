@@ -54,6 +54,7 @@ Every change goes through the `factory` CLI and leaves an event. `purge` never t
 | I12 | **A factory entry gets a proposal too, and a proposal may suggest closing the entry** (Kurt, 2026-12-30, on the first real one). A factory fix is still made by a human session, whose prompt then holds the proposal. "Looks fixed already" and "Not a problem to fix" come with what shows it, and only the person's click closes it. An outside entry still gets none. |
 | I13 | **While a job builds the fix, only the job closes the entry** (Kurt, 2026-12-30, on ISS-2): its merge marks it fixed. Mark fixed and Dismiss are gone meanwhile, and **Abort fix**, once the job has stopped or is ready, discards the job and opens the entry again. |
 | I14 | **A proposed fix says what it adds to a hosted app's monthly bill** (Kurt, 2026-12-30, on ISS-34): "Nothing", or the resource that makes it cost more. The fixer cannot look up a price, so it names no amount the repo does not state. |
+| I15 | **An entry being worked on is on In progress** (Kurt, 2026-12-30, on ISS-36, whose proposal was being rewritten: "it looked like it just disappeared"): one whose proposal is being written, and one a job is fixing. The page follows the unfolded entry when it moves. |
 
 ## Done when
 

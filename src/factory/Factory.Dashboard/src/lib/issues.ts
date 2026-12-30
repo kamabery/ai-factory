@@ -25,9 +25,9 @@ export const issuesQuery = {
 export const changeIssue = (body: Record<string, string>): Promise<Result> => api('POST', '/api/issues', body)
 export const reason = (message: string) => message.replace(/^(factory: )?issue refused: /, '')
 
-export const TABS = { open: 'Open', proposed: 'Your move', fixing: 'Being fixed', fixed: 'Fixed', dismissed: 'Dismissed' } as const
+export const TABS = { open: 'Open', proposed: 'Your move', fixing: 'In progress', fixed: 'Fixed', dismissed: 'Dismissed' } as const
 export type Tab = keyof typeof TABS
-export const tabOf = (i: Issue): Tab => (i.status === 'writing' ? 'open' : i.status === 'asking' ? 'proposed' : i.status)
+export const tabOf = (i: Issue): Tab => (i.status === 'writing' ? 'fixing' : i.status === 'asking' ? 'proposed' : i.status)
 
 export const mine = (i: Issue) => i.by === 'human'
 const often = (i: Issue) => i.jobs.length > 1
