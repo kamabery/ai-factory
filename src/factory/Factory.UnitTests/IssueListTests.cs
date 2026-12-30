@@ -137,6 +137,15 @@ public class IssueListTests
     }
 
     [Fact]
+    public void What_a_fix_adds_to_a_hosted_apps_bill_is_kept_for_the_person()
+    {
+        var id = Writing();
+        _list.Take(id, Plan() with { Cost = "Nothing a month" }, null, null, At);
+
+        Assert.Equal("Nothing a month", (string?)_list.Find(id)["proposal"]!["cost"]);
+    }
+
+    [Fact]
     public void What_a_proposal_could_not_check_is_kept_for_the_person()
     {
         var id = Writing();

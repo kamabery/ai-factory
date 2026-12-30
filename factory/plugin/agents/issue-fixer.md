@@ -51,6 +51,7 @@ or:
 - Kind: template
 - Person: <why no job can make this fix>
 - Size: <Small, Medium or Large, and why in a few words>
+- Cost: <what the fix adds to a hosted app's monthly bill>
 
 ## Changes
 - <what changes, one line each, the test among them>
@@ -59,9 +60,13 @@ or:
 - <what you could not confirm and the fix depends on, one line each>
 ```
 
-`Cause`, `Belongs`, `Size` and `## Changes` are always there. Leave out a line that does not apply: `From` when the history does not show the job; `Templates` unless it is
+`Cause`, `Belongs`, `Size`, `Cost` and `## Changes` are always there. Leave out a line that does not apply: `From` when the history does not show the job; `Templates` unless it is
 an app's and came with the scaffold; `Kind` unless the issue is `unsure`; `Person` unless the fix is under `.claude/`, which no job may edit, or is no code at all;
 `## Not checked` when nothing is in doubt. The person sees only these parts: a doubt written anywhere else never reaches them.
+
+`Cost` is for someone who runs an app on Azure with this fix in it, not what the job costs. Say "Nothing" when it adds or resizes no Azure resource and does not make one
+run, store, send or log noticeably more. Otherwise name the resource and what makes it cost more. You cannot look up a price: give an amount only when a file in
+the clone states it, and name the file. Say in the same line when it slows the app down, or when an app already hosted needs a redeploy to get it.
 
 or, with nothing to change, one of:
 

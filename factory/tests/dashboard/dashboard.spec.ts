@@ -718,7 +718,7 @@ test.describe.serial('factory dashboard', () => {
     await expect(row).toContainText('You can leave this page');
     const dir = path.join(simDir, 'issues/ISS-3');
     await expect.poll(() => { try { cliRun('start', 'ISS-3'); return true; } catch { return false; } }, { timeout: 20_000 }).toBe(true);
-    writeFileSync(path.join(dir, 'proposal.md'), '# Fix: Add an empty state to the list\n- Cause: There is none\n- Belongs: `ui/list.tsx`\n- Size: Small\n\n## Changes\n- The list says it is empty\n');
+    writeFileSync(path.join(dir, 'proposal.md'), '# Fix: Add an empty state to the list\n- Cause: There is none\n- Belongs: `ui/list.tsx`\n- Size: Small\n- Cost: Nothing a month\n\n## Changes\n- The list says it is empty\n');
     writeFileSync(path.join(dir, 'spec.md'), '# Spec: J-000 — An empty state\n\n## Intent\nx\n\n## Target\n- Repo: sim/sandbox\n\n## Gate\n- build: `git --version`\n\n## Scope\n- In:\n  - `ui/**`\n');
     cliRun('proposed', 'ISS-3', '-File', path.join(dir, 'proposal.md'));
 

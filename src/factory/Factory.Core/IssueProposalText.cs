@@ -27,7 +27,7 @@ public static partial class IssueProposalText
         if (changes.Count == 0) throw new FactoryException("issue refused: proposal.md lists nothing under '## Changes'");
         return new(title, changes, Need("Size"), Need("Cause"), Need("Belongs"),
             JobId().Match(parts.GetValueOrDefault("From") ?? "") is { Success: true } from ? from.Value : null,
-            parts.GetValueOrDefault("Templates"), parts.GetValueOrDefault("Kind"), parts.GetValueOrDefault("Person"), Unchecked: Listed("Not checked"));
+            parts.GetValueOrDefault("Templates"), parts.GetValueOrDefault("Kind"), parts.GetValueOrDefault("Person"), Unchecked: Listed("Not checked"), Cost: Need("Cost"));
     }
 
     /// <summary>Each bullet on one line, with the indented lines it wraps onto.</summary>
@@ -43,6 +43,6 @@ public static partial class IssueProposalText
     }
 
     [GeneratedRegex(@"^# (Fix|Ask|Fixed|Dismiss):\s*(\S.*)$")] private static partial Regex Head();
-    [GeneratedRegex(@"^- (Cause|Belongs|From|Templates|Kind|Person|Size):\s*(\S.*)$")] private static partial Regex Part();
+    [GeneratedRegex(@"^- (Cause|Belongs|From|Templates|Kind|Person|Size|Cost):\s*(\S.*)$")] private static partial Regex Part();
     [GeneratedRegex(@"J-\d+")] private static partial Regex JobId();
 }

@@ -245,6 +245,7 @@ function Body({ i, ...rest }: { i: Issue } & InList) {
               <ul className="list-disc pl-5">{i.proposal.unchecked.map((c, n) => <li key={n}>{c}</li>)}</ul>
             </div>
           )}
+          {i.proposal.cost && <p className="my-2"><b className="block">Hosting cost</b>{i.proposal.cost}</p>}
           {!i.proposal.close && (i.proposal.person ? <p>No job can make this one: {i.proposal.person}</p>
             : i.kind === 'factory' && <p>No job may change the factory: copy the prompt into Claude Code, and its PR closes this one.</p>)}
           <p className="text-[13px] text-content-muted">{i.proposal.size}</p>
@@ -285,7 +286,7 @@ function Row({ i, open, hidden, onToggle, ...rest }: { i: Issue; open: boolean; 
 /** Whether every word is somewhere in what the issue shows, or in an id that was joined into it. */
 function matches(i: Issue, words: string[]): boolean {
   const p = i.proposal
-  const text = [i.id, i.title, i.what, i.cause, i.belongs, i.app, i.from, i.also, i.job, i.fix, i.ask, i.try?.detail, p?.fix, p?.shows, p?.person,
+  const text = [i.id, i.title, i.what, i.cause, i.belongs, i.app, i.from, i.also, i.job, i.fix, i.ask, i.try?.detail, p?.fix, p?.shows, p?.person, p?.cost,
     ...(p?.changes ?? []), ...(p?.unchecked ?? []), ...(i.was ?? []).map((w) => w.id), ...i.jobs.flatMap((j) => [j.job, j.note])]
     .join('\n').toLowerCase()
   return words.every((w) => text.includes(w))

@@ -14,7 +14,7 @@ namespace Factory.UnitTests;
 public class IssueCommandTests : CommandTestBase
 {
     private const string Spec = "# Spec: J-000 — Order the pull\n\n## Target\n- Repo: o/templates\n\n## Gate\n- test: `dotnet test`\n\n## Scope\n- In:\n  - `IaC/**`\n";
-    private const string Fix = "# Fix: Order them\n- Cause: No order\n- Belongs: `IaC/app.tf`\n- Size: Small\n\n## Changes\n- depends_on\n";
+    private const string Fix = "# Fix: Order them\n- Cause: No order\n- Belongs: `IaC/app.tf`\n- Size: Small\n- Cost: Nothing\n\n## Changes\n- depends_on\n";
 
     private readonly FakeSession _board = FakeSession.With(Jobs.New("J-070", "done", target: "o/shop"), Jobs.New("J-071", "done"));
     private readonly IBoardMutex _mutex = Substitute.For<IBoardMutex>();
@@ -118,7 +118,7 @@ public class IssueCommandTests : CommandTestBase
         DotEnv.Get("FACTORY_SOURCE_REPO").Returns(set);
         DotEnv.Get("FACTORY_TEMPLATES_REPO").Returns((string?)null);
         Run("add", "-Text", "x", "-Kind", "factory");
-        Proposed("# Fix: x\n- Cause: c\n- Belongs: b\n- Size: s\n\n## Changes\n- y\n", null);
+        Proposed("# Fix: x\n- Cause: c\n- Belongs: b\n- Size: s\n- Cost: n\n\n## Changes\n- y\n", null);
 
         _git.Received().Run(Arg.Any<string>(), Arg.Is<string[]>(a => a.Contains($"https://x/{repo}.git")));
         Assert.Equal("proposed", Status());
@@ -173,7 +173,7 @@ public class IssueCommandTests : CommandTestBase
     [InlineData("# Ask: Which page?\n", "asking")]
     [InlineData("# Fixed: PR #35\n\nline 40\n", "proposed")]
     [InlineData("# Dismiss: as designed\n\nline 40\n", "proposed")]
-    [InlineData("# Fix: x\n- Cause: c\n- Belongs: b\n- Person: it is in .claude/\n- Size: s\n\n## Changes\n- y\n", "proposed")]
+    [InlineData("# Fix: x\n- Cause: c\n- Belongs: b\n- Person: it is in .claude/\n- Size: s\n- Cost: n\n\n## Changes\n- y\n", "proposed")]
     public void A_question_or_a_fix_for_a_person_needs_no_spec(string proposal, string status)
     {
         Run("add", "-Text", "x", "-Kind", "template");
@@ -369,7 +369,7 @@ public class IssueCommandTests : CommandTestBase
     [Fact]
     public void Only_an_unsure_issue_can_be_found_to_be_the_factorys_without_a_spec()
     {
-        const string factorys = "# Fix: x\n- Cause: c\n- Belongs: b\n- Kind: factory\n- Size: s\n\n## Changes\n- y\n";
+        const string factorys = "# Fix: x\n- Cause: c\n- Belongs: b\n- Kind: factory\n- Size: s\n- Cost: n\n\n## Changes\n- y\n";
         Run("add", "-Text", "x", "-Kind", "template");
         Assert.Contains("no spec.md", Assert.Throws<FactoryException>(() => Proposed(factorys, null)).Message);
         Assert.Equal("writing", Status());
