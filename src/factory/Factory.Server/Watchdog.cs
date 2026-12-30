@@ -30,8 +30,9 @@ public sealed class Watchdog(
     private static readonly TimeSpan IssueSync = TimeSpan.FromMinutes(5);
     private DateTimeOffset _nextIssues = DateTimeOffset.MinValue;
 
-    /// <summary>The issues whose job's end has had its sync; one that failed waits for the next.</summary>
-    private readonly HashSet<string> _ended = [];
+    /// <summary>How soon the sync is started again for an issue that has not followed its job: a merge or a discard may still hold the board.</summary>
+    private static readonly TimeSpan EndedRetry = TimeSpan.FromSeconds(30);
+    private DateTimeOffset _nextEnded = DateTimeOffset.MinValue;
 
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
@@ -50,7 +51,7 @@ public sealed class Watchdog(
         {
             _nextWatch = now.AddSeconds(options.Value.WatchdogSeconds);
             try { ResumeLimited(now); } catch (Exception e) { log.LogWarning("resume: {Message}", e.Message); }
-            try { if (AnyFixEnded()) _nextIssues = now; } catch (Exception e) { log.LogWarning("issues: {Message}", e.Message); }
+            try { if (now >= _nextEnded && AnyFixEnded()) (_nextEnded, _nextIssues) = (now + EndedRetry, now); } catch (Exception e) { log.LogWarning("issues: {Message}", e.Message); }
             try { Watch(now); } catch (Exception e) { log.LogWarning("watchdog: {Message}", e.Message); }
             // Session writes keep their order: skip this tick's sweep while a write holds the gate.
             using var held = gate.TryEnter();
@@ -80,13 +81,11 @@ public sealed class Watchdog(
         }
     }
 
-    /// <summary>True once for each issue whose job is done, discarded or off the board: the person looks right after the merge.</summary>
+    /// <summary>Whether an issue's job is done, discarded or off the board, and the issue still says it is being fixed: the person looks right after the merge.</summary>
     private bool AnyFixEnded()
     {
         var open = board.Jobs().Where(j => BoardFile.Str(j, "stage") is not ("done" or "discarded")).Select(j => BoardFile.Str(j, "id")).ToHashSet(StringComparer.OrdinalIgnoreCase);
-        // Every one of them is noted, so no Any here.
-        return Issues().Where(i => IssueList.Status(i) == IssueList.Fixing && !open.Contains(BoardFile.Str(i, "job")))
-            .Count(i => _ended.Add($"{IssueList.Id(i)} {BoardFile.Str(i, "job")}")) > 0;
+        return Issues().Any(i => IssueList.Status(i) == IssueList.Fixing && !open.Contains(BoardFile.Str(i, "job")));
     }
 
     private bool AnyIssue(params string[] statuses) => Issues().Any(i => statuses.Contains(IssueList.Status(i)));

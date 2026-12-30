@@ -1324,7 +1324,7 @@ not, by its hash, the one that was checked. The clone, and what `issue sync` ask
 **A job on the templates repo has no preview.** It has `IaC/` and no deploy workflow of its own, so its deploy is skipped as [nothing to preview](#deploy); a
 canary proves the templates before the next new app's first deploy.
 
-**Closing.** While an issue is open the server runs `issue sync` every five minutes, and at once when the job of one in `fixing` is done, discarded or gone. An issue in `fixing` whose job is done is `fixed`, with its PR; one whose job was discarded is
+**Closing.** While an issue is open the server runs `issue sync` every five minutes, and at once, then every 30 seconds, while the job of one in `fixing` is done, discarded or gone. An issue in `fixing` whose job is done is `fixed`, with its PR; one whose job was discarded is
 `open`. A merged PR whose text says `Fixes ISS-4`, merged after the issue was opened, on `FACTORY_TEMPLATES_REPO`, `FACTORY_SOURCE_REPO` (default
 `kamabery/ai-factory`) or an app that has an issue, makes it `fixed`. With no answer from GitHub it stops there until the next one. A repo the factory's credential cannot read is skipped, and its issues are marked by hand.
 
