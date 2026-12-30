@@ -126,7 +126,7 @@ const FORMS = {
 /** A proposal with nothing to change. Only the person's click closes the issue. */
 const CLOSE = { fixed: 'Looks fixed already', dismissed: 'Not a problem to fix' } as const
 
-type InList = { list: Issue[]; onTab: (t: Tab) => void; onOpen: (id: string) => void }
+type InList = { list: Issue[]; onTab: (t: Tab) => void; onOpen: (id: string) => void; onClosing: (id: string | null) => void }
 
 /** While a job builds the fix, only the job's end closes the issue: its merge, or a discard, which opens it again. */
 function Fixing({ i }: { i: Issue }) {
@@ -155,7 +155,7 @@ function Fixing({ i }: { i: Issue }) {
   )
 }
 
-function Actions({ i, list, onTab, onOpen }: { i: Issue } & InList) {
+function Actions({ i, list, onTab, onOpen, onClosing }: { i: Issue } & InList) {
   const { busy, change } = useChange()
   const { toast } = useUi()
   const [form, setForm] = useState<keyof typeof FORMS | null>(null)
@@ -175,7 +175,9 @@ function Actions({ i, list, onTab, onOpen }: { i: Issue } & InList) {
   if (form) {
     const f = FORMS[form]
     return <Line key={form} label={f.label} send={f.send} choices={form === 'join' ? others : undefined} onCancel={() => setForm(null)} onSend={async (text) => {
+      if (form === 'fixed' || form === 'dismiss') onClosing(i.id)
       const res = await change({ action: form, id: i.id, [f.field]: text })
+      if (!res.ok) onClosing(null)
       if (res.ok) { setForm(null); if (form === 'join') onOpen(text) }
       return res
     }} />
@@ -187,8 +189,9 @@ function Actions({ i, list, onTab, onOpen }: { i: Issue } & InList) {
   const close = i.status === 'proposed' ? i.proposal?.close : null
   const accept = async () => {
     const words = i.proposal!.fix
+    onClosing(i.id)
     const res = await change(close === 'fixed' ? { action: 'fixed', id: i.id, text: words } : { action: 'dismiss', id: i.id, reason: words })
-    if (!res.ok) toast(reason(res.message), true)
+    if (!res.ok) { onClosing(null); toast(reason(res.message), true) }
   }
   return (
     <div className="flex flex-wrap gap-2">
@@ -301,6 +304,7 @@ export function Issues() {
   const [filter, setFilter] = useState({ kind: '', text: '' })
   const latest = useRef(filter)
   const narrow = (f: typeof filter) => { latest.current = f; setFilter(f) }
+  const [closing, setClosing] = useState<string | null>(null)
   const [adding, setAdding] = useState(false)
   if (isError && !data) return (
     <main id="issues" className="mx-auto max-w-[1080px] px-4 py-5">
@@ -311,16 +315,17 @@ export function Issues() {
   const words = text.toLowerCase().split(/\s+/).filter(Boolean)
   const found = all.filter((i) => (!kind || i.kind === kind) && matches(i, words))
   const hidden = (i: Issue) => !found.includes(i)
-  // The page follows the unfolded one to where a change moved it, or it would seem to vanish. One the person closed is done
-  // with: they stay in the list they are working down.
+  // The page follows the unfolded one to where a change moved it, or it would seem to vanish. One the person closed here is
+  // done with: they stay in the list they are working down.
   const to = at && !hidden(at) ? tabOf(at) : null
-  const closed = (to === 'fixed' || to === 'dismissed') && (picked === 'open' || picked === 'proposed')
+  const closed = (to === 'fixed' || to === 'dismissed') && at?.id === closing && picked !== null
   if (to && to !== picked && !closed) setTab(to)
   const tab = picked ?? (at ? tabOf(at) : 'open')
   // The unfolded one stays, out of sight: what was typed in its form is still there when the filter is cleared.
   const list = all.filter((i) => tabOf(i) === tab && (!hidden(i) || i.id === shown)).sort((a, b) => b.jobs.length - a.jobs.length)
   // The filter would hide where an action leads. One typed while its command ran is the person's next step, and stays.
   const go = (t: Tab) => {
+    setClosing(null)
     if (latest.current !== filter) return
     setTab(t)
     narrow({ kind: '', text: '' })
@@ -329,7 +334,7 @@ export function Issues() {
   const rows = (items: Issue[]) => (
     <div hidden={items.every(hidden)} className="overflow-hidden rounded-surface border border-border-subtle bg-surface-raised">
       {items.map((i) => (
-        <Row key={i.id} i={i} hidden={hidden(i)} list={all} open={shown === i.id} onToggle={() => { setTab(tab); setIssue(shown === i.id ? null : i.id) }} onTab={go} onOpen={onOpen} />
+        <Row key={i.id} i={i} hidden={hidden(i)} list={all} open={shown === i.id} onToggle={() => { setTab(tab); setIssue(shown === i.id ? null : i.id) }} onTab={go} onOpen={onOpen} onClosing={setClosing} />
       ))}
     </div>
   )

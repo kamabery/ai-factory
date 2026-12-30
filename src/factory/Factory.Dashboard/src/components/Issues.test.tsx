@@ -117,6 +117,29 @@ describe('the Issues tab', () => {
     expect($('[data-status="open"]')).toHaveAttribute('aria-pressed', 'true')
   })
 
+  it.each([['ISS-2', 'open'], ['ISS-6', 'proposed']] as const)('%s, closed from %s by a merged PR, is followed to Fixed', async (id, from) => {
+    const issues = list()
+    const { $, show, row, client } = await openTab(issues)
+    fireEvent.click($(`[data-status="${from}"]`)!)
+    show(id)
+    issues.find((i) => i.id === id)!.status = 'fixed'
+    await client.invalidateQueries()
+    await waitFor(() => expect($('[data-status="fixed"]')).toHaveAttribute('aria-pressed', 'true'))
+    expect(row(id).querySelector('[data-toggle]')).toHaveAttribute('aria-expanded', 'true')
+  })
+
+  it('accepting a suggestion to close leaves you on Your move', async () => {
+    const issues = list()
+    Object.assign(issues[5], { proposal: { ...proposal, changes: [], close: 'fixed', shows: 'line 40' } })
+    const { $, ids, show, act } = await openTab(issues)
+    fireEvent.click($('[data-status="proposed"]')!)
+    show('ISS-6')
+    issues[5].status = 'fixed'
+    act('ISS-6', '[data-do="accept"]')
+    await waitFor(() => expect(ids()).toEqual(['ISS-7']))
+    expect($('[data-status="proposed"]')).toHaveAttribute('aria-pressed', 'true')
+  })
+
   it('one its job closed is followed to Fixed', async () => {
     const issues = list()
     const { $, show, row, client } = await openTab(issues)
