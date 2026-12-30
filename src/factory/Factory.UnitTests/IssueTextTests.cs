@@ -57,6 +57,7 @@ public class IssueTextTests
             - From: J-061, the scaffold
             - Templates: The list loses its filter
             - Size: Small
+            - Cost: Nothing a month
 
             ## Changes
             - Read it from the address
@@ -66,12 +67,13 @@ public class IssueTextTests
         Assert.Equal(("Keep the filter in the address", "It is kept in the page", "`list.tsx`", "J-061", "The list loses its filter", "Small", null, null, null),
             (p.Fix, p.Cause, p.Belongs, p.From, p.Templates, p.Size, p.Kind, p.Person, p.Ask));
         Assert.Equal(["Read it from the address", "A browser test"], p.Changes);
+        Assert.Equal("Nothing a month", p.Cost);
     }
 
     [Fact]
     public void A_proposals_lines_may_wrap()
     {
-        var p = IssueProposalText.Read("# Fix: x\n- Cause: It is kept in the page, so\n  going back loses it.\n- Belongs: b\n- Size: Small\n\n## Changes\n- Drop the index\n  and rebuild it\n- A test\n");
+        var p = IssueProposalText.Read("# Fix: x\n- Cause: It is kept in the page, so\n  going back loses it.\n- Belongs: b\n- Size: Small\n- Cost: Nothing\n\n## Changes\n- Drop the index\n  and rebuild it\n- A test\n");
 
         Assert.Equal("It is kept in the page, so going back loses it.", p.Cause);
         Assert.Equal(["Drop the index and rebuild it", "A test"], p.Changes);
@@ -80,7 +82,7 @@ public class IssueTextTests
     [Fact]
     public void What_it_could_not_check_is_read_apart_from_the_changes()
     {
-        const string fix = "# Fix: x\n- Cause: c\n- Belongs: b\n- Size: s\n\n## Changes\n- y\n";
+        const string fix = "# Fix: x\n- Cause: c\n- Belongs: b\n- Size: s\n- Cost: n\n\n## Changes\n- y\n";
         var p = IssueProposalText.Read(fix + "\n## Not checked\n- That it compiles, as I\n  cannot build\n- The version\n");
 
         Assert.Equal(["y"], p.Changes);
@@ -106,8 +108,9 @@ public class IssueTextTests
     [Theory]
     [InlineData(null, "does not start with")]
     [InlineData("Fix it", "does not start with")]
-    [InlineData("# Fix: x\n- Cause: c\n- Belongs: b\n- Size: s\n", "nothing under '## Changes'")]
-    [InlineData("# Fix: x\n- Belongs: b\n- Size: s\n\n## Changes\n- y\n", "no '- Cause: ' line")]
+    [InlineData("# Fix: x\n- Cause: c\n- Belongs: b\n- Size: s\n- Cost: n\n", "nothing under '## Changes'")]
+    [InlineData("# Fix: x\n- Belongs: b\n- Size: s\n- Cost: n\n\n## Changes\n- y\n", "no '- Cause: ' line")]
+    [InlineData("# Fix: x\n- Cause: c\n- Belongs: b\n- Size: s\n\n## Changes\n- y\n", "no '- Cost: ' line")]
     public void One_that_leaves_something_out_is_refused(string? md, string why) =>
         Assert.Contains(why, Assert.Throws<FactoryException>(() => IssueProposalText.Read(md)).Message);
 }

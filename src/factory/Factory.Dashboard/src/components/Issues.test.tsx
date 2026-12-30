@@ -10,7 +10,7 @@ const issue = (id: string, kind: Issue['kind'], extra: Partial<Issue> = {}): Iss
   status: 'open', openedAt: 't', again: false, job: null, fix: null, also: null, said: [], ask: null, proposal: null, try: null, ...extra,
 })
 const two = [{ job: 'J-1', note: 'met' }, { job: 'J-2', note: 'met again' }]
-const proposal = { fix: 'Order them', changes: ['depends_on', 'a test'], size: 'Small', person: null }
+const proposal = { fix: 'Order them', changes: ['depends_on', 'a test'], size: 'Small', cost: 'Nothing a month', person: null }
 const list = () => [
   issue('ISS-1', 'template', { jobs: two }), issue('ISS-2', 'factory'), issue('ISS-3', 'outside', { jobs: two }),
   issue('ISS-4', 'app', { app: 'sim/shop', by: 'human', jobs: [], cause: null, belongs: null }), issue('ISS-5', 'unsure', { by: 'human', jobs: [] }),
@@ -80,9 +80,9 @@ describe('the Issues tab', () => {
 
   it('the filter reads all an issue shows, and the ids that were joined into it', async () => {
     const { ids, type } = await openTab([
-      issue('ISS-1', 'template', { from: 'J-61' }), issue('ISS-2', 'template', { was: [{ id: 'ISS-12' }] }), issue('ISS-3', 'template', { try: { attempts: 3, running: false, detail: 'over its cap' } }),
+      issue('ISS-1', 'template', { from: 'J-61' }), issue('ISS-2', 'template', { was: [{ id: 'ISS-12' }] }), issue('ISS-3', 'template', { try: { attempts: 3, running: false, detail: 'over its cap' } }), issue('ISS-4', 'template', { proposal }),
     ])
-    for (const [text, id] of [['J-61', 'ISS-1'], ['iss-12', 'ISS-2'], ['cap', 'ISS-3']]) {
+    for (const [text, id] of [['J-61', 'ISS-1'], ['iss-12', 'ISS-2'], ['cap', 'ISS-3'], ['month', 'ISS-4']]) {
       type('[data-filter]', text)
       expect(ids()).toEqual([id])
     }
@@ -143,7 +143,7 @@ describe('the Issues tab', () => {
     const { $, calls, show, act, type, row } = await openTab(list(), { 'POST /api/issues': { ok: true, message: 'J-82' } })
     fireEvent.click($('[data-status="proposed"]')!)
     show('ISS-6')
-    for (const text of ['Order them', 'depends_on', 'a test', 'Small']) expect(row('ISS-6')).toHaveTextContent(text)
+    for (const text of ['Order them', 'depends_on', 'a test', 'Small', 'Hosting costNothing a month']) expect(row('ISS-6')).toHaveTextContent(text)
     act('ISS-6', '[data-do="say"]')
     type('[data-issue="ISS-6"] input', 'Smaller')
     act('ISS-6', '[data-send]')

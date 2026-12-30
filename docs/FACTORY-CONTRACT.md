@@ -1240,7 +1240,7 @@ list, and a change is made under the machine's board lock and saves the board.
 { "issues": [ { "id": "ISS-4", "kind": "template" | "factory" | "app" | "outside" | "unsure", "app": "owner/name" | null, "title": "...", "what": "...",
     "cause": "..." | null, "belongs": "..." | null, "from": "J-068" | null, "by": "human" | "J-067", "jobs": [ { "job": "J-067", "note": "..." } ],
     "status": "open", "openedAt": "...", "again": false, "job": "J-081" | null, "fix": "<PR, words, or why it was dismissed>" | null, "also": "ISS-12" | null,
-    "said": [ "..." ], "ask": "..." | null, "proposal": { "fix": "...", "changes": [ "..." ], "unchecked": [ "..." ], "size": "...", "person": "..." | null, "spec": "<sha256>" | null,
+    "said": [ "..." ], "ask": "..." | null, "proposal": { "fix": "...", "changes": [ "..." ], "unchecked": [ "..." ], "size": "...", "cost": "..." | null, "person": "..." | null, "spec": "<sha256>" | null,
                   "close": "fixed" | "dismissed" | null, "shows": "..." | null } | null,
     "try": { "attempts": 1, "running": true, "detail": "...", "resetsAt": "...", "costUsd": 0.4 } | null } ],
   "last": 12 }
@@ -1298,6 +1298,7 @@ fix (a factory one always), `issues/<id>/spec.md`:
 - Kind: template | factory       an unsure one's: which it is
 - Person: <why no job can>       the fix is in .claude/, say; no spec.md, and the tab copies a prompt
 - Size: <one line>
+- Cost: <one line>             what it adds to a hosted app's monthly bill, "Nothing" when that is so
 
 ## Changes
 - <one line each, the test among them>
@@ -1316,6 +1317,8 @@ or, when there is nothing to change:
 
 That is a suggestion (`close`, with its evidence in `shows`; `fix` is the heading's words). It is refused without its evidence, and closes nothing: the person's
 **Mark fixed** or **Dismiss** does, with those words.
+
+A fix without its `Cost` is refused, and the tab shows it as **Hosting cost**, so the person knows it before **Approve fix**.
 
 `issue proposed` checks both as `submit_specs` and `approve` check a spec, and refuses one that is not for the issue's repo. An `unsure` one that is the factory's
 becomes a `factory` issue and is due again, at once: it was read in the templates' clone, and is read next in the factory's. A factory issue's fix is `proposed` with no spec, and `issue approve` refuses it: no job may change what judges it. A failure is tried once more, a runner that died among them; a usage limit is no attempt. Each deletes the clone. `issue approve` refuses a spec that is
