@@ -103,6 +103,30 @@ public class ServerWatchdogTests : ServerTestBase
         Launcher.Received(syncs).StartDetached(Arg.Is<IReadOnlyList<string>>(a => a.SequenceEqual(new[] { "issue", "sync" })));
     }
 
+    /// <summary>The person looks at the issue right after the merge: it does not wait for the next five minutes, and is asked for once.</summary>
+    [Theory]
+    [InlineData("done", 2)]
+    [InlineData("discarded", 2)]
+    [InlineData(null, 2)]
+    [InlineData("review", 1)]
+    [InlineData("blocked", 1)]
+    public void An_issue_whose_job_has_ended_is_synced_at_once(string? stage, int syncs)
+    {
+        SetBoard(("J-001", "build", false));
+        Files.Put(Path.Combine(Home, "issues.json"), """{"issues":[{"id":"ISS-1","status":"fixing","job":"J-001"}]}""");
+        var dog = Dog;
+        dog.Tick();
+        if (stage is null) SetBoard(); else SetBoard(("J-001", stage, false));
+
+        for (var n = 0; n < 3; n++)
+        {
+            Clock.Advance(TimeSpan.FromSeconds(30));
+            dog.Tick();
+        }
+
+        Launcher.Received(syncs).StartDetached(Arg.Is<IReadOnlyList<string>>(a => a.SequenceEqual(new[] { "issue", "sync" })));
+    }
+
     [Fact]
     public void In_the_cloud_an_evaluation_that_is_due_starts_an_execution()
     {

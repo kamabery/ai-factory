@@ -225,6 +225,21 @@ public class IssueCommandTests : CommandTestBase
         Assert.Equal("ISS-2 is the same as ISS-1", LastEvent);
     }
 
+    [Fact]
+    public void While_a_job_builds_the_fix_only_the_job_closes_the_issue()
+    {
+        Fixing();
+
+        Assert.Contains("J-072 is building its fix", Refused("fixed", "ISS-1", "-Text", "PR #3"));
+        Assert.Contains("J-072 is building its fix", Refused("dismiss", "ISS-1", "-Reason", "no"));
+        Assert.Equal("fixing", Status());
+
+        // A person's PR that names it still does.
+        Merged("o/templates", "Fixes ISS-1", "2026-11-10T13:00:00Z");
+        Run("sync");
+        Assert.Equal("fixed", Status());
+    }
+
     [Theory]
     [InlineData("done", "fixed", "https://x/pull/9")]
     [InlineData("discarded", "open", null)]

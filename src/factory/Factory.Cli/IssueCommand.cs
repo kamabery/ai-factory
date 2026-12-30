@@ -67,9 +67,11 @@ public sealed class IssueCommand(IFactoryPaths paths, IFileStore files, IBoardMu
                 list.Approve(id, made);
                 return Saved($"{id}: its fix was approved as {made}", made);
             case "fixed":
+                list.RequireNoJob(id);
                 list.Fix(id, text);
                 return Saved($"{id} fixed: {text}");
             case "dismiss":
+                list.RequireNoJob(id);
                 list.Dismiss(id, args.Named("Reason"));
                 return Saved($"{id} dismissed: {args.Named("Reason")}");
             case "reopen":

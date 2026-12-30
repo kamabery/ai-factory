@@ -19,8 +19,8 @@ const list = () => [
   issue('ISS-10', 'factory', { status: 'dismissed', fix: 'as designed' }), issue('ISS-11', 'template', { status: 'writing' }),
 ]
 
-async function openTab(issues = list(), routes: Routes = {}) {
-  const calls = fakeServer({ 'GET /api/issues': { issues, last: 11 }, ...routes }, { jobs: [job('J-1', 'done', { target: 'sim/new' })], ideas: [] })
+async function openTab(issues = list(), routes: Routes = {}, jobs = [job('J-1', 'done', { target: 'sim/new' })]) {
+  const calls = fakeServer({ 'GET /api/issues': { issues, last: 11 }, ...routes }, { jobs, ideas: [] })
   const r = renderApp()
   fireEvent.click(await find('#views [data-view="issues"]'))
   await find('[data-issue]')
@@ -150,6 +150,21 @@ describe('the Issues tab', () => {
     await waitFor(() => expect(writeText).toHaveBeenLastCalledWith(expect.stringContaining('Not checked:\n- That it compiles')))
     show('ISS-7')
     expect(row('ISS-7').querySelector('[data-unchecked]')).toBeNull()
+  })
+
+  it.each([
+    ['build', 'J-81 is building it', false], ['blocked', 'J-81 stopped', true], ['ready', 'J-81 is ready for review', true], [null, 'J-81 has ended', false],
+  ] as const)('while its job is in %s only the job closes it', async (stage, text, abort) => {
+    const { $, calls, show, act, row } = await openTab(list(), { 'POST /api/jobs/J-81/move': { ok: true, message: '' } }, stage ? [job('J-81', stage)] : [])
+    fireEvent.click($('[data-status="fixing"]')!)
+    show('ISS-8')
+    expect(row('ISS-8')).toHaveTextContent(text)
+    for (const gone of ['fixed', 'dismiss']) expect(row('ISS-8').querySelector(`[data-do="${gone}"]`)).toBeNull()
+    expect(!!row('ISS-8').querySelector('[data-do="job"]')).toBe(!!stage)
+    expect(!!row('ISS-8').querySelector('[data-do="abort"]')).toBe(abort)
+    if (!abort) return
+    act('ISS-8', '[data-do="abort"]')
+    await waitFor(() => expect(writes(calls)).toEqual([{ method: 'POST', url: '/api/jobs/J-81/move', body: { to: 'discarded' } }]))
   })
 
   it("the factory's own, and a fix no job may make, are copied as a prompt", async () => {

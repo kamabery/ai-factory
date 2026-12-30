@@ -125,6 +125,26 @@ const CLOSE = { fixed: 'Looks fixed already', dismissed: 'Not a problem to fix' 
 
 type InList = { list: Issue[]; onTab: (t: Tab) => void; onOpen: (id: string) => void }
 
+/** While a job builds the fix, only the job's end closes the issue: its merge, or a discard, which opens it again. */
+function Fixing({ i }: { i: Issue }) {
+  const { board } = useData()
+  const { openModal, move, moving } = useUi()
+  const j = board.jobs.find((b) => b.id === i.job)
+  if (!j || j.stage === 'done' || j.stage === 'discarded') return <p className="text-content-muted">{i.job} has ended. This one follows in a moment.</p>
+  const ended = j.stage === 'blocked' || j.stage === 'ready'
+  return (
+    <div className="grid gap-3">
+      <p>{j.stage === 'blocked' ? `${j.id} stopped. Open it to see why and send it on, or abort the fix.`
+        : `${j.id} is ${j.stage === 'ready' ? 'ready for review' : 'building it'}. Its merge marks this one fixed.`}</p>
+      <div className="flex flex-wrap gap-2">
+        <Button data-do="job" onClick={() => openModal('job', j.id)}>Open {j.id}</Button>
+        {ended && <Button data-do="abort" variant="danger" disabled={moving.has(j.id)} title={`Discards ${j.id}, its branch and its PR, and opens this one again`}
+          onClick={() => void move(j.id, 'discarded')}>Abort fix</Button>}
+      </div>
+    </div>
+  )
+}
+
 function Actions({ i, list, onTab, onOpen }: { i: Issue } & InList) {
   const { busy, change } = useChange()
   const { toast } = useUi()
@@ -220,7 +240,7 @@ function Body({ i, ...rest }: { i: Issue } & InList) {
           <p className="text-[13px] text-content-muted">{i.proposal.size}</p>
         </div>
       )}
-      {i.status !== 'writing' && <Actions i={i} {...rest} />}
+      {i.status === 'fixing' ? <Fixing i={i} /> : i.status !== 'writing' && <Actions i={i} {...rest} />}
     </div>
   )
 }

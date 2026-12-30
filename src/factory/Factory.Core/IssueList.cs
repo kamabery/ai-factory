@@ -233,6 +233,13 @@ public sealed partial class IssueList
         i["again"] = false;
     }
 
+    /// <summary>Refuses a change by hand while a job builds the fix: the job's end is what closes the issue or opens it.</summary>
+    public void RequireNoJob(string id)
+    {
+        var i = Find(id);
+        if (Status(i) == Fixing) throw new FactoryException($"issue refused: {PsJsonReader.Text(i["job"])} is building its fix: its merge marks {Id(i)} fixed, and discarding it opens it again");
+    }
+
     public void Dismiss(string id, string why)
     {
         var i = Unsettled(id, "dismiss");

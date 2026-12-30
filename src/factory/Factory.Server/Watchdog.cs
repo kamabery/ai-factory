@@ -30,6 +30,9 @@ public sealed class Watchdog(
     private static readonly TimeSpan IssueSync = TimeSpan.FromMinutes(5);
     private DateTimeOffset _nextIssues = DateTimeOffset.MinValue;
 
+    /// <summary>The issues whose job's end has had its sync; one that failed waits for the next.</summary>
+    private readonly HashSet<string> _ended = [];
+
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
         while (!stoppingToken.IsCancellationRequested)
@@ -47,6 +50,7 @@ public sealed class Watchdog(
         {
             _nextWatch = now.AddSeconds(options.Value.WatchdogSeconds);
             try { ResumeLimited(now); } catch (Exception e) { log.LogWarning("resume: {Message}", e.Message); }
+            try { if (AnyFixEnded()) _nextIssues = now; } catch (Exception e) { log.LogWarning("issues: {Message}", e.Message); }
             try { Watch(now); } catch (Exception e) { log.LogWarning("watchdog: {Message}", e.Message); }
             // Session writes keep their order: skip this tick's sweep while a write holds the gate.
             using var held = gate.TryEnter();
@@ -76,14 +80,25 @@ public sealed class Watchdog(
         }
     }
 
-    /// <summary>False when they cannot be read, which must not keep a job from its runner; the Issues tab says so.</summary>
-    private bool AnyIssue(params string[] statuses)
+    /// <summary>True once for each issue whose job is done, discarded or off the board: the person looks right after the merge.</summary>
+    private bool AnyFixEnded()
     {
-        try { return IssueList.Parse(files.ReadText(Path.Combine(paths.Home, "issues.json"))).Items.Any(i => statuses.Contains(IssueList.Status(i))); }
+        var open = board.Jobs().Where(j => BoardFile.Str(j, "stage") is not ("done" or "discarded")).Select(j => BoardFile.Str(j, "id")).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        // Every one of them is noted, so no Any here.
+        return Issues().Where(i => IssueList.Status(i) == IssueList.Fixing && !open.Contains(BoardFile.Str(i, "job")))
+            .Count(i => _ended.Add($"{IssueList.Id(i)} {BoardFile.Str(i, "job")}")) > 0;
+    }
+
+    private bool AnyIssue(params string[] statuses) => Issues().Any(i => statuses.Contains(IssueList.Status(i)));
+
+    /// <summary>None when they cannot be read, which must not keep a job from its runner; the Issues tab says so.</summary>
+    private IReadOnlyList<JsonObject> Issues()
+    {
+        try { return [.. IssueList.Parse(files.ReadText(Path.Combine(paths.Home, "issues.json"))).Items]; }
         catch (FactoryException e)
         {
             log.LogWarning("issues: {Message}", e.Message);
-            return false;
+            return [];
         }
     }
 
