@@ -1,5 +1,5 @@
 // The Issues tab (spec 46; contract, "Issues"). Each change is one `factory issue` command; a form keeps what was typed until the command took it.
-import { useState } from 'react'
+import { useRef, useState } from 'react'
 import type { ReactNode } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { keys, useConfig, useData } from '@/app/data'
@@ -255,11 +255,11 @@ function Body({ i, ...rest }: { i: Issue } & InList) {
   )
 }
 
-function Row({ i, open, onToggle, ...rest }: { i: Issue; open: boolean; onToggle: () => void } & InList) {
+function Row({ i, open, hidden, onToggle, ...rest }: { i: Issue; open: boolean; hidden: boolean; onToggle: () => void } & InList) {
   const n = i.jobs.length
   const doing = { writing: 'Writing a proposal…', asking: 'Needs an answer', proposed: 'Fix proposed', fixing: 'Being fixed' }[i.status as string]
   return (
-    <div data-issue={i.id} className="border-t border-border-subtle first:border-t-0">
+    <div data-issue={i.id} hidden={hidden} className="border-t border-border-subtle first:border-t-0">
       <button type="button" data-toggle aria-expanded={open} onClick={onToggle}
         className={cn('grid w-full cursor-pointer grid-cols-[14px_1fr_auto] items-baseline gap-x-2.5 gap-y-1 px-3.5 py-2.5 text-left hover:bg-surface-sunken',
           'focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-focus-ring')}>
@@ -282,6 +282,15 @@ function Row({ i, open, onToggle, ...rest }: { i: Issue; open: boolean; onToggle
   )
 }
 
+/** Whether every word is somewhere in what the issue shows, or in an id that was joined into it. */
+function matches(i: Issue, words: string[]): boolean {
+  const p = i.proposal
+  const text = [i.id, i.title, i.what, i.cause, i.belongs, i.app, i.from, i.also, i.job, i.fix, i.ask, i.try?.detail, p?.fix, p?.shows, p?.person,
+    ...(p?.changes ?? []), ...(p?.unchecked ?? []), ...(i.was ?? []).map((w) => w.id), ...i.jobs.flatMap((j) => [j.job, j.note])]
+    .join('\n').toLowerCase()
+  return words.every((w) => text.includes(w))
+}
+
 export function Issues() {
   const { issue: shown, setIssue, toast } = useUi()
   const { data, isError } = useQuery({ ...issuesQuery, refetchInterval: VIEW_POLL_MS })
@@ -290,52 +299,70 @@ export function Issues() {
   const [picked, setTab] = useState<Tab | null>(null)
   const at = all.find((i) => i.id === shown)
   const tab = picked ?? (at ? tabOf(at) : 'open')
-  const [kind, setKind] = useState('')
+  const [filter, setFilter] = useState({ kind: '', text: '' })
+  const latest = useRef(filter)
+  const narrow = (f: typeof filter) => { latest.current = f; setFilter(f) }
   const [adding, setAdding] = useState(false)
   if (isError && !data) return (
     <main id="issues" className="mx-auto max-w-[1080px] px-4 py-5">
       <p role="alert">The issues cannot be read. <span className="text-content-muted">Run <code>factory issue</code> to see why; this page tries again by itself.</span></p>
     </main>
   )
-  const list = all.filter((i) => tabOf(i) === tab && (!kind || i.kind === kind)).sort((a, b) => b.jobs.length - a.jobs.length)
-  const go = (t: Tab) => { setTab(t); setKind('') }
+  const { kind, text } = filter
+  const words = text.toLowerCase().split(/\s+/).filter(Boolean)
+  const found = all.filter((i) => (!kind || i.kind === kind) && matches(i, words))
+  const hidden = (i: Issue) => !found.includes(i)
+  // The unfolded one stays, out of sight: what was typed in its form is still there when the filter is cleared.
+  const list = all.filter((i) => tabOf(i) === tab && (!hidden(i) || i.id === shown)).sort((a, b) => b.jobs.length - a.jobs.length)
+  // The filter would hide where an action leads. One typed while its command ran is the person's next step, and stays.
+  const go = (t: Tab) => {
+    if (latest.current !== filter) return
+    setTab(t)
+    narrow({ kind: '', text: '' })
+  }
+  const onOpen = (id: string) => { go(tabOf(all.find((i) => i.id === id)!)); setIssue(id) }
   const rows = (items: Issue[]) => (
-    <div className="overflow-hidden rounded-surface border border-border-subtle bg-surface-raised">
+    <div hidden={items.every(hidden)} className="overflow-hidden rounded-surface border border-border-subtle bg-surface-raised">
       {items.map((i) => (
-        <Row key={i.id} i={i} list={all} open={shown === i.id} onToggle={() => { setTab(tab); setIssue(shown === i.id ? null : i.id) }} onTab={go} onOpen={setIssue} />
+        <Row key={i.id} i={i} hidden={hidden(i)} list={all} open={shown === i.id} onToggle={() => { setTab(tab); setIssue(shown === i.id ? null : i.id) }} onTab={go} onOpen={onOpen} />
       ))}
     </div>
   )
   return (
     <main id="issues" className="mx-auto grid max-w-[1080px] gap-6 px-4 py-5">
-      <div className="flex flex-wrap items-center justify-between gap-2.5">
+      <div className="grid gap-3">
+        <div className="flex flex-wrap items-center gap-2">
+          <div className="min-w-56 flex-1">
+            <input data-filter type="search" aria-label="Filter issues" placeholder="Filter: ISS-34, J-073 or words" className={control} value={text} onChange={(e) => narrow({ kind, text: e.target.value })} />
+          </div>
+          <div>
+            <select data-kind-filter aria-label="Kind" className={control} value={kind} onChange={(e) => narrow({ text, kind: e.target.value })}>
+              <option value="">Every kind</option>
+              {Object.entries(KIND).map(([k, label]) => <option key={k} value={k}>{label}</option>)}
+            </select>
+          </div>
+          <Button data-add className="shrink-0 whitespace-nowrap" disabled={adding} onClick={() => setAdding(true)}>Add issue</Button>
+        </div>
         <div role="group" aria-label="Status" className="flex flex-wrap gap-1">
           {(Object.keys(TABS) as Tab[]).map((t) => (
             <button key={t} type="button" data-status={t} aria-pressed={tab === t} onClick={() => { setTab(t); setIssue(null) }}
               className={cn('cursor-pointer rounded-control border px-3 py-1.5 text-sm focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus-ring',
                 tab === t ? 'border-brand bg-brand-subtle text-content' : 'border-border-subtle bg-surface-raised text-content-muted hover:text-content')}>
-              {TABS[t]} {all.filter((i) => tabOf(i) === t).length}
+              {TABS[t]} {found.filter((i) => tabOf(i) === t).length}
             </button>
           ))}
-        </div>
-        <div className="flex gap-2">
-          <select data-kind-filter aria-label="Kind" className={cn(control, 'w-auto')} value={kind} onChange={(e) => setKind(e.target.value)}>
-            <option value="">Every kind</option>
-            {Object.entries(KIND).map(([k, text]) => <option key={k} value={k}>{text}</option>)}
-          </select>
-          <Button data-add className="shrink-0 whitespace-nowrap" disabled={adding} onClick={() => setAdding(true)}>Add issue</Button>
         </div>
       </div>
       {adding && <AddIssue list={all} onClose={() => setAdding(false)} onAdded={(id) => { setAdding(false); go('open'); setIssue(id); toast('Added') }} />}
       {tab === 'open' ? sections(list).map((g) => (
-        <section key={g.title}>
+        <section key={g.title} hidden={g.items.every(hidden)}>
           <h2 className="text-[15px] font-semibold">{g.title}</h2>
           <p className="mb-2.5 text-content-muted">{g.lead}</p>
           {rows(g.items)}
         </section>
       )) : list.length > 0 && rows(list)}
-      {data && list.length === 0 && (
-        <p className="text-content-muted">{tab === 'open' && !kind ? 'No open issues. An evaluation adds what a job met; Add issue adds what you saw.' : 'Nothing here.'}</p>
+      {data && list.every(hidden) && (
+        <p className="text-content-muted">{tab === 'open' && !kind && !words.length ? 'No open issues. An evaluation adds what a job met; Add issue adds what you saw.' : 'Nothing here.'}</p>
       )}
     </main>
   )

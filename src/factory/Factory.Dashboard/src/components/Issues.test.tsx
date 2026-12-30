@@ -52,6 +52,79 @@ describe('the Issues tab', () => {
     expect($('#issues')).toHaveTextContent('Nothing here.')
   })
 
+  it('the filter finds an issue by its id, its job or its words, on whichever tab it is', async () => {
+    const { $, ids, type, act, show } = await openTab(list(), { 'POST /api/issues': { ok: true, message: 'J-82' } })
+    const counts = () => ['open', 'proposed', 'fixing', 'fixed', 'dismissed'].map((s) => $(`[data-status="${s}"]`)!.textContent!.match(/\d+$/)![0]).join(' ')
+    expect(counts()).toBe('6 2 1 1 1')
+    type('[data-filter]', ' iss-4 ')
+    expect(ids()).toEqual(['ISS-4'])
+    type('[data-filter]', 'J-2')
+    expect(ids()).toEqual(['ISS-1', 'ISS-3'])
+    // Every word, in any order.
+    type('[data-filter]', 'cause again')
+    expect(ids()).toEqual(['ISS-1', 'ISS-3'])
+    // The tabs count what matches, so one that is elsewhere is found.
+    type('[data-filter]', 'depends_on')
+    expect($('#issues')).toHaveTextContent('Nothing here.')
+    expect(counts()).toBe('0 1 0 0 0')
+    fireEvent.click($('[data-status="proposed"]')!)
+    expect(ids()).toEqual(['ISS-6'])
+    fireEvent.change($('[data-kind-filter]')!, { target: { value: 'app' } })
+    expect(counts()).toBe('0 0 0 0 0')
+    fireEvent.change($('[data-kind-filter]')!, { target: { value: '' } })
+    // An action that moves on to another tab must not hide the issue behind the filter.
+    show('ISS-6')
+    act('ISS-6', '[data-do="approve"]')
+    await waitFor(() => expect($('[data-filter]')).toHaveValue(''))
+  })
+
+  it('the filter reads all an issue shows, and the ids that were joined into it', async () => {
+    const { ids, type } = await openTab([
+      issue('ISS-1', 'template', { from: 'J-61' }), issue('ISS-2', 'template', { was: [{ id: 'ISS-12' }] }), issue('ISS-3', 'template', { try: { attempts: 3, running: false, detail: 'over its cap' } }),
+    ])
+    for (const [text, id] of [['J-61', 'ISS-1'], ['iss-12', 'ISS-2'], ['cap', 'ISS-3']]) {
+      type('[data-filter]', text)
+      expect(ids()).toEqual([id])
+    }
+  })
+
+  it('the filter keeps what was typed in an open form', async () => {
+    const { $, show, type, row } = await openTab()
+    fireEvent.click($('[data-status="proposed"]')!)
+    show('ISS-7')
+    type('[data-issue="ISS-7"] input', 'The list page')
+    type('[data-filter]', 'depends_on')
+    expect(row('ISS-7')).not.toBeVisible()
+    type('[data-filter]', 'nothing has this')
+    expect($('#issues')).toHaveTextContent('Nothing here.')
+    type('[data-filter]', '')
+    expect(row('ISS-7')).toBeVisible()
+    expect(row('ISS-7').querySelector('input')).toHaveValue('The list page')
+  })
+
+  it('joining one opens the other, whatever the filter and its tab', async () => {
+    const { $, show, act, type, row } = await openTab()
+    type('[data-filter]', 'ISS-1 J-2')
+    show('ISS-1')
+    act('ISS-1', '[data-do="join"]')
+    type('[data-issue="ISS-1"] select', 'ISS-6')
+    act('ISS-1', '[data-send]')
+    await waitFor(() => expect($('[data-status="proposed"]')).toHaveAttribute('aria-pressed', 'true'))
+    expect(row('ISS-6')).toBeVisible()
+    expect(row('ISS-6').querySelector('[data-toggle]')).toHaveAttribute('aria-expanded', 'true')
+  })
+
+  it('a filter typed while a command runs stays', async () => {
+    const { $, show, act, type } = await openTab(list(), { 'POST /api/issues': { ok: true, message: 'J-82' } })
+    fireEvent.click($('[data-status="proposed"]')!)
+    show('ISS-6')
+    act('ISS-6', '[data-do="approve"]')
+    type('[data-filter]', 'page')
+    await waitFor(() => expect($('#toast')).toHaveTextContent('J-82'))
+    expect($('[data-filter]')).toHaveValue('page')
+    expect($('[data-status="proposed"]')).toHaveAttribute('aria-pressed', 'true')
+  })
+
   it('an open one says what happens, why, and which jobs met it; asking for a fix is one command', async () => {
     const { calls, show, act, row } = await openTab()
     show('ISS-1')
