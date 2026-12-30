@@ -10,12 +10,14 @@ public static partial class IssueProposalText
     {
         var lines = PsText.Lines(md ?? "");
         var head = Head().Match(lines.FirstOrDefault(l => l.Trim().Length > 0) ?? "");
-        if (!head.Success) throw new FactoryException("issue refused: proposal.md does not start with '# Fix: ' or '# Ask: '");
+        if (!head.Success) throw new FactoryException("issue refused: proposal.md does not start with '# Fix: ', '# Ask: ', '# Fixed: ' or '# Dismiss: '");
         var title = head.Groups[2].Value.Trim();
-        if (head.Groups[1].Value == "Ask")
+        if (head.Groups[1].Value is not "Fix" and var what)
         {
             var body = string.Join("\n", lines.SkipWhile(l => !Head().IsMatch(l)).Skip(1)).Trim();
-            return new("", [], "", Ask: body.Length == 0 ? title : $"{title}\n{body}");
+            if (what == "Ask") return new("", [], "", Ask: body.Length == 0 ? title : $"{title}\n{body}");
+            if (body.Length == 0) throw new FactoryException($"issue refused: proposal.md does not say what shows it, under '# {what}: '");
+            return new(title, [], "", Close: what == "Fixed" ? IssueList.Fixed : IssueList.Dismissed, Shows: body);
         }
         var parts = Bullets(lines.TakeWhile(l => !l.StartsWith("## ", StringComparison.Ordinal))).Select(l => Part().Match(l)).Where(m => m.Success)
             .DistinctBy(m => m.Groups[1].Value).ToDictionary(m => m.Groups[1].Value, m => m.Groups[2].Value.Trim());
@@ -39,7 +41,7 @@ public static partial class IssueProposalText
         return bullets;
     }
 
-    [GeneratedRegex(@"^# (Fix|Ask):\s*(\S.*)$")] private static partial Regex Head();
+    [GeneratedRegex(@"^# (Fix|Ask|Fixed|Dismiss):\s*(\S.*)$")] private static partial Regex Head();
     [GeneratedRegex(@"^- (Cause|Belongs|From|Templates|Kind|Person|Size):\s*(\S.*)$")] private static partial Regex Part();
     [GeneratedRegex(@"J-\d+")] private static partial Regex JobId();
 }

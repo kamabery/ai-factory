@@ -110,6 +110,35 @@ describe('the Issues tab', () => {
     expect(writes(calls)).toEqual([])
   })
 
+  it("the factory's own gets a proposal, for a person to make", async () => {
+    const writeText = vi.fn((_: string) => Promise.resolve())
+    Object.assign(navigator, { clipboard: { writeText } })
+    const { $, calls, show, act, row } = await openTab([issue('ISS-2', 'factory', { cause: null }), issue('ISS-6', 'factory', { status: 'proposed', proposal })])
+    show('ISS-2')
+    expect(row('ISS-2')).toHaveTextContent('Propose a fix finds it')
+    act('ISS-2', '[data-do="propose"]')
+    await waitFor(() => expect(writes(calls).map((c) => c.body)).toEqual([{ action: 'propose', id: 'ISS-2' }]))
+    fireEvent.click($('[data-status="proposed"]')!)
+    show('ISS-6')
+    expect(row('ISS-6')).toHaveTextContent('No job may change the factory')
+    expect(row('ISS-6').querySelector('[data-do="approve"]')).toBeNull()
+    act('ISS-6', '[data-do="copy"]')
+    await waitFor(() => expect(writeText).toHaveBeenLastCalledWith(expect.stringContaining('Order them')))
+  })
+
+  it.each([
+    ['fixed', 'Looks fixed already', { action: 'fixed', id: 'ISS-6', text: 'PR #35 orders it' }],
+    ['dismissed', 'Not a problem to fix', { action: 'dismiss', id: 'ISS-6', reason: 'PR #35 orders it' }],
+  ] as const)('a suggestion that it is %s says what shows it, and one click takes it', async (close, title, body) => {
+    const { $, calls, show, act, row } = await openTab([issue('ISS-6', 'factory', { status: 'proposed', proposal: { fix: 'PR #35 orders it', changes: [], size: '', person: null, close, shows: 'line 40 has it' } }), issue('ISS-1', 'template')])
+    fireEvent.click($('[data-status="proposed"]')!)
+    show('ISS-6')
+    for (const text of [title, 'PR #35 orders it', 'line 40 has it', 'Ask for changes', 'Not now']) expect(row('ISS-6')).toHaveTextContent(text)
+    for (const other of ['approve', 'copy']) expect(row('ISS-6').querySelector(`[data-do="${other}"]`)).toBeNull()
+    act('ISS-6', '[data-do="accept"]')
+    await waitFor(() => expect(writes(calls).map((c) => c.body)).toEqual([body]))
+  })
+
   it("the factory's own, and a fix no job may make, are copied as a prompt", async () => {
     const writeText = vi.fn((_: string) => Promise.resolve())
     Object.assign(navigator, { clipboard: { writeText } })

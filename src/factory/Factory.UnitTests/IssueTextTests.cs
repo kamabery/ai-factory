@@ -82,6 +82,17 @@ public class IssueTextTests
         Assert.Equal("Which page were you on?\nI read the list and the chart.", IssueProposalText.Read("# Ask: Which page were you on?\n\nI read the list and the chart.\n").Ask);
 
     [Theory]
+    [InlineData("Fixed", "fixed")]
+    [InlineData("Dismiss", "dismissed")]
+    public void One_that_finds_nothing_to_change_says_why_and_what_shows_it(string head, string close)
+    {
+        var p = IssueProposalText.Read($"# {head}: PR #35 orders it\n\n`IaC/app.tf` line 40 has\nthe `depends_on`.\n");
+
+        Assert.Equal((close, "PR #35 orders it", "`IaC/app.tf` line 40 has\nthe `depends_on`."), (p.Close, p.Fix, p.Shows));
+        Assert.Contains("does not say what shows it", Assert.Throws<FactoryException>(() => IssueProposalText.Read($"# {head}: x\n")).Message);
+    }
+
+    [Theory]
     [InlineData(null, "does not start with")]
     [InlineData("Fix it", "does not start with")]
     [InlineData("# Fix: x\n- Cause: c\n- Belongs: b\n- Size: s\n", "nothing under '## Changes'")]

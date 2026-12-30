@@ -82,11 +82,11 @@ public sealed partial class IssueList
         return $"{Id(i)} came back";
     }
 
-    /// <summary>Asks for a proposal. The factory's own is for a human session, and nobody here can fix an outside one.</summary>
+    /// <summary>Asks for a proposal. Nobody here can fix an outside one.</summary>
     public void Propose(string id, string at)
     {
         var i = In(id, "propose", Open);
-        if (Kind(i) is "factory" or "outside") throw new FactoryException($"issue refused: {Id(i)} is {(Kind(i) == "factory" ? "the factory's own, which a human session fixes" : "outside our control")}");
+        if (Kind(i) == "outside") throw new FactoryException($"issue refused: {Id(i)} is outside our control");
         i["proposal"] = null;
         i["said"] = new JsonArray();
         Write(i, at);
@@ -125,7 +125,7 @@ public sealed partial class IssueList
         return i;
     }
 
-    /// <summary>What the issue-fixer found. An unsure one that is the factory's goes back to open with its cause.
+    /// <summary>What the issue-fixer found: a question, a fix, or that there is nothing to change, which the person decides.
     /// <paramref name="spec"/> is the hash of the spec that was checked. Returns the template issue it added, if any.</summary>
     public string? Take(string id, IssueProposal p, string? spec, double? cost, string at)
     {
@@ -137,6 +137,12 @@ public sealed partial class IssueList
             i["status"] = Asking;
             return null;
         }
+        if (p.Close is not null)
+        {
+            i["proposal"] = new JsonObject { ["fix"] = p.Fix, ["changes"] = new JsonArray(), ["size"] = "", ["person"] = null, ["spec"] = null, ["close"] = p.Close, ["shows"] = p.Shows };
+            i["status"] = Proposed;
+            return null;
+        }
         i["cause"] = p.Cause;
         i["belongs"] = p.Belongs;
         i["from"] = p.From;
@@ -146,7 +152,7 @@ public sealed partial class IssueList
             i["kind"] = p.Kind;
         }
         i["proposal"] = new JsonObject { ["fix"] = p.Fix, ["changes"] = new JsonArray([.. p.Changes.Select(c => (JsonNode)c)]), ["size"] = p.Size, ["person"] = p.Person, ["spec"] = spec };
-        i["status"] = Kind(i) == "factory" ? Open : Proposed;
+        i["status"] = Proposed;
         if (p.Templates is null || Kind(i) != "app" || i["also"] is not null) return null;
         var also = Put(new()
         {
@@ -191,6 +197,8 @@ public sealed partial class IssueList
     public JsonObject Approvable(string id)
     {
         var i = In(id, "approve", Proposed);
+        if (i["proposal"]?["close"] is not null) throw new FactoryException($"issue refused: {Id(i)}'s proposal has nothing to build; mark it fixed or dismiss it");
+        if (Kind(i) == "factory") throw new FactoryException($"issue refused: {Id(i)} is the factory's own, which a human session fixes");
         return i["proposal"]?["person"] is null ? i : throw new FactoryException($"issue refused: no job may make {Id(i)}'s fix: {PsJsonReader.Text(i["proposal"]!["person"])}");
     }
 

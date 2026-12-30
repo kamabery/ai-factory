@@ -7,7 +7,7 @@ export type Issue = {
   id: string; kind: Kind; app: string | null; title: string; what: string; cause: string | null; belongs: string | null; from: string | null
   by: string; jobs: { job: string; note: string }[]; status: 'open' | 'writing' | 'asking' | 'proposed' | 'fixing' | 'fixed' | 'dismissed'
   openedAt: string; again: boolean; job: string | null; fix: string | null; also: string | null; said: string[]; ask: string | null
-  proposal: { fix: string; changes: string[]; size: string; person: string | null } | null
+  proposal: { fix: string; changes: string[]; size: string; person: string | null; close?: 'fixed' | 'dismissed' | null; shows?: string | null } | null
   try: { attempts: number; running: boolean; detail?: string | null } | null
 }
 
