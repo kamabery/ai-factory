@@ -43,8 +43,9 @@ export const writes = (calls: Call[]) => calls.filter((c) => c.method !== 'GET')
 const tryJson = (s: string) => { try { return JSON.parse(s) } catch { return s } }
 
 export function renderApp() {
-  const r = render(<Providers client={newQueryClient()}><App /></Providers>)
-  return { ...r, $: (sel: string) => r.container.ownerDocument.querySelector<HTMLElement>(sel), $$: (sel: string) => [...r.container.ownerDocument.querySelectorAll<HTMLElement>(sel)] }
+  const client = newQueryClient()
+  const r = render(<Providers client={client}><App /></Providers>)
+  return { ...r, client, $: (sel: string) => r.container.ownerDocument.querySelector<HTMLElement>(sel), $$: (sel: string) => [...r.container.ownerDocument.querySelectorAll<HTMLElement>(sel)] }
 }
 
 /** Waits for a selector to match, and returns it. */

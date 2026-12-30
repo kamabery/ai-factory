@@ -99,6 +99,31 @@ describe('the Issues tab', () => {
     expect($(`[data-status="${to}"]`)).toHaveAttribute('aria-pressed', 'true')
   })
 
+  it('closing one yourself leaves you in the list you were working down', async () => {
+    const issues = list()
+    const { $, ids, show, act, type } = await openTab(issues)
+    show('ISS-2')
+    act('ISS-2', '[data-do="dismiss"]')
+    type('[data-issue="ISS-2"] input', 'As designed')
+    issues.find((i) => i.id === 'ISS-2')!.status = 'dismissed'
+    act('ISS-2', '[data-send]')
+    await waitFor(() => expect(ids()).not.toContain('ISS-2'))
+    expect($('[data-status="open"]')).toHaveAttribute('aria-pressed', 'true')
+  })
+
+  it('one its job closed is followed to Fixed', async () => {
+    const issues = list()
+    const { $, show, row, client } = await openTab(issues)
+    show('ISS-2')
+    // Unfolded on Open, it is proposed, approved, then merged, while the page stays open.
+    for (const [status, tab] of [['proposed', 'proposed'], ['fixing', 'fixing'], ['fixed', 'fixed']] as const) {
+      issues.find((i) => i.id === 'ISS-2')!.status = status
+      await client.invalidateQueries()
+      await waitFor(() => expect($(`[data-status="${tab}"]`)).toHaveAttribute('aria-pressed', 'true'))
+      expect(row('ISS-2').querySelector('[data-toggle]')).toHaveAttribute('aria-expanded', 'true')
+    }
+  })
+
   it('the filter reads all an issue shows, and the ids that were joined into it', async () => {
     const { ids, type } = await openTab([
       issue('ISS-1', 'template', { from: 'J-61' }), issue('ISS-2', 'template', { was: [{ id: 'ISS-12' }] }), issue('ISS-3', 'template', { try: { attempts: 3, running: false, detail: 'over its cap' } }), issue('ISS-4', 'template', { proposal }),
