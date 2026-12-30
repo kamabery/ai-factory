@@ -416,6 +416,39 @@ public class IssueCommandTests : CommandTestBase
         Assert.Equal("fixed", Status());
     }
 
+    /// <summary>The PR it came back after names the old id, and is older than the problem.</summary>
+    [Fact]
+    public void A_joined_issue_that_came_back_is_not_closed_by_the_PR_from_before()
+    {
+        Run("add", "-Text", "x", "-Kind", "factory");
+        Run("add", "-Text", "y", "-Kind", "factory");
+        Run("fixed", "ISS-2", "-Text", "PR #1");
+        Clock.Advance(TimeSpan.FromDays(10));
+        Run("reopen", "ISS-2");
+        Run("join", "ISS-2", "ISS-1");
+        Merged("kamabery/ai-factory", "Fixes ISS-2", "2026-11-12T13:00:00Z");
+
+        Run("sync");
+        Assert.Equal("open", Status());
+
+        Merged("kamabery/ai-factory", "Fixes ISS-2", "2026-11-25T13:00:00Z");
+        Run("sync");
+        Assert.Equal("fixed", Status());
+    }
+
+    /// <summary>With shared files, what this command saved must be there before another machine can write its own.</summary>
+    [Fact]
+    public void The_list_is_shared_before_the_board_is_released()
+    {
+        Run("add", "-Text", "x", "-Kind", "template");
+        Run("propose", "ISS-1");
+        _git.Run(Arg.Any<string>(), Arg.Any<string[]>()).Returns(_ => { Assert.Equal(["issues.json"], _board.Shared); return new GitResult(0, ""); });
+
+        Run("start", "ISS-1");
+
+        Assert.Equal(1, _board.Unlocks);
+    }
+
     [Fact]
     public void A_job_cleared_without_an_evaluation_is_known_by_its_merge()
     {

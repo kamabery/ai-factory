@@ -46,9 +46,17 @@ public sealed partial class IssueList
     public JsonObject Find(string id) => Known(id) ?? throw new FactoryException($"issue refused: there is no issue {id}");
 
     /// <summary>The issue, by its id or by that of one that was joined into it: a PR or an evaluation may still name that.</summary>
-    public JsonObject? Known(string id) => _issues.Find(i => PsJsonReader.Is(Id(i), id)) ?? _issues.Find(i => Was(i).Any(w => PsJsonReader.Is(w, id)));
+    public JsonObject? Known(string id) => _issues.Find(i => PsJsonReader.Is(Id(i), id)) ?? _issues.Find(i => Was(i).Any(w => PsJsonReader.Is(Id(w), id)));
 
-    private static IEnumerable<string> Was(JsonObject i) => (i["was"] as JsonArray ?? []).Select(PsJsonReader.Text);
+    private static IEnumerable<JsonObject> Was(JsonObject i) => (i["was"] as JsonArray ?? []).OfType<JsonObject>();
+
+    /// <summary>Since when <paramref name="i"/> is open as <paramref name="id"/>: for the id of one joined into it, no earlier than that one was opened.</summary>
+    public static string? OpenedAt(JsonObject i, string id)
+    {
+        var own = PsJsonReader.Str(i["openedAt"]);
+        var was = Was(i).Where(w => PsJsonReader.Is(Id(w), id)).Select(w => PsJsonReader.Str(w["openedAt"])).FirstOrDefault();
+        return string.CompareOrdinal(was, own) > 0 ? was : own;
+    }
 
     public static string Id(JsonObject i) => PsJsonReader.Text(i["id"]);
     public static string Status(JsonObject i) => PsJsonReader.Text(i["status"]);
@@ -150,6 +158,13 @@ public sealed partial class IssueList
         {
             if (p.Kind is not ("template" or "factory")) throw new FactoryException("issue refused: proposal.md has no '- Kind: template' or '- Kind: factory' line, and nobody knew which this is");
             i["kind"] = p.Kind;
+            if (p.Kind == "factory")
+            {
+                // It was read in the templates' clone, which cannot show the factory's cause: read again, in the factory's own.
+                i["cause"] = i["belongs"] = i["from"] = null;
+                Write(i, at);
+                return null;
+            }
         }
         i["proposal"] = new JsonObject { ["fix"] = p.Fix, ["changes"] = new JsonArray([.. p.Changes.Select(c => (JsonNode)c)]), ["size"] = p.Size, ["person"] = p.Person, ["spec"] = spec };
         i["status"] = Proposed;
@@ -237,7 +252,7 @@ public sealed partial class IssueList
         if (Kind(from) != Kind(to) || !PsJsonReader.Is(App(from), App(to))) throw new FactoryException($"issue refused: {Id(from)} and {Id(to)} are not of the same kind and app");
         foreach (var j in Jobs(from)) AddJob(to, PsJsonReader.Text(j["job"]), PsJsonReader.Text(j["note"]));
         foreach (var other in _issues.Where(o => PsJsonReader.Is(PsJsonReader.Str(o["also"]), Id(from)))) other["also"] = Id(to);
-        to["was"] = new JsonArray([.. Was(to).Append(Id(from)).Concat(Was(from)).Select(w => (JsonNode)w)]);
+        to["was"] = new JsonArray([.. Was(to).Append(new JsonObject { ["id"] = Id(from), ["openedAt"] = from["openedAt"]?.DeepClone() }).Concat(Was(from)).Select(w => w.DeepClone())]);
         _issues.Remove(from);
     }
 

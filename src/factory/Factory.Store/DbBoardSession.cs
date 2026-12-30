@@ -28,11 +28,16 @@ internal sealed class DbBoardSession(IBoardRows rows, IStateExport export, Board
         export.Export();
     }
 
-    // Nothing to release: the long step runs, then the board is read again, as it is after the lock is re-taken.
+    // Nothing to release: the long step runs, then the board is read again and the shared files are
+    // pulled, as after the lock is re-taken.
     public void Unlocked(Action work)
     {
         try { work(); }
-        finally { _read = rows.Read() ?? BoardRead.None(); }
+        finally
+        {
+            _read = rows.Read() ?? BoardRead.None();
+            shared?.Pull();
+        }
     }
 
     public void Share(string path)

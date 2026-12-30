@@ -75,7 +75,7 @@ public sealed partial class IssueSync(IFactoryPaths paths, IFileStore files, IGi
             var i = list.Known(m.Groups[1].Value);
             if (i is null || IssueList.Status(i) is IssueList.Fixed or IssueList.Dismissed) continue;
             // An older PR is what it came back after.
-            if (Iso.Parse(PsJsonReader.Str(i["openedAt"])) is { } opened && mergedAt < opened) continue;
+            if (Iso.Parse(IssueList.OpenedAt(i, m.Groups[1].Value)) is { } opened && mergedAt < opened) continue;
             var url = PsJsonReader.Text(pr["html_url"]);
             list.Fix(IssueList.Id(i), url);
             done.Add($"{IssueList.Id(i)} fixed by {url}");

@@ -16,7 +16,8 @@ public interface IBoardSession : IDisposable
 
     /// <summary>
     /// Runs a long step (a clone, a gate) with the board lock released, so a dashboard move does not wait it out, then
-    /// takes the lock back, waiting as long as it takes, and reads the board again: callers re-fetch their job after.
+    /// takes the lock back, waiting as long as it takes, and reads the board again: callers re-fetch their job after. A shared
+    /// file saved before it is <see cref="Share"/>d first, or another machine's change to it in between is lost.
     /// </summary>
     void Unlocked(Action work);
 

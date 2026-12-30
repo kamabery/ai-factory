@@ -90,6 +90,7 @@ public sealed class IssueCommand(IFactoryPaths paths, IFileStore files, IBoardMu
                 var proposal = IssueProposalText.Read(Read(args.Named("File")));
                 var also = list.Take(id, proposal, fix.Check(list.Find(id), proposal), Cost(args), at);
                 fix.Clean(id);
+                if (IssueList.Status(list.Find(id)) == IssueList.Writing) return Saved($"{id}: it is the factory's own, so the factory is read next");
                 return Saved($"{id}: {(proposal.Ask is not null ? "it asks for more" : proposal.Close is { } c ? $"it may be closed as {c}" : "a fix is proposed")}{(also is null ? "" : $", and {also} was added for the templates")}");
             // The person closed it meanwhile: there is nothing left to say of its proposal.
             case "failed" or "limited" when IssueList.Status(list.Find(id)) != IssueList.Writing:
@@ -125,6 +126,7 @@ public sealed class IssueCommand(IFactoryPaths paths, IFileStore files, IBoardMu
     /// <summary>A long step with the board released, as <see cref="IBoardSession.Unlocked"/>, and this command's own hold on the lock with it.</summary>
     private void Released(IBoardSession session, Action work)
     {
+        session.Share("issues.json");
         mutex.Exit();
         try { session.Unlocked(work); }
         finally { mutex.Enter(-1); }
