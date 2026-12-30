@@ -1242,7 +1242,8 @@ list, and a change is made under the machine's board lock and saves the board.
     "status": "open", "openedAt": "...", "again": false, "job": "J-081" | null, "fix": "<PR, words, or why it was dismissed>" | null, "also": "ISS-12" | null,
     "said": [ "..." ], "ask": "..." | null, "proposal": { "fix": "...", "changes": [ "..." ], "unchecked": [ "..." ], "size": "...", "cost": "..." | null, "person": "..." | null, "spec": "<sha256>" | null,
                   "close": "fixed" | "dismissed" | null, "shows": "..." | null } | null,
-    "try": { "attempts": 1, "running": true, "detail": "...", "resetsAt": "...", "costUsd": 0.4 } | null } ],
+    "try": { "attempts": 1, "running": true, "detail": "...", "resetsAt": "...", "costUsd": 0.4 } | null,
+    "serious": "<why it cannot wait>" | null } ],
   "last": 12 }
 ```
 
@@ -1257,12 +1258,13 @@ list, and a change is made under the machine's board lock and saves the board.
 
 | Command | What it does |
 | --- | --- |
-| `issue [-Json]` | the open ones, a line each; `-Json`: every one |
+| `issue [-Json]` | the open ones, a line each, saying which are held; `-Json`: every one |
 | `issue add -Text <words> -Kind <template\|factory\|app\|unsure> [-App <owner/name>] [-Job <J-NNN>]` | the person's; `app` needs `-App`; prints its id |
 | `issue record <J-NNN> -File <eval.md>` | the runner, after an evaluation: its `## Issues` section |
 | `issue propose <id>` · `issue say <id> -Text <words>` · `issue reject <id>` | asks for a fix; answers its question or asks for changes, which writes it again; Not now |
 | `issue approve <id>` | makes the proposal's spec an approved job on the repo it is for: the approval of a spec is this one. Refused for a factory issue, a fix for a person, and a suggestion to close |
 | `issue fixed <id> -Text <what fixed it>` · `issue dismiss <id> -Reason <why>` · `issue reopen <id>` | by hand |
+| `issue serious <id> -Reason <why>` | it is not held any more |
 | `issue join <id> <into>` | they are the same: the jobs of the first go to the second, of the same kind and app, and the first goes; its id still finds the second (`was`, `[ { "id", "openedAt" } ]`), for a PR merged since the first was opened |
 | `issue import -File <json>` | an array of entries, for the one-time sort of the old lessons |
 | `issue start\|proposed\|failed\|limited <id>` | the runner's (below) |
@@ -1279,10 +1281,16 @@ Every change appends an `issue` event. No agent of a job can write them: `deny` 
   - Cause: <why, or not known>
   - Belongs: <where the fix goes>
   - Here: <what happened in this job>
+  - Serious: <why>               only when it cannot wait; a known one may have it too
 ```
 
 `new` takes `template`, `factory` or `outside`. The job's own bugs are not issues. A match adds the job; on a fixed issue it also reopens it, and a dismissed one
 stays dismissed. A bullet that names no issue, or lacks a part, is left out, printed as `skipped: <reason>` and logged by the runner.
+
+**Held until its third job.** An open issue that an evaluation added is kept off the board (`GET /api/issues` leaves it out) until three jobs have met it, so
+the board holds what is worth a fix. Evaluations match against it all the same, and its third job shows it. Shown at once: one that is `serious` (a hole in
+security, lost data, a merge that skips the checks, a new app that cannot build or deploy), one that came back after it was closed (`again`), and those the
+person reported or that were found through theirs.
 
 **A proposal.** `next -Proposal` prints the oldest issue in `writing` that is due. The runner takes it as it takes an evaluation: in a free slot, one at a time, after the
 approved jobs. `issue start` clones the repo with its history to `<work>/issues/<id>` (the app's own; a factory one's, `FACTORY_SOURCE_REPO`; else `FACTORY_TEMPLATES_REPO`) and writes `issues/<id>/facts.json`. The
@@ -1331,10 +1339,10 @@ canary proves the templates before the next new app's first deploy.
 `open`. A merged PR whose text says `Fixes ISS-4`, merged after the issue was opened, on `FACTORY_TEMPLATES_REPO`, `FACTORY_SOURCE_REPO` (default
 `kamabery/ai-factory`) or an app that has an issue, makes it `fixed`. With no answer from GitHub it stops there until the next one. A repo the factory's credential cannot read is skipped, and its issues are marked by hand.
 
-**The Issues tab** lists them by status, filtered by kind and by the words typed (an id, a job, any text); each tab counts what matches. **In progress** holds those whose proposal is being written (`writing`) and those a job is fixing (`fixing`). The page follows the unfolded issue to the tab it moves to, unless the person closed it: they stay in the list they were working down. Open is in sections: issues in the apps, others the person reported, those that hit two or more jobs, those seen once, and outside ones
+**The Issues tab** lists them by status, filtered by kind and by the words typed (an id, a job, any text); each tab counts what matches. **In progress** holds those whose proposal is being written (`writing`) and those a job is fixing (`fixing`). The page follows the unfolded issue to the tab it moves to, unless the person closed it: they stay in the list they were working down. Open is in sections: issues in the apps, others the person reported, serious ones, those that keep coming back, and outside ones
 last. A factory issue has **Copy fix prompt** for a human session, with the proposal in it when there is one, since no job may change what judges it. One in `fixing` says where its job is and opens it, and has **Abort fix** once the job can be discarded (`ready` or `blocked`):
 that discards the job, which opens the issue again. The menu has the Open tab's
-number: `Issues (84)`. Human feedback has **Also add to Issues**.
+number: `Issues (15)`. Human feedback has **Also add to Issues**.
 
 `lessons/`, what jobs taught before this, stays as it is and nothing writes it.
 

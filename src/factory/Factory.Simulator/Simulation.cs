@@ -352,6 +352,7 @@ public sealed class Simulation(string repoRoot, string stateDir, double speed, T
         _f.Must("issue", "record", p[0], "-File", issues);
         Put(issues, "## Issues\n- ISS-1: The list was blank here too.\n");
         _f.Must("issue", "record", a[0], "-File", issues);
+        _f.Must("issue", "record", a[1], "-File", issues);
         File.Delete(issues);
         _f.Must("issue", "add", "-Text", "Going back loses the filter. I expected to find it again.", "-Kind", "app", "-App", "sim/sandbox");
 

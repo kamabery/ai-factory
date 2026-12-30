@@ -236,6 +236,65 @@ public class IssueListTests
     }
 
     [Fact]
+    public void What_an_evaluation_found_is_held_until_its_third_job()
+    {
+        _list.Record(New(), "J-070", At);
+        _list.Record(new("again", "ISS-1"), "J-071", At);
+        _list.Record(new("a re-run evaluation", "ISS-1"), "J-071", At);
+        Assert.True(IssueList.Held(_list.Find("ISS-1")));
+
+        _list.Record(new("again", "ISS-1"), "J-072", At);
+        Assert.False(IssueList.Held(_list.Find("ISS-1")));
+    }
+
+    [Fact]
+    public void A_serious_one_is_not_held_and_a_known_one_can_become_serious()
+    {
+        _list.Record(New() with { Serious = "security: a code leaks" }, "J-070", At);
+        Assert.Equal((false, "security: a code leaks"), (IssueList.Held(_list.Find("ISS-1")), (string?)_list.Find("ISS-1")["serious"]));
+
+        _list.Record(New(title: "b"), "J-070", At);
+        _list.Record(new("again", "ISS-2", Serious: "data was lost"), "J-071", At);
+        Assert.False(IssueList.Held(_list.Find("ISS-2")));
+        _list.Record(new("again", "ISS-2"), "J-072", At);
+        Assert.Equal("data was lost", (string?)_list.Find("ISS-2")["serious"]);
+
+        _list.Record(New(title: "c"), "J-070", At);
+        Assert.Contains("say why", Refused(() => _list.Serious("ISS-3", " ")));
+        _list.Serious("ISS-3", "security");
+        Assert.False(IssueList.Held(_list.Find("ISS-3")));
+    }
+
+    [Fact]
+    public void Joining_a_serious_one_makes_the_other_serious()
+    {
+        _list.Record(New(), "J-070", At);
+        _list.Record(New(title: "b") with { Serious = "security" }, "J-070", At);
+        _list.Join("ISS-2", "ISS-1");
+        Assert.Equal("security", (string?)_list.Find("ISS-1")["serious"]);
+    }
+
+    /// <summary>Theirs, one found through theirs, one a fix did not hold for, one they opened again, and any that is not open.</summary>
+    [Fact]
+    public void What_the_person_has_a_hand_in_is_never_held()
+    {
+        var app = Writing("app");
+        _list.Take(app, Plan(templates: "The list loses its filter"), null, null, At);
+        Assert.Equal([false, false], _list.Items.Select(IssueList.Held));
+
+        _list.Record(New(), "J-070", At);
+        _list.Fix("ISS-3", "PR #35");
+        Assert.False(IssueList.Held(_list.Find("ISS-3")));
+        _list.Record(new("again", "ISS-3"), "J-071", At);
+        Assert.False(IssueList.Held(_list.Find("ISS-3")));
+
+        _list.Record(New(title: "b"), "J-070", At);
+        _list.Dismiss("ISS-4", "not ours");
+        _list.Reopen("ISS-4", Later);
+        Assert.False(IssueList.Held(_list.Find("ISS-4")));
+    }
+
+    [Fact]
     public void It_is_read_back_as_it_was_and_ids_are_not_used_twice()
     {
         _list.Record(New(), "J-070", At);

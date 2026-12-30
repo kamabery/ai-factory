@@ -59,6 +59,17 @@ public class IssueCommandTests : CommandTestBase
         .Returns(new GitHubResponse(200, new JsonArray(new JsonObject { ["title"] = "x", ["body"] = body, ["merged_at"] = mergedAt, ["html_url"] = $"https://x/{repo}/pull/35" }), null));
 
     [Fact]
+    public void One_that_is_held_is_listed_as_such_until_it_is_said_to_be_serious()
+    {
+        Files.Put(Path.Combine(Home, "issues.json"), """{"issues":[{"id":"ISS-1","kind":"factory","title":"It stops","by":"J-070","jobs":[{"job":"J-070","note":"n"}],"status":"open"}],"last":1}""");
+        Assert.Equal(["ISS-1  open  factory  It stops  (held: 1 of 3 jobs)"], Run().Out);
+
+        Run("serious", "ISS-1", "-Reason", "a merge with no gate");
+        Assert.Equal("ISS-1 is serious: a merge with no gate", LastEvent);
+        Assert.Equal(["ISS-1  open  factory  It stops"], Run().Out);
+    }
+
+    [Fact]
     public void The_persons_issue_is_added_listed_and_leaves_an_event()
     {
         Assert.Equal(["ISS-1"], Run("add", "-Text", "It jumps", "-Kind", "app", "-App", "o/shop", "-Job", "J-070").Out);

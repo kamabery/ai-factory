@@ -43,6 +43,21 @@ public sealed partial class IssueList
 
     public IReadOnlyList<JsonObject> Items => _issues;
 
+    /// <summary>What an evaluation found is held back from the board until this many jobs have met it.</summary>
+    public const int ShownAtJobs = 3;
+
+    /// <summary>Whether the board does not show it yet. Never one that is serious, that came back, that is not open, or that the person reported or led to.</summary>
+    public static bool Held(JsonObject i) => Status(i) == Open && PsJsonReader.Text(i["by"]).StartsWith("J-", StringComparison.Ordinal)
+        && Jobs(i).Count() < ShownAtJobs && i["serious"] is null && !PsJsonReader.Truthy(i["again"]);
+
+    /// <summary>It cannot wait for its third job.</summary>
+    public void Serious(string id, string why)
+    {
+        var i = Find(id);
+        if (why.Trim().Length == 0) throw new FactoryException("issue refused: say why it is serious");
+        i["serious"] = why.Trim();
+    }
+
     public JsonObject Find(string id) => Known(id) ?? throw new FactoryException($"issue refused: there is no issue {id}");
 
     /// <summary>The issue, by its id or by that of one that was joined into it: a PR or an evaluation may still name that.</summary>
@@ -80,10 +95,11 @@ public sealed partial class IssueList
             return $"added {Put(new()
             {
                 ["kind"] = advice.Kind, ["app"] = null, ["title"] = Short(advice.Title!), ["what"] = advice.What, ["cause"] = advice.Cause, ["belongs"] = advice.Belongs,
-                ["by"] = job, ["jobs"] = JobsOf(job, advice.Here),
+                ["by"] = job, ["jobs"] = JobsOf(job, advice.Here), ["serious"] = advice.Serious,
             }, at)}: {advice.Title}";
         var i = Find(advice.Id);
         AddJob(i, job, advice.Here);
+        if (advice.Serious is not null) i["serious"] = advice.Serious;
         if (Status(i) != Fixed) return $"{Id(i)} met again";
         Reopened(i, at);
         i["again"] = true;
@@ -247,7 +263,12 @@ public sealed partial class IssueList
         Close(i, Dismissed, why.Trim());
     }
 
-    public void Reopen(string id, string at) => Reopened(In(id, "reopen", Fixed, Dismissed), at);
+    public void Reopen(string id, string at)
+    {
+        var i = In(id, "reopen", Fixed, Dismissed);
+        Reopened(i, at);
+        i["again"] = true;
+    }
 
     /// <summary>Its job was discarded: nobody is on it any more.</summary>
     public void Drop(string id, string at) => Reopened(In(id, "sync", Fixing), at);
@@ -261,6 +282,7 @@ public sealed partial class IssueList
         foreach (var j in Jobs(from)) AddJob(to, PsJsonReader.Text(j["job"]), PsJsonReader.Text(j["note"]));
         foreach (var other in _issues.Where(o => PsJsonReader.Is(PsJsonReader.Str(o["also"]), Id(from)))) other["also"] = Id(to);
         to["was"] = new JsonArray([.. Was(to).Append(new JsonObject { ["id"] = Id(from), ["openedAt"] = from["openedAt"]?.DeepClone() }).Concat(Was(from)).Select(w => w.DeepClone())]);
+        if (to["serious"] is null) to["serious"] = from["serious"]?.DeepClone();
         _issues.Remove(from);
     }
 
@@ -295,6 +317,7 @@ public sealed partial class IssueList
         foreach (var k in (string[])["job", "fix", "also"]) i[k] = null;
         i["said"] = new JsonArray();
         foreach (var k in (string[])["ask", "proposal", "try"]) i[k] = null;
+        i["serious"] = given["serious"]?.DeepClone();
         _issues.Add(i);
         return id;
     }

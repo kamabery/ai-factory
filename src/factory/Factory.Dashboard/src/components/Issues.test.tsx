@@ -9,10 +9,10 @@ const issue = (id: string, kind: Issue['kind'], extra: Partial<Issue> = {}): Iss
   id, kind, app: null, title: `title ${id}`, what: `what ${id}`, cause: `cause ${id}`, belongs: `belongs ${id}`, from: null, by: 'J-1', jobs: [{ job: 'J-1', note: 'met' }],
   status: 'open', openedAt: 't', again: false, job: null, fix: null, also: null, said: [], ask: null, proposal: null, try: null, ...extra,
 })
-const two = [{ job: 'J-1', note: 'met' }, { job: 'J-2', note: 'met again' }]
+const three = [{ job: 'J-1', note: 'met' }, { job: 'J-2', note: 'met again' }, { job: 'J-3', note: 'met too' }]
 const proposal = { fix: 'Order them', changes: ['depends_on', 'a test'], size: 'Small', cost: 'Nothing a month', person: null }
 const list = () => [
-  issue('ISS-1', 'template', { jobs: two }), issue('ISS-2', 'factory'), issue('ISS-3', 'outside', { jobs: two }),
+  issue('ISS-1', 'template', { jobs: three }), issue('ISS-2', 'factory', { serious: 'a merge with no gate' }), issue('ISS-3', 'outside', { jobs: three }),
   issue('ISS-4', 'app', { app: 'sim/shop', by: 'human', jobs: [], cause: null, belongs: null }), issue('ISS-5', 'unsure', { by: 'human', jobs: [] }),
   issue('ISS-6', 'template', { status: 'proposed', proposal }), issue('ISS-7', 'app', { app: 'sim/shop', by: 'human', status: 'asking', ask: 'Which page?\nI read the list.' }),
   issue('ISS-8', 'template', { status: 'fixing', job: 'J-81' }), issue('ISS-9', 'template', { status: 'fixed', fix: 'https://github.com/o/r/pull/35' }),
@@ -47,7 +47,7 @@ describe('the Issues tab', () => {
   it('lists the open ones in sections, and the others by status', async () => {
     const { $, $$, ids } = await openTab()
     expect($$('#issues section').map((s) => [s.querySelector('h2')!.textContent, ...[...s.querySelectorAll<HTMLElement>('[data-issue]')].map((e) => e.dataset.issue)])).toEqual([
-      ['Issues in your apps', 'ISS-4'], ['Other problems you reported', 'ISS-5'], ['Keeps coming back', 'ISS-1'], ['Seen once', 'ISS-2'], ['Outside our control', 'ISS-3'],
+      ['Issues in your apps', 'ISS-4'], ['Other problems you reported', 'ISS-5'], ['Serious', 'ISS-2'], ['Keeps coming back', 'ISS-1'], ['Outside our control', 'ISS-3'],
     ])
     for (const [status, expected] of [['proposed', ['ISS-6', 'ISS-7']], ['fixing', ['ISS-8', 'ISS-11']], ['fixed', ['ISS-9']], ['dismissed', ['ISS-10']]] as const) {
       fireEvent.click($(`[data-status="${status}"]`)!)
@@ -56,6 +56,19 @@ describe('the Issues tab', () => {
     }
     fireEvent.change($('[data-kind-filter]')!, { target: { value: 'template' } })
     expect($('#issues')).toHaveTextContent('Nothing here.')
+  })
+
+  it('says why one is serious, and finds it by that', async () => {
+    const { show, row, type, ids } = await openTab()
+    show('ISS-2')
+    expect(row('ISS-2')).toHaveTextContent('Serious because' + 'a merge with no gate')
+    type('[data-filter]', 'no gate')
+    expect(ids()).toEqual(['ISS-2'])
+  })
+
+  it('one the templates got from an app of yours is with yours', async () => {
+    const { $$ } = await openTab([issue('ISS-1', 'template', { by: 'ISS-4' })])
+    expect($$('#issues section h2').map((h) => h.textContent)).toEqual(['Other problems you reported'])
   })
 
   it('the filter finds an issue by its id, its job or its words, on whichever tab it is', async () => {

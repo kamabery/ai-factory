@@ -13,9 +13,11 @@ public static partial class IssueAdviceText
         foreach (var (head, parts) in Bullets(SpecText.Section(evalMd, "Issues") ?? ""))
         {
             if (None().IsMatch(head)) continue;
+            string? Part(string name) => parts.GetValueOrDefault(name) is { Length: > 0 } v ? v : null;
+            var serious = Part("Serious") is { } s && !No().IsMatch(s) ? s : null;
             if (Match().Match(head) is { Success: true } same)
             {
-                advice.Add(new(same.Groups[2].Value, Id: same.Groups[1].Value.ToUpperInvariant()));
+                advice.Add(new(same.Groups[2].Value, Id: same.Groups[1].Value.ToUpperInvariant(), Serious: serious));
                 continue;
             }
             if (New().Match(head) is not { Success: true } m)
@@ -23,10 +25,9 @@ public static partial class IssueAdviceText
                 skipped.Add($"neither an issue nor a new one: {head}");
                 continue;
             }
-            string? Part(string name) => parts.GetValueOrDefault(name) is { Length: > 0 } v ? v : null;
             var missing = new[] { "What", "Cause", "Belongs", "Here" }.Where(n => Part(n) is null).ToList();
             if (missing.Count > 0) skipped.Add($"no {string.Join(", ", missing)}: {head}");
-            else advice.Add(new(Part("Here")!, Kind: m.Groups[1].Value, Title: m.Groups[2].Value, What: Part("What"), Cause: Part("Cause"), Belongs: Part("Belongs")));
+            else advice.Add(new(Part("Here")!, Kind: m.Groups[1].Value, Title: m.Groups[2].Value, What: Part("What"), Cause: Part("Cause"), Belongs: Part("Belongs"), Serious: serious));
         }
         return (advice, skipped);
     }
@@ -51,7 +52,8 @@ public static partial class IssueAdviceText
     }
 
     [GeneratedRegex(@"^none\.?$", RegexOptions.IgnoreCase)] private static partial Regex None();
+    [GeneratedRegex(@"^(no|none|n/a)\.?$", RegexOptions.IgnoreCase)] private static partial Regex No();
     [GeneratedRegex(@"^(ISS-\d+):\s*(\S.*)$", RegexOptions.IgnoreCase)] private static partial Regex Match();
     [GeneratedRegex(@"^new (template|factory|outside):\s*(\S.*)$")] private static partial Regex New();
-    [GeneratedRegex(@"^\s+- (What|Cause|Belongs|Here):\s*(.*)$")] private static partial Regex PartLine();
+    [GeneratedRegex(@"^\s+- (What|Cause|Belongs|Here|Serious):\s*(.*)$")] private static partial Regex PartLine();
 }

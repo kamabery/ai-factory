@@ -703,12 +703,14 @@ test.describe.serial('factory dashboard', () => {
     const cliRun = (...args: string[]) => execFileSync('dotnet', [cli, 'issue', ...args], { env: { ...process.env, ...factoryEnv }, encoding: 'utf8' });
     await page.goto('/');
     const menu = page.locator('#views [data-view="issues"]');
-    // The Open tab's number.
-    await expect(menu).toHaveText('Issues (3)');
+    // The Open tab's number. ISS-2 has met one job, so it is not shown.
+    expect(one('ISS-2').status).toBe('open');
+    await expect(menu).toHaveText('Issues (2)');
     await menu.click();
-    await expect(page.locator('[data-status="open"]')).toHaveText('Open 3');
+    await expect(page.locator('[data-status="open"]')).toHaveText('Open 2');
+    await expect(page.locator('[data-issue="ISS-2"]')).toHaveCount(0);
     const often = page.locator('[data-issue="ISS-1"]');
-    await expect(often).toContainText('2 jobs');
+    await expect(often).toContainText('3 jobs');
     await often.locator('[data-toggle]').click();
     await expect(often).toContainText('ship no empty-state component');
     const row = page.locator('[data-issue="ISS-3"]');
