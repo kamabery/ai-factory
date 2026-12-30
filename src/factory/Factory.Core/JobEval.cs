@@ -2,7 +2,7 @@ using System.Text.Json.Nodes;
 
 namespace Factory.Core;
 
-/// <summary>A done job's evaluation while the factory still owes it: the board's <c>eval</c> (contract, "The factory's evaluation").</summary>
+/// <summary>A finished job's evaluation while the factory still owes it: the board's <c>eval</c> (contract, "The factory's evaluation").</summary>
 public static class JobEval
 {
     public const string Pending = "pending", Running = "running", Failed = "failed";
@@ -19,10 +19,12 @@ public static class JobEval
     /// </summary>
     public static string? Next(JsonObject board, DateTimeOffset now) =>
         Queue.UsageLimited(board) ? null : board.Jobs()
-            .Where(j => PsJsonReader.Is(j.Stage, Stages.Done) && PsJsonReader.In(Status(j), Pending, Running))
+            .Where(j => PsJsonReader.In(j.Stage, Stages.Done, Stages.Discarded) && IsOwed(j))
             .Where(j => Iso.Parse(PsJsonReader.Str(j.Node["eval"]!["resetsAt"])) is not { } at || now >= at + AfterReset)
             .OrderBy(j => PsJsonReader.Str(j.Node["eval"]!["at"]), StringComparer.Ordinal).ThenBy(j => j.Id, StringComparer.OrdinalIgnoreCase)
             .FirstOrDefault()?.Id;
+
+    public static bool IsOwed(Job job) => PsJsonReader.In(Status(job), Pending, Running);
 
     public static bool IsFailed(Job job) => PsJsonReader.Is(Status(job), Failed);
 

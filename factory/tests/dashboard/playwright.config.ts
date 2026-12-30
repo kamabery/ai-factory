@@ -28,8 +28,8 @@ writeFileSync(envFile, [
   // No FACTORY_DEPLOYS, so deploys stay off for the dashboard's own moves; the simulator deploys J-008 with an env of
   // its own. QA login reads J-008's Terraform state, through the az fake below.
   'TF_STATE_ACCOUNT=sim',
-  // Lessons propose their template fix as an idea session on this repo.
-  'FACTORY_TEMPLATES_REPO=sim/sandbox',
+  // Not the sandbox: a job on the templates repo has no preview (spec 46), and the simulator deploys J-008 there.
+  'FACTORY_TEMPLATES_REPO=sim/templates',
   // The jobs the simulator merges are not evaluated by a runner while a test looks at them (spec 36).
   'FACTORY_EVALS=off',
   // Nor deep reviewed: that starts a claude (spec 44).

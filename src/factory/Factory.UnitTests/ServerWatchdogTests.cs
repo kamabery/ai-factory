@@ -75,6 +75,35 @@ public class ServerWatchdogTests : ServerTestBase
     }
 
     [Fact]
+    public void Issues_that_cannot_be_read_do_not_keep_an_approved_job_from_its_runner()
+    {
+        SetBoard(("J-001", "approved", false));
+        Files.Put(Path.Combine(Home, "issues.json"), "[");
+
+        Dog.Tick();
+
+        Launcher.Received(1).StartDetached(Arg.Is<IReadOnlyList<string>>(a => a.SequenceEqual(new[] { "runner" })));
+    }
+
+    // Spec 46.
+    [Theory]
+    [InlineData("writing", "ISS-1", 1, 1)]
+    [InlineData("writing", "", 0, 1)]
+    [InlineData("open", "ISS-1", 0, 1)]
+    [InlineData("fixed", "ISS-1", 0, 0)]
+    public void A_proposal_that_is_due_starts_the_runner_and_an_issue_that_is_not_closed_is_synced(string status, string due, int runners, int syncs)
+    {
+        SetBoard();
+        Files.Put(Path.Combine(Home, "issues.json"), $$"""{"issues":[{"id":"ISS-1","status":"{{status}}"}]}""");
+        Factory.Run("next", "-Proposal").Returns(CallResult.Done(due));
+
+        Dog.Tick();
+
+        Launcher.Received(runners).StartDetached(Arg.Is<IReadOnlyList<string>>(a => a.SequenceEqual(new[] { "runner" })));
+        Launcher.Received(syncs).StartDetached(Arg.Is<IReadOnlyList<string>>(a => a.SequenceEqual(new[] { "issue", "sync" })));
+    }
+
+    [Fact]
     public void In_the_cloud_an_evaluation_that_is_due_starts_an_execution()
     {
         Cloud();

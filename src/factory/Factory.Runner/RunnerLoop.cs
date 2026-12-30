@@ -21,6 +21,9 @@ public sealed partial class RunnerLoop(
     private static readonly string[] Building = [Stages.Build, Stages.Review, Stages.Deploy, Stages.Sre, Stages.Approve, Stages.Gate];
     private static readonly string[] Resumable = [Stages.Build, Stages.Review, Stages.Deploy, Stages.Sre, Stages.Approve];
 
+    /// <summary>False once a proposal could be neither made nor marked failed: this drain asks for no more.</summary>
+    private volatile bool _propose = true;
+
     public string Run()
     {
         using var held = runnerLock.TryTake();
@@ -61,7 +64,7 @@ public sealed partial class RunnerLoop(
                 stop ??= ended.GetAwaiter().GetResult();
                 // A job execution takes one job; the next waits for an execution of its own (contract, "Runner").
                 if (!options.Value.One || stop is not null) continue;
-                if (factory.Run("next").Out.Length > 0 || factory.Run("next", "-Eval").Out.Length > 0) log.Write(starter.Start());
+                if (factory.Run("next").Out.Length > 0 || factory.Run("next", "-Eval").Out.Length > 0 || factory.Run("next", "-Proposal").Out.Length > 0) log.Write(starter.Start());
                 stop = "one";
             }
 
@@ -95,6 +98,12 @@ public sealed partial class RunnerLoop(
                     evaluate = marked.Code == 0;
                     if (evaluate) running.Add(evaluation = Task.Factory.StartNew(() => Evaluate(due), CancellationToken.None, TaskCreationOptions.LongRunning, TaskScheduler.Default));
                     else log.Write($"eval {due} not started: {marked.Err}");
+                    continue;
+                }
+                else if (_propose && evaluation is null or { IsCompleted: true } && factory.Run("next", "-Proposal").Out is { Length: > 0 } issue)
+                {
+                    // The same slot, after the evaluations: they are what an issue is made from.
+                    running.Add(evaluation = Task.Factory.StartNew(() => Propose(issue), CancellationToken.None, TaskCreationOptions.LongRunning, TaskScheduler.Default));
                     continue;
                 }
                 else if (running.Count == 0)
@@ -212,15 +221,12 @@ public sealed partial class RunnerLoop(
         {
             var pub = factory.Run("publish", id);
             if (pub.Code != 0) log.Write($"publish {id}: {pub.Err}");
-            // What a job that went bad taught, for the templates; a clean job writes nothing.
-            var les = factory.Run("lesson", id);
-            if (les.Code != 0) log.Write($"lesson {id}: {les.Err}");
         }
         return null;
     }
 
     /// <summary>
-    /// A done job's evaluation, in the evaluator's own claude pass, recorded as the factory's with the template lessons it found
+    /// A done job's evaluation, in the evaluator's own claude pass, recorded as the factory's with the issues it met
     /// (contract, "The factory's evaluation"). Returns how the drain ends when it must stop (a usage limit), else null.
     /// </summary>
     private string? Evaluate(string id)
@@ -240,13 +246,13 @@ public sealed partial class RunnerLoop(
             var usd = result is not null && result.ContainsKey("total_cost_usd") ? PsJsonReader.Text(result["total_cost_usd"]) : "0";
 
             string why;
-            if (files.ReadText(file) is { } md)
+            if (files.ReadText(file) is not null)
             {
                 var recorded = factory.Run("eval", id, "-File", file, "-By", "factory", "-Cost", usd);
                 if (recorded.Code == 0)
                 {
                     log.Write($"eval {id} recorded usd={usd}");
-                    RecordLessons(id, jobDir, md);
+                    RecordIssues(id, file);
                     RecordChecklist(id, file);
                     return null;
                 }
@@ -276,14 +282,70 @@ public sealed partial class RunnerLoop(
         return null;
     }
 
-    private void RecordLessons(string id, string jobDir, string md)
+    /// <summary>
+    /// The fix of an issue, proposed in the issue-fixer's own claude pass on a clone of the repo it belongs in (contract, "Issues", "A proposal").
+    /// Returns how the drain ends when it must stop (a usage limit), else null.
+    /// </summary>
+    private string? Propose(string id)
     {
-        var section = SpecText.Section(md, "Template lessons")?.Trim();
-        if (string.IsNullOrEmpty(section) || NoLessons().IsMatch(section)) return;
-        var file = Path.Combine(jobDir, "eval-lessons.md");
-        files.WriteAtomic(file, System.Text.Encoding.UTF8.GetBytes(section + "\n"));
-        var r = factory.Run("lesson", id, "-File", file);
-        if (r.Code != 0) log.Write($"lesson {id}: {r.Err}");
+        string why, usd = "0";
+        try
+        {
+            log.Write($"propose {id}");
+            var dir = Path.Combine(paths.Home, "issues", id);
+            var started = factory.Run("issue", "start", id);
+            if (started.Code != 0) why = started.Err;
+            else
+            {
+                var file = Path.Combine(dir, "proposal.md");
+                var n = files.Files(dir).Count(f => ProposeLog().IsMatch(Path.GetFileName(f.Path))) + 1;
+                var run = claude.Propose(id, $"Propose the fix of {id}. Its folder is {Slashes(dir)}: read facts.json there first. You are in a clone of the repo that gets the fix. "
+                    + $"A spec follows {Slashes(Path.GetFullPath(Path.Combine(paths.ScriptsDir, "..", "templates", "spec.md")))}.",
+                    started.Out.Trim(), dir, Path.Combine(dir, $"propose-{n}.jsonl"), provider.ChildEnvironment());
+                var result = run.Result;
+                if (result is not null && result.ContainsKey("total_cost_usd")) usd = PsJsonReader.Text(result["total_cost_usd"]);
+                if (files.ReadText(file) is not null)
+                {
+                    var taken = factory.Run("issue", "proposed", id, "-File", file, "-Cost", usd);
+                    if (taken.Code == 0)
+                    {
+                        log.Write($"propose {id} recorded usd={usd}");
+                        return null;
+                    }
+                    why = taken.Err;
+                }
+                else if (UsageLimited(result))
+                {
+                    string[] resets = run.ResetsAt is { } at ? ["-ResetsAt", Iso.Format(at)] : [];
+                    factory.Run(["issue", "limited", id, "-Detail", PsJsonReader.Text(result!["result"]), "-Cost", usd, .. resets]);
+                    log.Write($"propose {id} stopped by a usage limit");
+                    return "usage-limit";
+                }
+                else
+                {
+                    why = run.Code != 0 ? $"claude exited with exit {run.Code}" : "claude finished without writing proposal.md";
+                    if (result is not null && PsJsonReader.Truthy(result["is_error"]) && result.ContainsKey("result")) why += $": {PsJsonReader.Text(result["result"])}";
+                    why += $"; see propose-{n}.jsonl";
+                }
+            }
+        }
+        catch (Exception e)
+        {
+            why = $"runner error: {e.Message}";
+            log.Write($"error propose {id}: {e.Message}\n{e.StackTrace}");
+        }
+        log.Write($"propose {id} failed: {why}");
+        // One that cannot even be marked would be due for ever.
+        if (factory.Run("issue", "failed", id, "-Detail", why, "-Cost", usd).Code != 0) _propose = false;
+        return null;
+    }
+
+    /// <summary>The issues it met (contract, "Issues"). The evaluation stands whatever comes of it.</summary>
+    private void RecordIssues(string id, string file)
+    {
+        var r = factory.Run("issue", "record", id, "-File", file);
+        var said = r.Code == 0 ? string.Join("; ", PsText.Lines(r.Out).Where(l => l.Length > 0)) : r.Err;
+        if (said.Length > 0) log.Write($"issues {id}: {said}");
     }
 
     /// <summary>What it recommends for the checklist (contract, "The checklist"). The evaluation stands whatever comes of it.</summary>
@@ -318,7 +380,7 @@ public sealed partial class RunnerLoop(
 
     [GeneratedRegex(@"^run-.*\.jsonl$", RegexOptions.IgnoreCase)] private static partial Regex RunLog();
     [GeneratedRegex(@"^eval-\d+\.jsonl$", RegexOptions.IgnoreCase)] private static partial Regex EvalLog();
-    [GeneratedRegex(@"^(-\s*)?none\.?$", RegexOptions.IgnoreCase)] private static partial Regex NoLessons();
+    [GeneratedRegex(@"^propose-\d+\.jsonl$", RegexOptions.IgnoreCase)] private static partial Regex ProposeLog();
     [GeneratedRegex("^factory: canary failed: ")] private static partial Regex CanaryPrefix();
     [GeneratedRegex(@"\r?\n")] private static partial Regex NewLines();
 }

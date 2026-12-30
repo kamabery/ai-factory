@@ -304,6 +304,13 @@ public sealed partial class JobWork(
 
     public void RemoveJobWork(IBoardSession session, Job job)
     {
+        // The clone goes below, so what the evaluation of a discarded job reads is kept now.
+        var wt = paths.WorkDir(job.Id);
+        if (IsClone(wt) && PsJsonReader.Truthy(job.Node["eval"]) && git.Run(wt, "-c", "core.quotepath=false", "diff", "--no-renames", "origin/main...HEAD", "--", ".", ":(exclude,glob)**/package-lock.json") is { Code: 0 } diff)
+        {
+            files.EnsureDirectory(paths.JobDir(job.Id));
+            files.WriteAtomic(Path.Combine(paths.JobDir(job.Id), "discarded.diff"), new UTF8Encoding(false).GetBytes(diff.Out + "\n"));
+        }
         if (job.Target is { } t && SpecText.TargetError(t) is null)
         {
             if (github.OpenPr(t, $"factory/{job.Id}") is { } pr)

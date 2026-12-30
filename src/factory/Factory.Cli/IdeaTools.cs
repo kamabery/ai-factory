@@ -389,6 +389,17 @@ public sealed partial class IdeaTools(IdeaFiles files, string session, Func<Json
             throw new FactoryException($"spec {k} names {string.Join(", ", missing)}, so its ## Gate needs a 'factory check events{string.Concat(missing.Select(t => $" --event {t}"))}' line");
     }
 
+    /// <summary>What <c>submit_specs</c> asks of one spec of an existing repo cloned at <paramref name="checkout"/>, for a spec no session wrote (contract, "Issues").</summary>
+    internal static void RequireSpec(string checkout, string md)
+    {
+        if (Title(md) is null) throw new FactoryException("the spec has no '# Spec: <title>' line");
+        var s = new JsonObject { ["checkout"] = checkout };
+        RequireClearScope(md);
+        RequireRunnableGate("1", md);
+        RequireFlag(s, "1", md);
+        RequireEvents(s, "1", md);
+    }
+
     private const string DesignDocument = "docs/DESIGN.md";
 
     /// <summary>A gate line approve would refuse is answered here, so the model rewrites it and the human never sees it (contract, "Gate"; J-069).</summary>

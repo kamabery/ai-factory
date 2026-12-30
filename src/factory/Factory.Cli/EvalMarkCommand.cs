@@ -64,6 +64,7 @@ public sealed class EvalMarkCommand(IFactoryPaths paths, IFileStore files, TimeP
             var e = new JsonObject { ["status"] = status, ["attempts"] = tries, ["at"] = Iso.Format(now) };
             if (why.Length > 0) e["detail"] = why;
             if (resetsAt is not null) e["resetsAt"] = resetsAt;
+            if (was["flag"] is { } flag) e["flag"] = flag.DeepClone();
             if (cost is { } usd) e["costUsd"] = PsNumber.Double(usd);
             j.Node["eval"] = e;
             session.Save();
@@ -74,12 +75,16 @@ public sealed class EvalMarkCommand(IFactoryPaths paths, IFileStore files, TimeP
     private JsonObject Facts(Job j, DateTimeOffset now)
     {
         var facts = new EvalSnapshot(paths, files).Of(j, now);
+        facts["flagged"] = (j.Node["flag"] ?? j.Node["eval"]?["flag"])?.DeepClone();
         facts["deepReview"] = j.Node["deepReview"]?.DeepClone();
         var list = ChecklistFile.Read(paths, files);
         var own = list.For(j.Target);
         facts["checklist"] = new JsonArray([.. own.Select(i => (JsonNode)new JsonObject { ["name"] = i.Name, ["lookFor"] = i.LookFor })]);
         // Another app's names, and those that are off: a new item with one of them would be refused.
         facts["checklistTaken"] = new JsonArray([.. list.Items.Except(own).Select(i => (JsonNode)i.Name)]);
+        // The person's words and the ids to match against (contract, "Issues"); how a proposal went is of no use to it.
+        facts["issues"] = new JsonArray([.. IssuesFile.Read(paths, files).Items.Select(i => (JsonNode)new JsonObject([.. ((string[])["id", "kind", "app", "title", "what", "cause", "belongs", "status", "fix"])
+            .Select(k => KeyValuePair.Create(k, i[k]?.DeepClone()))]))]);
         facts["history"] = j.Node["history"]?.DeepClone();
         facts["events"] = new JsonArray([.. PsText.Lines(files.ReadText(paths.EventsPath)).Select(Parse)
             .Where(e => e is not null && PsJsonReader.Is(PsJsonReader.Str(e["job"]), j.Id))]);

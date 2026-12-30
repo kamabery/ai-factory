@@ -696,43 +696,66 @@ test.describe.serial('factory dashboard', () => {
     expect(board().jobs.find((j: Job) => j.id === 'J-008').deploy.status).toBe('down');
   });
 
-  test('the Lessons tab lists what jobs that went bad taught, newest first, and opens the markdown', async ({ page }) => {
+  // Spec 46: the evaluations' issues are the simulator's; the runner's half of a proposal is played through the CLI, and each click goes through the server and the CLI.
+  test('the Issues tab: a fix is asked for, proposed, approved into a job; one is reported by hand, and one from feedback', { tag: '@smoke' }, async ({ page }) => {
+    const issues = () => JSON.parse(readFileSync(path.join(simDir, 'issues.json'), 'utf8')).issues as { id: string; status: string; job: string | null; kind: string; what: string }[];
+    const one = (id: string) => issues().find((i) => i.id === id)!;
+    const cliRun = (...args: string[]) => execFileSync('dotnet', [cli, 'issue', ...args], { env: { ...process.env, ...factoryEnv }, encoding: 'utf8' });
     await page.goto('/');
-    await page.locator('#views [data-view="lessons"]').click();
-    const rows = page.locator('#lessons [data-lesson]');
-    // The simulator's J-002, J-007 and J-008, plus whatever the runner compiled for jobs the earlier
-    // tests sent through it (its no-op claude leaves them escalated).
-    await expect(page.locator('#lessons [data-lesson="J-008"]')).toBeVisible();
-    const ids = await rows.evaluateAll((els) => els.map((e) => Number((e as HTMLElement).dataset.lesson!.replace(/\D/g, ''))));
-    expect(ids).toEqual([...ids].sort((a, b) => b - a));
-    expect(ids).toEqual(expect.arrayContaining([8, 7, 2]));
-    await expect(page.locator('#lessons [data-lesson="J-008"] [data-gaps]')).toHaveText(/1 template gap/);
-    await expect(page.locator('#lessons [data-lesson="J-007"] .flag')).toHaveText(/decision/);
+    const menu = page.locator('#views [data-view="issues"]');
+    await expect(menu).toHaveText('Issues (2)');
+    await menu.click();
+    const often = page.locator('[data-issue="ISS-1"]');
+    await expect(often).toContainText('2 jobs');
+    await often.locator('[data-toggle]').click();
+    await expect(often).toContainText('ship no empty-state component');
+    const row = page.locator('[data-issue="ISS-3"]');
+    await row.locator('[data-toggle]').click();
+    await expect(row).toContainText('Not known yet');
 
-    await page.locator('#lessons [data-lesson="J-008"] .title').click();
-    await expect(page.locator('[data-lesson-body]')).toContainText('empty-state');
-  });
+    // A runner (its claude fake writes nothing) may take it first; the attempt then goes back to writing or open.
+    await row.locator('[data-do="propose"]').click();
+    await expect(row).toContainText('You can leave this page');
+    const dir = path.join(simDir, 'issues/ISS-3');
+    await expect.poll(() => { try { cliRun('start', 'ISS-3'); return true; } catch { return false; } }, { timeout: 20_000 }).toBe(true);
+    writeFileSync(path.join(dir, 'proposal.md'), '# Fix: Add an empty state to the list\n- Cause: There is none\n- Belongs: `ui/list.tsx`\n- Size: Small\n\n## Changes\n- The list says it is empty\n');
+    writeFileSync(path.join(dir, 'spec.md'), '# Spec: J-000 — An empty state\n\n## Intent\nx\n\n## Target\n- Repo: sim/sandbox\n\n## Gate\n- build: `git --version`\n\n## Scope\n- In:\n  - `ui/**`\n');
+    cliRun('proposed', 'ISS-3', '-File', path.join(dir, 'proposal.md'));
 
-  test('Propose template fix starts an idea session on the templates repo with the selected lessons, and marks them proposed', async ({ page }) => {
-    await page.goto('/');
-    await page.locator('#views [data-view="lessons"]').click();
-    await page.locator('#lessons [data-lesson="J-008"] [data-select]').check();
-    await page.locator('#lessons [data-lesson="J-002"] [data-select]').check();
-    await page.locator('[data-propose]').click();
+    await page.locator('[data-status="proposed"]').click();
+    await row.locator('[data-toggle]').click();
+    await expect(row.locator('[data-proposal]')).toContainText('The list says it is empty');
+    await row.locator('[data-do="approve"]').click();
+    await expect(page.locator('[data-status="fixing"]')).toHaveAttribute('aria-pressed', 'true');
+    expect(one('ISS-3').status).toBe('fixing');
+    expect(board().jobs.find((j: Job) => j.id === one('ISS-3').job).target).toBe('sim/sandbox');
 
-    await expect(page.locator('#lessons [data-lesson="J-008"] [data-status]')).toHaveText(/proposed/, { timeout: 20_000 });
-    await expect(page.locator('#lessons [data-lesson="J-002"] [data-status]')).toHaveText(/proposed/);
-    const lesson = JSON.parse(readFileSync(path.join(simDir, 'lessons/J-008.json'), 'utf8'));
-    expect(lesson.status).toBe('proposed');
-    expect(lesson.session).toMatch(/^S-\d+$/);
-    expect(JSON.parse(readFileSync(path.join(simDir, 'lessons/J-002.json'), 'utf8')).session).toBe(lesson.session);
-    const session = JSON.parse(readFileSync(path.join(simDir, `sessions/${lesson.session}/session.json`), 'utf8'));
-    expect(session.target).toBe('sim/sandbox');
-    expect(session.text).toContain('empty-state');
-    expect(session.text).toContain('J-002');
+    await page.locator('#issues [data-add]').click();
+    const form = page.locator('[data-add-issue]');
+    await form.locator('textarea').fill('The chart jumps. I expected it to stay.');
+    await form.getByRole('button', { name: 'Add issue' }).click();
+    await expect(form.getByRole('alert')).toHaveText('Pick the app you saw it in.');
+    await form.locator('[name="app"]').selectOption('sim/sandbox');
+    await form.getByRole('button', { name: 'Add issue' }).click();
+    await expect(form).toHaveCount(0);
+    const mine = page.locator('[data-issue="ISS-4"]');
+    await expect(mine).toContainText('The chart jumps');
+    await mine.locator('[data-do="dismiss"]').click();
+    await mine.locator('input').fill('As designed');
+    await mine.locator('input').press('Enter');
+    await expect(mine).toHaveCount(0);
+    expect(one('ISS-4').status).toBe('dismissed');
 
-    await page.locator('#lessons [data-lesson="J-008"] [data-applied]').click();
-    await expect(page.locator('#lessons [data-lesson="J-008"] [data-status]')).toHaveText(/applied/);
+    await page.locator('[data-view="evals"]').click();
+    await page.locator('[data-eval="J-002"]').click();
+    const feedback = page.locator('[data-feedback]');
+    await feedback.locator('[data-human="poor"]').click();
+    await feedback.locator('textarea').fill('Sorting is slow.');
+    await feedback.locator('[data-also]').check();
+    await feedback.locator('[data-save-feedback]').click();
+    await feedback.locator('[data-show-issue]').click();
+    await expect(page.locator('[data-issue="ISS-5"] [data-toggle]')).toHaveAttribute('aria-expanded', 'true');
+    expect(one('ISS-5').what).toBe('Sorting is slow.');
   });
 
   // Spec 44: the evaluation's section goes through the CLI as the runner sends it, and each click through the server and the CLI.

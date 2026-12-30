@@ -24,6 +24,9 @@ public sealed class ClaudeRunner(IFactoryPaths paths, IFileStore files, IOptions
     /// <summary>What one evaluation may cost (Kurt, 2026-12-23).</summary>
     private const string EvaluationBudgetUsd = "5";
 
+    /// <summary>What one proposal of a fix may cost (spec 46).</summary>
+    private const string ProposalBudgetUsd = "3";
+
     /// <summary>Guards what the jobs of one runner share: the settings file and the console's code page.</summary>
     private static readonly Lock Shared = new();
     private static int _consoleUsers;
@@ -52,6 +55,15 @@ public sealed class ClaudeRunner(IFactoryPaths paths, IFileStore files, IOptions
         files.WriteAtomic(settings, Utf8.GetBytes(PsJson.Write(HeadlessSettings.Evaluator(FactoryRoot, jobDir), Environment.NewLine)));
         files.EnsureDirectory(Path.GetDirectoryName(log)!);
         return Stream(Start(EvaluatorArguments(prompt, FactoryRoot, settings, ideaDir)), jobId, jobDir, log, childEnv);
+    }
+
+    public ClaudeRun Propose(string id, string prompt, string clone, string issueDir, string log, IReadOnlyDictionary<string, string?> childEnv)
+    {
+        // One proposal runs at a time, so this file is its own.
+        var settings = Path.Combine(paths.Home, "issue-settings.json");
+        files.WriteAtomic(settings, Utf8.GetBytes(PsJson.Write(HeadlessSettings.IssueFixer(FactoryRoot, issueDir), Environment.NewLine)));
+        files.EnsureDirectory(issueDir);
+        return Stream(Start(IssueFixerArguments(prompt, FactoryRoot, settings, issueDir)), id, clone, log, childEnv);
     }
 
     /// <summary>Runs claude in <paramref name="workDir"/>, each output line going to <paramref name="log"/> as it arrives.</summary>
@@ -141,6 +153,14 @@ public sealed class ClaudeRunner(IFactoryPaths paths, IFileStore files, IOptions
         if (ideaDir is not null) args.AddRange(["--add-dir", ideaDir]);
         return args;
     }
+
+    /// <summary>claude's arguments for the issue-fixer's pass: the clone's own settings and hooks stay out, as they are another repo's.</summary>
+    public static IReadOnlyList<string> IssueFixerArguments(string prompt, string factoryRoot, string settings, string issueDir) =>
+    [
+        "-p", prompt, "--agent", "factory:issue-fixer", "--plugin-dir", Path.Combine(factoryRoot, "factory", "plugin"),
+        "--tools", "Read,Grep,Glob,Write,Bash", "--strict-mcp-config", "--setting-sources", "", "--max-budget-usd", ProposalBudgetUsd, "--settings", settings,
+        "--output-format", "stream-json", "--verbose", "--permission-mode", "default", "--add-dir", issueDir,
+    ];
 
     private static Action? ConsoleUtf8()
     {

@@ -41,7 +41,7 @@ public class JobEvalTests : CommandTestBase
     [Fact]
     public void Next_prints_it_only_when_asked_and_not_while_evaluations_are_off()
     {
-        var sut = new NextCommand(DotEnv, Substitute.For<ICanary>(), Clock);
+        var sut = new NextCommand(Paths, Files, DotEnv, Substitute.For<ICanary>(), Clock);
         var s = FakeSession.With(Owed("J-001", "pending"));
 
         Assert.Equal(["J-001"], sut.Run(Args("next", "-Eval"), s).Out);

@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { md } from './markdown'
 import { resultText, streamLines, summarize } from './stream'
 import { answersText, money, parseStream, scaffoldText, sessionLog, toolLine } from './session'
-import { evalRows, feedbackBody, parseFeedback, pendingEvals, proposeText } from './evals'
+import { evalRows, feedbackBody, parseFeedback, pendingEvals } from './evals'
 import type { Job } from './types'
 
 describe('markdown', () => {
@@ -128,7 +128,7 @@ describe('idea sessions', () => {
   })
 })
 
-describe('evaluations and lessons', () => {
+describe('evaluations', () => {
   const j = (id: string, stage: string): Job => ({ id, stage, round: 1, title: id })
 
   it('every done job with no evaluation is pending, and the rows are newest job first', () => {
@@ -140,19 +140,13 @@ describe('evaluations and lessons', () => {
 
   it('a job whose evaluation the factory owes says how far it is, and why it failed', () => {
     const owed = (id: string, status: string, detail?: string): Job => ({ ...j(id, 'done'), eval: { status, detail } })
-    const rows = pendingEvals([], [owed('J-1', 'pending'), owed('J-2', 'running'), owed('J-3', 'failed', 'no eval.md')])
-    expect(rows.map((x) => [x.rating, x.why])).toEqual([['eval pending', undefined], ['evaluating', undefined], ['eval failed', 'no eval.md']])
+    const rows = pendingEvals([], [owed('J-1', 'pending'), owed('J-2', 'running'), owed('J-3', 'failed', 'no eval.md'), { ...owed('J-4', 'pending'), stage: 'discarded' }])
+    expect(rows.map((x) => [x.rating, x.why])).toEqual([['eval pending', undefined], ['evaluating', undefined], ['eval failed', 'no eval.md'], ['eval pending', undefined]])
   })
 
   it('feedback round-trips as a rating, a blank line and the note', () => {
     expect(feedbackBody('poor', 'split it')).toBe('Rating: poor\n\nsplit it\n')
     expect(parseFeedback('Rating: poor\r\n\r\nsplit it\n')).toEqual({ rating: 'poor', note: 'split it' })
     expect(parseFeedback('')).toEqual({ rating: '', note: '' })
-  })
-
-  it('a template fix proposal carries every selected lesson', () => {
-    const text = proposeText(['J-008', 'J-002'], ['one', 'two'])
-    expect(text).toMatch(/^Template fixes from factory lessons \(J-008, J-002\)\./)
-    expect(text).toContain('one\n\n---\n\ntwo')
   })
 })

@@ -58,7 +58,8 @@ public class PurgeCommandTests : CommandTestBase
     public void A_discarded_job_and_one_whose_evaluation_failed_go_and_a_pending_or_running_one_stays()
     {
         static JsonObject Done(string id, string eval) => Jobs.New(id, "done").With("eval", new JsonObject { ["status"] = eval });
-        var s = FakeSession.With(Jobs.New("J-001", "discarded"), Done("J-002", "failed"), Done("J-003", "pending"), Done("J-004", "running"));
+        var s = FakeSession.With(Jobs.New("J-001", "discarded"), Done("J-002", "failed"), Done("J-003", "pending"), Done("J-004", "running"),
+            Jobs.New("J-005", "discarded").With("eval", new JsonObject { ["status"] = "pending" }));
 
         Assert.Equal(["J-001", "J-002"], Sut.Run(Args("purge"), s).Out);
     }

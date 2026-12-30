@@ -22,7 +22,7 @@ public class CompositionTests
             Assert.NotNull(provider.GetRequiredService(d.ServiceType));
         Assert.Equal(
             ["add-spec", "allow-ip", "approve", "block", "canary", "canary-destroy", "check", "check-target", "checklist", "checkout", "clone-target", "deep-review", "deploy", "deploy-fix", "deploy-log",
-             "destroy", "discard", "edit-feature", "edit-spec", "eval", "eval-mark", "event", "feedback", "gate", "gate-check", "idea-abandon", "idea-done", "lesson", "lesson-mark", "list-repos",
+             "destroy", "discard", "edit-feature", "edit-spec", "eval", "eval-mark", "event", "feedback", "gate", "gate-check", "idea-abandon", "idea-done", "issue", "list-repos",
              "merge", "new-idea", "next", "platform", "probe", "product", "prototype-approve", "provenance", "prune", "publish", "purge", "qa-login", "query", "read-decision", "read-reviews",
              "read-sre", "redeploy", "resume", "rework",
              "screens", "set-cost", "set-review", "set-stage", "state-import", "state-migrate", "state-pull", "status", "sweep", "sync-prs"],

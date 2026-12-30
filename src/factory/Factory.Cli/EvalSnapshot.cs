@@ -19,7 +19,8 @@ public sealed partial class EvalSnapshot(IFactoryPaths paths, IFileStore files)
     public JsonObject Of(Job j, DateTimeOffset now, string? rating = null)
     {
         var n = j.Node;
-        var flag = n["flag"] as JsonObject;
+        // A discarded job's went with the move, and its evaluation keeps it.
+        var flag = (n["flag"] ?? n["eval"]?["flag"]) as JsonObject;
         var (agents, gateMs) = Timings(j.Id);
         var snap = new JsonObject
         {

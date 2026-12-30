@@ -1,6 +1,6 @@
 import { fireEvent, waitFor } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { config, fakeServer, find, job, renderApp, writes } from '@/test/server'
+import { fakeServer, find, job, renderApp, writes } from '@/test/server'
 
 afterEach(() => vi.unstubAllGlobals())
 
@@ -104,89 +104,5 @@ describe('the Evaluations tab', () => {
     fireEvent.click(await find('[data-eval="J-1"]'))
     fireEvent.click(await find('[data-save-feedback]'))
     expect($('#toast')).toHaveTextContent('Pick a rating first')
-  })
-})
-
-describe('the Lessons tab', () => {
-  const lessons = [
-    { job: 'J-8', title: 'Preview', status: 'open', templateGaps: 1, at: '2026-11-15T10:00:00Z', target: 'sim/sandbox' },
-    { job: 'J-7', title: 'Keycloak', status: 'proposed', session: 'S-3', flag: 'escalated', templateGaps: 2 },
-    { job: 'J-2', title: 'Sort', status: 'open' },
-  ]
-
-  it('lists the lessons, opens one, and marks a proposed one applied', async () => {
-    const calls = fakeServer({ 'GET /api/lessons': lessons, 'GET /state/lessons/J-8.md': 'add an empty-state' })
-    const { $ } = renderApp()
-    fireEvent.click(await find('#views [data-view="lessons"]'))
-    await find('[data-lesson="J-8"]')
-    expect($('[data-lesson="J-8"] [data-gaps]')).toHaveTextContent('1 template gap')
-    expect($('[data-lesson="J-7"] [data-gaps]')).toHaveTextContent('2 template gaps')
-    expect($('[data-lesson="J-2"] [data-gaps]')).toHaveTextContent('no template gaps')
-    expect($('[data-lesson="J-7"] [data-status]')).toHaveTextContent('proposed S-3')
-    expect($('[data-lesson="J-7"] [data-select]')).toBeNull()
-    expect($('[data-propose]')).toBeDisabled()
-    fireEvent.click($('[data-lesson="J-8"] .title')!)
-    await waitFor(() => expect($('[data-lesson-body]')).toHaveTextContent('empty-state'))
-    fireEvent.click($('[data-lesson="J-7"] [data-applied]')!)
-    await waitFor(() => expect(writes(calls)).toEqual([{ method: 'POST', url: '/api/lessons/J-7/mark', body: { status: 'applied' } }]))
-  })
-
-  it('Propose template fix starts one session with the selected lessons and marks them proposed', async () => {
-    const calls = fakeServer({
-      'GET /api/lessons': lessons,
-      'GET /state/lessons/J-8.md': 'empty-state',
-      'GET /state/lessons/J-2.md': 'sort',
-      'POST /api/sessions': { ok: true, message: 'S-9' },
-    })
-    const { $ } = renderApp()
-    fireEvent.click(await find('#views [data-view="lessons"]'))
-    fireEvent.click(await find('[data-lesson="J-8"] [data-select]'))
-    fireEvent.click($('[data-lesson="J-2"] [data-select]')!)
-    fireEvent.click($('[data-lesson="J-2"] [data-select]')!)
-    fireEvent.click($('[data-lesson="J-2"] [data-select]')!)
-    expect($('[data-lesson-body]')).toHaveTextContent('Pick a lesson.')
-    fireEvent.click($('[data-propose]')!)
-    await waitFor(() => expect($('#toast')).toHaveTextContent('Proposed as S-9 on sim/templates'))
-    const w = writes(calls)
-    expect(w[0].url).toBe('/api/sessions')
-    expect(w[0].body.target).toBe('sim/templates')
-    expect(w[0].body.text).toContain('empty-state\n\n---\n\nsort')
-    expect(w.slice(1)).toEqual([
-      { method: 'POST', url: '/api/lessons/J-8/mark', body: { status: 'proposed', session: 'S-9' } },
-      { method: 'POST', url: '/api/lessons/J-2/mark', body: { status: 'proposed', session: 'S-9' } },
-    ])
-  })
-
-  it('without a templates repo, or with idea sessions off, or a refusal, says what to do', async () => {
-    fakeServer({ 'GET /api/lessons': lessons, 'GET /api/ideate/config': { ...config, templatesRepo: undefined } })
-    const r = renderApp()
-    fireEvent.click(await find('#views [data-view="lessons"]'))
-    expect(await find('#lessons')).toHaveTextContent('set FACTORY_TEMPLATES_REPO in .env')
-    fireEvent.click(await find('[data-lesson="J-8"] [data-select]'))
-    fireEvent.click(r.$('[data-propose]')!)
-    await waitFor(() => expect(r.$('#toast')).toHaveTextContent('Set FACTORY_TEMPLATES_REPO'))
-    r.unmount()
-
-    fakeServer({ 'GET /api/lessons': lessons, 'GET /api/ideate/config': { ...config, enabled: false } })
-    const r2 = renderApp()
-    fireEvent.click(await find('#views [data-view="lessons"]'))
-    fireEvent.click(await find('[data-lesson="J-8"] [data-select]'))
-    fireEvent.click(r2.$('[data-propose]')!)
-    await waitFor(() => expect(r2.$('#toast')).toHaveTextContent('Idea sessions are off in this run mode'))
-    r2.unmount()
-
-    fakeServer({ 'GET /api/lessons': lessons, 'POST /api/sessions': { ok: false, message: 'no clone' }, 'POST /api/lessons/J-8/mark': { ok: false, message: 'x' } })
-    const r3 = renderApp()
-    fireEvent.click(await find('#views [data-view="lessons"]'))
-    fireEvent.click(await find('[data-lesson="J-8"] [data-select]'))
-    fireEvent.click(r3.$('[data-propose]')!)
-    await waitFor(() => expect(r3.$('#toast')).toHaveTextContent('no clone'))
-  })
-
-  it('with none says where lessons come from', async () => {
-    fakeServer({ 'GET /api/lessons': [] })
-    const { $ } = renderApp()
-    fireEvent.click(await find('#views [data-view="lessons"]'))
-    await waitFor(() => expect($('#lessons')).toHaveTextContent('No lessons yet'))
   })
 })

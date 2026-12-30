@@ -271,8 +271,7 @@ public sealed class Simulation(string repoRoot, string stateDir, double speed, T
 
         // J-008: deploys on for this one job (the rest keep them off). Every review PASS, the preview is applied through
         // the GitHub Actions stub, the approver and the gate pass, and it waits in Ready for review with a live
-        // preview: Launch, QA login and Tear down. Its devops report names a template gap, so it has lessons although it
-        // went well.
+        // preview: Launch, QA login and Tear down. Its devops report names a template gap.
         var p = SimIdea("Preview the reading list", ("Reading list preview", "The reading list is reviewed on a live preview."));
         _f.Must("approve", p[0]);
         var deployEnv = Path.Combine(stateDir, "deploy.env");
@@ -326,9 +325,6 @@ public sealed class Simulation(string repoRoot, string stateDir, double speed, T
         // Merge, its card offers Implement first feature.
         SimSessionScaffold();
 
-        // Lessons, as the runner compiles them when a pass leaves a job in Ready for review.
-        foreach (var id in new[] { a[1], d[0], p[0] }) _f.F("lesson", id);
-
         // Evaluations of the merged J-001 and the max-rounds J-002, as a human session would write them.
         foreach (var (id, rating, verdict) in new[] { (a[0], "good", "Clean run: one round, every AC evidenced."), (a[1], "mixed", "The ui reviewer and the builder never converged.") })
         {
@@ -337,6 +333,27 @@ public sealed class Simulation(string repoRoot, string stateDir, double speed, T
             _f.Must("eval", id, "-File", file);
             File.Delete(file);
         }
+
+        // Issues, as two evaluations and a person leave them (spec 46).
+        var issues = Path.Combine(stateDir, "eval-issues.md");
+        Put(issues, """
+            ## Issues
+            - new template: The front end has no empty state for an empty list
+              - What: An app with nothing in its list shows a blank page.
+              - Cause: The React templates ship no empty-state component.
+              - Belongs: template-projects: base-project/src/ui/react
+              - Here: The preview's list was blank.
+            - new factory: A manual check has nobody to make it
+              - What: A job reaches Ready for review with a check nobody made.
+              - Cause: The spec names no stage for it.
+              - Belongs: the spec template and the approver
+              - Here: AC8 had no evidence.
+            """);
+        _f.Must("issue", "record", p[0], "-File", issues);
+        Put(issues, "## Issues\n- ISS-1: The list was blank here too.\n");
+        _f.Must("issue", "record", a[0], "-File", issues);
+        File.Delete(issues);
+        _f.Must("issue", "add", "-Text", "Going back loses the filter. I expected to find it again.", "-Kind", "app", "-App", "sim/sandbox");
 
         log.WriteLine("simulation complete");
         log.WriteLine(_f.Must("status"));

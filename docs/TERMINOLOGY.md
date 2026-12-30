@@ -21,7 +21,7 @@ J-024  job                             one spec, one branch, one PR, one preview
   ├── j024                              its Azure preview environment (rg-<project>-j024)
   ├── round-1 .. round-n                build/review/deploy/sre passes
   ├── evals/J-024                       the evaluation once it finishes
-  └── lessons/J-024                     what it taught the templates, if it went bad
+  └── issues.json                       what it met that is wrong in the templates or the factory
 ```
 
 From idea to evaluation, for one job:
@@ -174,9 +174,11 @@ chip meanwhile. A canary that fails blocks the job `canary-failed`, with no atte
 `good`, `mixed` or `poor` on its first line). A human can add feedback (`evals/J-NNN.feedback.md`).
 Kept by `purge`.
 
-**Lesson.** What a job that went bad (flagged, or with template gaps) taught about the templates
-(`lessons/J-NNN.md`). **Propose template fix** opens a new session (`S-`) on the templates repo with
-the lessons as its text. Kept by `purge`.
+**Bug.** Something wrong that is found while a job is in flight, before its merge. Its rounds fix it, or the human
+sends it back with **Rework**.
+
+**Issue.** Something wrong that is found after a merge: in the templates, the factory, an app that was built, or outside
+all of them (`issues.json`, `ISS-n`). One entry each until it is fixed, whichever jobs met it. Kept by `purge`.
 
 ## The ids
 
@@ -184,7 +186,8 @@ the lessons as its text. Kept by `purge`.
 | --- | --- | --- | --- |
 | `S-NNN` | idea session | the dashboard: one above the highest `sessions/S-*` directory | `sessions/S-NNN/` |
 | `I-NNN` | idea | `factory new-idea`, from `board.seq.I` | `board.ideas[]`, `ideas/I-NNN/` |
-| `J-NNN` | job | `factory add-spec` (or `new-idea` for a bootstrap), from `board.seq.J` | `board.jobs[]`, `jobs/J-NNN/`, `evals/`, `lessons/` |
+| `J-NNN` | job | `factory add-spec` (or `new-idea` for a bootstrap), from `board.seq.J` | `board.jobs[]`, `jobs/J-NNN/`, `evals/` |
+| `ISS-n` | issue | `factory issue`, from `last` in its file | `issues.json`, `issues/ISS-n/` |
 | `spec-<k>` | spec draft within an idea | the spec-writer, 1..5 | `ideas/I-NNN/spec-<k>.md` |
 | `round-<n>` | build/review/deploy pass within a job | `factory`, per job | `jobs/J-NNN/round-<n>/` |
 | `j<NNN>` | Azure preview of a job | derived from `J-NNN` | Azure, the Terraform state account, `deploy.yml` |
