@@ -318,7 +318,19 @@ export function Issues() {
   )
   return (
     <main id="issues" className="mx-auto grid max-w-[1080px] gap-6 px-4 py-5">
-      <div className="flex flex-wrap items-center justify-between gap-2.5">
+      <div className="grid gap-3">
+        <div className="flex flex-wrap items-center gap-2">
+          <div className="min-w-56 flex-1">
+            <input data-filter type="search" aria-label="Filter issues" placeholder="Filter: ISS-34, J-073 or words" className={control} value={text} onChange={(e) => setText(e.target.value)} />
+          </div>
+          <div>
+            <select data-kind-filter aria-label="Kind" className={control} value={kind} onChange={(e) => setKind(e.target.value)}>
+              <option value="">Every kind</option>
+              {Object.entries(KIND).map(([k, label]) => <option key={k} value={k}>{label}</option>)}
+            </select>
+          </div>
+          <Button data-add className="shrink-0 whitespace-nowrap" disabled={adding} onClick={() => setAdding(true)}>Add issue</Button>
+        </div>
         <div role="group" aria-label="Status" className="flex flex-wrap gap-1">
           {(Object.keys(TABS) as Tab[]).map((t) => (
             <button key={t} type="button" data-status={t} aria-pressed={tab === t} onClick={() => { setTab(t); setIssue(null) }}
@@ -327,14 +339,6 @@ export function Issues() {
               {TABS[t]} {found.filter((i) => tabOf(i) === t).length}
             </button>
           ))}
-        </div>
-        <div className="flex grow flex-wrap justify-end gap-2">
-          <input data-filter type="search" aria-label="Filter issues" placeholder="Filter: ISS-34, J-073 or words" className={cn(control, 'w-auto min-w-56 grow sm:max-w-72')} value={text} onChange={(e) => setText(e.target.value)} />
-          <select data-kind-filter aria-label="Kind" className={cn(control, 'w-auto')} value={kind} onChange={(e) => setKind(e.target.value)}>
-            <option value="">Every kind</option>
-            {Object.entries(KIND).map(([k, text]) => <option key={k} value={k}>{text}</option>)}
-          </select>
-          <Button data-add className="shrink-0 whitespace-nowrap" disabled={adding} onClick={() => setAdding(true)}>Add issue</Button>
         </div>
       </div>
       {adding && <AddIssue list={all} onClose={() => setAdding(false)} onAdded={(id) => { setAdding(false); go('open'); setIssue(id); toast('Added') }} />}
