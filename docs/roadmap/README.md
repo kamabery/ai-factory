@@ -21,6 +21,8 @@ session can pick up one at a time. The rationale and the decisions table live in
 | 5a | **Problems tracked one by one until they are fixed** ([46](46-issues-tracked-until-fixed.md)): an Issues tab in place of Lessons, for template, factory and outside problems from builds, gates, deploys, reviews and evaluations | Grilled 2026-12-29 (I1 to I12); its prototype waits for approval, not built |
 | 6 | **Native app previews** ([33](33-maui-previews.md)): a MAUI app's job is run on an Android emulator, and its build installs straight onto Kurt's phone, with no Play Store. Local board only: it needs an emulator | Drafted; to grill first |
 | 6a | **Where the board keeps its data, and whether it survives** ([48](48-board-data.md)): one copy in Azure Blob today, no restore ever tried; make it safe first, then decide on a database | Drafted 2026-12-30; to grill first |
+| 6b | **The templates move to Minimal APIs** ([49](49-templates-minimal-apis.md)): new scaffolds get Minimal APIs in place of controllers, one operation per file, with sign-in on writes closed by default. Mostly template-projects | Decided 2026-12-31, drafted; to grill first |
+| 6c | **The templates support SignalR** ([50](50-templates-signalr.md)): live updates as an opt-in add-on, then deployed, on Blazor, and as something a job can ask for. A first version is built, not merged | SignalR decided 2026-12-31, drafted; to grill first |
 | 7 | **The cloud release** ([35](35-spec34-followups.md)), after everything else: one decision first (gates that need Docker, on a board without it), then the release image, the cloud root's apply, `@cloud`, and one live job that proves flags, events, the SRE agent and evals there | Not started |
 
 The cloud board runs ai-factory 0.4.5, so it has the specs up to 26. Everything from 27 on is proven on the local board only, until 7; 33 stays local after it.
@@ -91,6 +93,8 @@ are merged. "Done (local)" is proven on the local board, and reaches the cloud b
 | 46 | [Problems are tracked one by one until they are fixed](46-issues-tracked-until-fixed.md) | Built 2026-12-29, not merged, not seen live | 5 | 44 | not estimated |
 | 33 | [Previewing a Blazor MAUI Hybrid app, on an emulator and on a phone, with no app store](33-maui-previews.md) | Drafted; to grill. Local board only | 5 | 40 (+ a template-projects half, likely) | not estimated |
 | 48 | [Where the board keeps its data, and whether it survives](48-board-data.md) | Drafted; to grill | 5 | - | not estimated |
+| 49 | [The templates move from controllers to Minimal APIs](49-templates-minimal-apis.md) | Drafted; to grill | 5 | - (mostly a template-projects PR) | not estimated |
+| 50 | [The templates support live updates with SignalR](50-templates-signalr.md) | Drafted; to grill. A first version is built, not merged | 5 | 49 (+ a template-projects PR) | not estimated |
 | 35 | [Spec 34's follow-up: the cloud root at the cloud release](35-spec34-followups.md) | Not started; last | 5 | 34, the last spec | 1 session |
 
 Phase 6 (hosted) is out of scope. The `TenantId` seam (03, 13) and per-job containers (18) are
