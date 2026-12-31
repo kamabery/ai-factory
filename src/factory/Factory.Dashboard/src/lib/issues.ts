@@ -31,6 +31,9 @@ export const TABS = { open: 'Open', proposed: 'Your move', fixing: 'In progress'
 export type Tab = keyof typeof TABS
 export const tabOf = (i: Issue): Tab => (i.status === 'writing' ? 'fixing' : i.status === 'asking' ? 'proposed' : i.status)
 
+/** No job may make the fix: it is in the factory, which judges every job, or the proposal says why. */
+export const needsPerson = (i: Issue) => !!i.proposal?.person || i.kind === 'factory'
+
 export const mine = (i: Issue) => i.by === 'human'
 /** Theirs, or found through theirs. */
 const yours = (i: Issue) => !i.by.startsWith('J-')

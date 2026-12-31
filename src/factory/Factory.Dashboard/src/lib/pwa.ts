@@ -1,6 +1,7 @@
 // The installable app (spec 25; contract, "Dashboard API", "The installable app"): the service worker, the badge, and
-// which board transitions notify. Pure where it can be; the browser objects are passed in.
-import type { Canary, Job } from '@/lib/types'
+// what notifies. Pure where it can be; the browser objects are passed in.
+import { needsPerson, tabOf, type Issue } from '@/lib/issues'
+import type { Canary, Job, SessionSummary } from '@/lib/types'
 
 /** What the last read of the board showed: each job's stage, and the canary's status and run (its startedAt). */
 export type Seen = { stages: Record<string, string>; canary?: string; canaryRun?: string }
@@ -10,8 +11,35 @@ export function registerServiceWorker(nav: Navigator = navigator) {
   nav.serviceWorker?.register('/sw.js').catch(() => {})
 }
 
-/** The jobs waiting on the human: Ready for review, and Blocked. */
-export const waitingCount = (jobs: Job[]) => jobs.filter((j) => j.stage === 'ready' || j.stage === 'blocked').length
+/** The session's turn is the human's. Not a scaffold to merge, whose job is counted, nor a merged one, which is an epic. */
+export const sessionWaits = (x: SessionSummary) => x.status !== 'running' && !['scaffold', 'review', 'merged'].includes(x.phase?.name ?? '')
+
+/** What waits on the human: jobs Ready for review or Blocked, issues on Your move, and sessions whose turn is theirs. */
+export const waitingCount = (jobs: Job[], issues: Issue[], sessions: SessionSummary[]) =>
+  jobs.filter((j) => j.stage === 'ready' || j.stage === 'blocked').length + issues.filter((i) => tabOf(i) === 'proposed').length + sessions.filter(sessionWaits).length
+
+/** By id, the words to notify with; null while it asks nothing. */
+export type Asks = Record<string, string | null>
+
+function issueAsk(i: Issue): string | null {
+  if (i.status === 'asking') return `${i.id} has a question for you`
+  if (i.status !== 'proposed') return null
+  return i.proposal?.close || needsPerson(i) ? `${i.id} has a proposal for you` : `${i.id} has a proposed fix to approve`
+}
+export const issueAsks = (issues: Issue[]): Asks => Object.fromEntries(issues.map((i) => [i.id, issueAsk(i)]))
+
+const SUBMITTED: Record<string, string> = { submit_brief: 'brief', submit_product: 'product', submit_prototype: 'prototype' }
+/** Its specs have a notice of their own (SessionNotices), and its questions only the badge: one each turn would be noise. */
+export const sessionAsks = (sessions: SessionSummary[]): Asks => Object.fromEntries(sessions.map((x) => {
+  const what = SUBMITTED[x.pending ?? '']
+  return [x.id, what && sessionWaits(x) ? `The ${what} in ${x.id} is ready for you` : null]
+}))
+
+/** What is asked now and was not at the last read. The first read (no seen) is the baseline; one missing from a read keeps what it asked. */
+export function newAsks(seen: Asks | null, now: Asks): { seen: Asks; messages: string[] } {
+  const messages = seen ? Object.entries(now).flatMap(([id, ask]) => (ask && ask !== seen[id] ? [ask] : [])) : []
+  return { seen: { ...seen, ...now }, messages }
+}
 
 /** The app badge: the count, cleared at 0; nothing where the browser has no badges. */
 export function showBadge(count: number, nav: Navigator = navigator) {

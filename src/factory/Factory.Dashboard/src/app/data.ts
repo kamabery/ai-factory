@@ -5,6 +5,8 @@ import { getJson, getText } from '@/lib/api'
 import type { Board, Canary, CanaryDue, Config, FactoryEvent, Result, SessionSummary } from '@/lib/types'
 
 export const POLL_MS = 1500
+/** What AppAlerts reads goes on while the window is minimised or covered, when an alert matters most. */
+const ALERT_POLL = { refetchInterval: POLL_MS, refetchIntervalInBackground: true } as const
 const EMPTY: Board = { jobs: [], ideas: [] }
 
 export const parseEvents = (text: string): FactoryEvent[] =>
@@ -62,16 +64,16 @@ export function useData() {
   const board = useQuery({
     queryKey: keys.board,
     queryFn: async () => { const b = await getJson<Partial<Board>>('/state/board.json'); return { jobs: b?.jobs ?? [], ideas: b?.ideas ?? [] } },
-    refetchInterval: POLL_MS,
+    ...ALERT_POLL,
   })
   const events = useQuery({ queryKey: keys.events, queryFn: async () => parseEvents(await getText('/state/events.jsonl')), refetchInterval: POLL_MS })
   const sessions = useQuery({
     queryKey: keys.sessions,
     queryFn: async () => { const s = await getJson<SessionSummary[]>('/api/sessions'); return Array.isArray(s) ? s : [] },
-    refetchInterval: POLL_MS,
+    ...ALERT_POLL,
     enabled,
   })
-  const canary = useQuery({ queryKey: keys.canary, queryFn: () => getJson<Canary>('/state/canary.json'), refetchInterval: POLL_MS })
+  const canary = useQuery({ queryKey: keys.canary, queryFn: () => getJson<Canary>('/state/canary.json'), ...ALERT_POLL })
   return {
     config,
     board: board.data ?? EMPTY,

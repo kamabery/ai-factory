@@ -9,7 +9,7 @@ import { leaf } from '@/lib/board'
 import { FLAG_MEANS } from '@/lib/flags'
 import { cn } from '@/lib/cn'
 import type { EvalEntry } from '@/lib/evals'
-import { changeIssue, fixPrompt, issuesQuery, mine, openCount, reason, sections, TABS, tabOf, type Issue, type Tab } from '@/lib/issues'
+import { changeIssue, fixPrompt, issuesQuery, mine, needsPerson, openCount, reason, sections, TABS, tabOf, type Issue, type Tab } from '@/lib/issues'
 import type { Result } from '@/lib/types'
 import { VIEW_POLL_MS } from './Evals'
 import { IssueKind } from './IssueKind'
@@ -184,8 +184,7 @@ function Actions({ i, list, onTab, onOpen, onClosing }: { i: Issue } & InList) {
   }
   if (i.status === 'fixed' || i.status === 'dismissed') return <div>{button('reopen', 'Reopen', () => act('reopen', () => onTab('open')))}</div>
   const prompt = button('copy', 'Copy fix prompt', copy, i.status === 'proposed' ? 'primary' : 'secondary')
-  // No job may change the factory, which judges every job.
-  const person = !!i.proposal?.person || i.kind === 'factory'
+  const person = needsPerson(i)
   const close = i.status === 'proposed' ? i.proposal?.close : null
   const accept = async () => {
     const words = i.proposal!.fix
