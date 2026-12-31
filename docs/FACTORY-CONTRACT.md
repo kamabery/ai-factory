@@ -2836,14 +2836,18 @@ the moving marker while starting or stopping. The canary's phase list shows `wak
 `start_url` `/`, 192 and 512 px PNG icons) and registers `/sw.js`, a service worker that caches nothing (`/api` and
 `/state` always go to the server), so Edge or Chrome offers Install. The server serves those four files
 (`/manifest.webmanifest`, `/sw.js`, `/icon-192.png`, `/icon-512.png`) from the dashboard folder. While the page is
-open: the app badge (`navigator.setAppBadge`) counts the jobs waiting on the human (`ready` and `blocked`), cleared at
-0; and, once the human allows it with the header's **Notify** control (shown only while the permission has not been
+open, minimised or covered included on a board on this machine (a hidden page of a deployed board stops reading, so that its container and database can sleep;
+[CLOUD.md](CLOUD.md)): the app badge (`navigator.setAppBadge`) counts what waits on the human, cleared at 0: the jobs in
+`ready` and `blocked`, the issues in `proposed` and `asking` (the Issues tab's **Your move**), and the idea sessions whose card says it is the human's turn
+(a question, a brief, a product, a prototype or specs; not a scaffold to merge, whose job is counted, nor `start a feature`); and, once the human allows it with the header's **Notify** control (shown only while the permission has not been
 asked; the page never asks on load), an OS notification is shown, once per transition and never for what the first
 read of the board already showed, when a job reaches `ready` (`J-045 is ready for review`), a job reaches `blocked`
 (`J-045 is blocked`), or `canary.json` shows `failed` for the run last read as `running`, or for a newer run (another
 `startedAt`) than the last one read, since a canary can fail in seconds, between two reads (`The canary failed`). A
-failure with no earlier read of `canary.json` is not notified: it can be read after the board's baseline. Nothing
-notifies while no page is open.
+failure with no earlier read of `canary.json` is not notified: it can be read after the board's baseline. So does an issue that reaches
+`proposed` (`ISS-176 has a proposed fix to approve`, or `ISS-3 has a proposal for you` when no job may make the fix or it suggests closing) or `asking`
+(`ISS-7 has a question for you`), and a session that submits a brief, a product or a prototype (`The brief in S-040 is ready for you`); its specs have the
+notice above, and its questions only the badge. Issues are read every 30 seconds. Nothing notifies while no page is open.
 
 The header's **Board**, **Epics** and **Evaluations** tabs switch the page. Evaluations lists every
 evaluation with its rating, the human's rating if given, and snapshot facts, and opens one to its

@@ -2,9 +2,13 @@
 // Query's structural sharing keeps an unchanged file's data identical, so nothing re-renders when nothing changed.
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { getJson, getText } from '@/lib/api'
+import { pollsHidden } from '@/lib/pwa'
 import type { Board, Canary, CanaryDue, Config, FactoryEvent, Result, SessionSummary } from '@/lib/types'
 
 export const POLL_MS = 1500
+/** What AppAlerts reads goes on while the window is minimised or covered, when an alert matters most. */
+export const HIDDEN_POLL = { refetchIntervalInBackground: pollsHidden(location.hostname) }
+const ALERT_POLL = { refetchInterval: POLL_MS, ...HIDDEN_POLL }
 const EMPTY: Board = { jobs: [], ideas: [] }
 
 export const parseEvents = (text: string): FactoryEvent[] =>
@@ -57,21 +61,28 @@ export function useConfig() {
 }
 
 export function useData() {
+  const qc = useQueryClient()
   const { config, loaded } = useConfig()
   const enabled = !!config.enabled
   const board = useQuery({
     queryKey: keys.board,
     queryFn: async () => { const b = await getJson<Partial<Board>>('/state/board.json'); return { jobs: b?.jobs ?? [], ideas: b?.ideas ?? [] } },
-    refetchInterval: POLL_MS,
+    ...ALERT_POLL,
   })
   const events = useQuery({ queryKey: keys.events, queryFn: async () => parseEvents(await getText('/state/events.jsonl')), refetchInterval: POLL_MS })
   const sessions = useQuery({
     queryKey: keys.sessions,
-    queryFn: async () => { const s = await getJson<SessionSummary[]>('/api/sessions'); return Array.isArray(s) ? s : [] },
-    refetchInterval: POLL_MS,
+    /** A first read that fails throws: as an empty list it would be the alerts' baseline, and each brief that waits would look new. */
+    queryFn: async () => {
+      const s = await getJson<SessionSummary[]>('/api/sessions')
+      if (Array.isArray(s)) return s
+      if (!qc.getQueryData(keys.sessions)) throw new Error('the sessions cannot be read')
+      return []
+    },
+    ...ALERT_POLL,
     enabled,
   })
-  const canary = useQuery({ queryKey: keys.canary, queryFn: () => getJson<Canary>('/state/canary.json'), refetchInterval: POLL_MS })
+  const canary = useQuery({ queryKey: keys.canary, queryFn: () => getJson<Canary>('/state/canary.json'), ...ALERT_POLL })
   return {
     config,
     board: board.data ?? EMPTY,
