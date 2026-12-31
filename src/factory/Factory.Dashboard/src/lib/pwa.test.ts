@@ -4,7 +4,7 @@ import { describe, expect, it, vi } from 'vitest'
 import indexHtml from '../../index.html?raw'
 import manifestText from '../../public/manifest.webmanifest?raw'
 import swText from '../../public/sw.js?raw'
-import { alertsFor, issueAsks, newAsks, registerServiceWorker, sessionAsks, sessionWaits, showBadge, waitingCount } from '@/lib/pwa'
+import { alertsFor, issueAsks, newAsks, pollsHidden, registerServiceWorker, sessionAsks, sessionWaits, showBadge, waitingCount } from '@/lib/pwa'
 import type { Issue } from '@/lib/issues'
 import type { SessionSummary } from '@/lib/types'
 import { job } from '@/test/server'
@@ -76,6 +76,16 @@ describe('notifications', () => {
   it('a failed canary first read after the board baseline is stale news: nothing', () => {
     const r = alertsFor(alertsFor(null, [], null).seen, [], { status: 'failed', startedAt: 't1' })
     expect(r.messages).toEqual([])
+  })
+
+  it('a board read that failed and came back empty repeats nothing', () => {
+    let r = alertsFor(null, [job('J-1', 'ready')], null)
+    r = alertsFor(r.seen, [], null)
+    expect(alertsFor(r.seen, [job('J-1', 'ready')], null).messages).toEqual([])
+  })
+
+  it('only a board on this machine is read while hidden: a cloud one has to be able to sleep', () => {
+    expect(['localhost', '127.0.0.1', 'board.example.azurecontainerapps.io'].map(pollsHidden)).toEqual([true, true, false])
   })
 
   it('other moves notify nothing', () => {

@@ -2836,7 +2836,8 @@ the moving marker while starting or stopping. The canary's phase list shows `wak
 `start_url` `/`, 192 and 512 px PNG icons) and registers `/sw.js`, a service worker that caches nothing (`/api` and
 `/state` always go to the server), so Edge or Chrome offers Install. The server serves those four files
 (`/manifest.webmanifest`, `/sw.js`, `/icon-192.png`, `/icon-512.png`) from the dashboard folder. While the page is
-open, minimised or covered included: the app badge (`navigator.setAppBadge`) counts what waits on the human, cleared at 0: the jobs in
+open, minimised or covered included on a board on this machine (a hidden page of a deployed board stops reading, so that its container and database can sleep;
+[CLOUD.md](CLOUD.md)): the app badge (`navigator.setAppBadge`) counts what waits on the human, cleared at 0: the jobs in
 `ready` and `blocked`, the issues in `proposed` and `asking` (the Issues tab's **Your move**), and the idea sessions whose card says it is the human's turn
 (a question, a brief, a product, a prototype or specs; not a scaffold to merge, whose job is counted, nor `start a feature`); and, once the human allows it with the header's **Notify** control (shown only while the permission has not been
 asked; the page never asks on load), an OS notification is shown, once per transition and never for what the first

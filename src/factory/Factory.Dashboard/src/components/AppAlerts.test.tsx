@@ -13,13 +13,14 @@ afterEach(() => {
 
 function fakeNotification(permission: NotificationPermission) {
   const shown: string[] = []
-  function N(title: string) { shown.push(title) }
+  const options: { tag?: string; renotify?: boolean }[] = []
+  function N(title: string, o: { tag?: string; renotify?: boolean }) { shown.push(title); options.push(o) }
   const fake = Object.assign(N, {
     permission,
     requestPermission: vi.fn(async (): Promise<NotificationPermission> => { fake.permission = 'granted'; return 'granted' }),
   })
   vi.stubGlobal('Notification', fake)
-  return { N: fake, shown }
+  return { N: fake, shown, options }
 }
 
 describe('the Notify control', () => {
@@ -95,6 +96,43 @@ describe('notifications and the badge from the board', () => {
     await new Promise((res) => setTimeout(res, 1700))
     expect(shown).toEqual([])
   }, 10_000)
+
+  it('a proposal written again pops up again, though its first notification is still in the notification centre', async () => {
+    const { shown, options } = fakeNotification('granted')
+    let issues = [issue('ISS-1', 'writing')]
+    fakeServer({ 'GET /api/issues': () => ({ issues }) })
+    const r = renderApp()
+    await waitFor(() => expect(r.client.getQueryData(['issues'])).toBeDefined())
+    for (const status of ['proposed', 'writing', 'proposed']) {
+      issues = [issue('ISS-1', status)]
+      await r.client.invalidateQueries({ queryKey: ['issues'] })
+      await new Promise((res) => setTimeout(res, 20))
+    }
+    await waitFor(() => expect(shown).toHaveLength(2))
+    expect(options.every((o) => o.tag && o.renotify)).toBe(true)
+  })
+
+  it('a first sessions read that fails is no baseline: a brief that waited already is not notified', async () => {
+    const { shown } = fakeNotification('granted')
+    let reads = 0
+    fakeServer({ 'GET /api/sessions': () => (++reads === 1 ? 'not json' : [brief('submit_brief')]) })
+    renderApp()
+    await waitFor(() => expect(document.querySelector('[data-session="S-1"]')).not.toBeNull(), { timeout: 4000 })
+    await new Promise((res) => setTimeout(res, 100))
+    expect(shown).toEqual([])
+  }, 10_000)
+
+  it('a browser that refuses to show one (Chrome on Android) keeps the page', async () => {
+    vi.stubGlobal('Notification', Object.assign(function () { throw new TypeError('Illegal constructor') }, { permission: 'granted' }))
+    let issues = [issue('ISS-1', 'writing')]
+    fakeServer({ 'GET /api/issues': () => ({ issues }) })
+    const r = renderApp()
+    await waitFor(() => expect(r.client.getQueryData(['issues'])).toBeDefined())
+    issues = [issue('ISS-1', 'proposed')]
+    await r.client.invalidateQueries({ queryKey: ['issues'] })
+    await new Promise((res) => setTimeout(res, 50))
+    expect(r.$('#views')).not.toBeNull()
+  })
 
   it('still notifies while the window is minimised or covered', async () => {
     const { shown } = fakeNotification('granted')

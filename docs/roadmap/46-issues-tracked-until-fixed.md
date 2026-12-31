@@ -56,7 +56,7 @@ Every change goes through the `factory` CLI and leaves an event. `purge` never t
 | I14 | **A proposed fix says what it adds to a hosted app's monthly bill** (Kurt, 2026-12-30, on ISS-34): "Nothing", or the resource that makes it cost more. The fixer cannot look up a price, so it names no amount the repo does not state. |
 | I15 | **An entry being worked on is on In progress** (Kurt, 2026-12-30, on ISS-36, whose proposal was being rewritten: "it looked like it just disappeared"): one whose proposal is being written, and one a job is fixing. The page follows the unfolded entry when it moves. |
 | I16 | **What an evaluation finds is off the board until three jobs have met it** (Kurt, 2026-12-30: three fix jobs had closed 3 entries and added 9). The factory keeps it and matches against it; it has no tab of its own. Serious ones show at once, with why: security holes met once (ISS-34 to 36) would never have been seen. So do the person's own, and any that is open again after it was closed or worked on. |
-| I17 | **A proposal that waits for the person alerts them as a job does** (Kurt, 2026-12-31): it is in the app badge's number and shows a Windows notification, and so does a brief. The page keeps reading while it is minimised or covered; until then no notification, a job's included, came while it was. |
+| I17 | **A proposal that waits for the person alerts them as a job does** (Kurt, 2026-12-31): it is in the app badge's number and shows a Windows notification, and so does a brief. The page of a local board keeps reading while it is minimised or covered, and a deployed one does not, since that would keep it awake and billing; until then no notification, a job's included, came while it was. |
 
 ## Done when
 

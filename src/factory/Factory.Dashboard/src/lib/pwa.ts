@@ -41,6 +41,9 @@ export function newAsks(seen: Asks | null, now: Asks): { seen: Asks; messages: s
   return { seen: { ...seen, ...now }, messages }
 }
 
+/** Whether a hidden page (minimised or covered) goes on reading, for its alerts. Not a deployed board's: its container and database sleep only while nothing asks. */
+export const pollsHidden = (host: string) => host === 'localhost' || host === '127.0.0.1'
+
 /** The app badge: the count, cleared at 0; nothing where the browser has no badges. */
 export function showBadge(count: number, nav: Navigator = navigator) {
   if (!('setAppBadge' in nav)) return
@@ -49,10 +52,10 @@ export function showBadge(count: number, nav: Navigator = navigator) {
 
 /**
  * The notifications this read of the board brings, once per transition: a job reaching ready or blocked, and the canary
- * going from running to failed. The first read (no seen) is the baseline and brings none.
+ * going from running to failed. The first read (no seen) is the baseline and brings none. A job missing from a read keeps its stage.
  */
 export function alertsFor(seen: Seen | null, jobs: Job[], canary: Pick<Canary, 'status' | 'startedAt'> | null): { seen: Seen; messages: string[] } {
-  const next: Seen = { stages: Object.fromEntries(jobs.map((j) => [j.id, j.stage])), canary: canary?.status, canaryRun: canary?.startedAt }
+  const next: Seen = { stages: { ...seen?.stages, ...Object.fromEntries(jobs.map((j) => [j.id, j.stage])) }, canary: canary?.status, canaryRun: canary?.startedAt }
   if (!seen) return { seen: next, messages: [] }
   const messages: string[] = []
   for (const j of jobs) {

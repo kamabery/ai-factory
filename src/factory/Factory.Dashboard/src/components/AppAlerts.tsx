@@ -2,7 +2,7 @@
 // sessions), and each new one shows one OS notification, once they allowed it with the Notify control (never asked on load).
 import { useEffect, useRef, useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
-import { useData } from '@/app/data'
+import { HIDDEN_POLL, useData } from '@/app/data'
 import { issuesQuery } from '@/lib/issues'
 import { alertsFor, issueAsks, newAsks, sessionAsks, showBadge, waitingCount, type Asks, type Seen } from '@/lib/pwa'
 
@@ -10,12 +10,16 @@ const supported = () => typeof Notification !== 'undefined'
 
 function notify(messages: string[]) {
   if (!supported() || Notification.permission !== 'granted') return
-  for (const m of messages) new Notification(m, { tag: m, icon: '/icon-192.png' })
+  for (const m of messages) {
+    // renotify, which TypeScript does not know: without it the same words again only replace the old one, with no pop-up.
+    const options = { tag: m, renotify: true, icon: '/icon-192.png' }
+    try { new Notification(m, options) } catch { /* Chrome on Android has no such constructor; the badge still counts */ }
+  }
 }
 
 export function AppAlerts() {
   const { board, boardReadAt, canary, sessions, ready } = useData()
-  const issues = useQuery({ ...issuesQuery, refetchInterval: 30_000, refetchIntervalInBackground: true }).data
+  const issues = useQuery({ ...issuesQuery, refetchInterval: 30_000, ...HIDDEN_POLL }).data
   const seen = useRef<Seen | null>(null)
   const issuesSeen = useRef<Asks | null>(null)
   const sessionsSeen = useRef<Asks | null>(null)
