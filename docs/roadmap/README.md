@@ -20,6 +20,7 @@ session can pick up one at a time. The rationale and the decisions table live in
 | 5 | **Where and when to use the `/code-review` skill** ([44](44-when-to-use-code-review.md)): a deeper review of a job before its deploy, held to a standard checklist of what to look for, which the user and the evaluations expand | Merged 2026-12-29 (PR #75, and template-projects PR #38), proven on J-071 and J-072; the board's drag and drop was fixed beside it (PR #76) |
 | 5a | **Problems tracked one by one until they are fixed** ([46](46-issues-tracked-until-fixed.md)): an Issues tab in place of Lessons, for template, factory and outside problems from builds, gates, deploys, reviews and evaluations | Grilled 2026-12-29 (I1 to I12); its prototype waits for approval, not built |
 | 6 | **Native app previews** ([33](33-maui-previews.md)): a MAUI app's job is run on an Android emulator, and its build installs straight onto Kurt's phone, with no Play Store. Local board only: it needs an emulator | Drafted; to grill first |
+| 6a | **Where the board keeps its data, and whether it survives** ([48](48-board-data.md)): one copy in Azure Blob today, no restore ever tried; make it safe first, then decide on a database | Drafted 2026-12-30; to grill first |
 | 7 | **The cloud release** ([35](35-spec34-followups.md)), after everything else: one decision first (gates that need Docker, on a board without it), then the release image, the cloud root's apply, `@cloud`, and one live job that proves flags, events, the SRE agent and evals there | Not started |
 
 The cloud board runs ai-factory 0.4.5, so it has the specs up to 26. Everything from 27 on is proven on the local board only, until 7; 33 stays local after it.
@@ -89,6 +90,7 @@ are merged. "Done (local)" is proven on the local board, and reaches the cloud b
 | 34 | [Leave HCP Terraform: state in Azure Blob Storage, runs in GitHub Actions](34-leave-hcp-terraform.md) | Done (local) | 5 | - | not estimated |
 | 46 | [Problems are tracked one by one until they are fixed](46-issues-tracked-until-fixed.md) | Built 2026-12-29, not merged, not seen live | 5 | 44 | not estimated |
 | 33 | [Previewing a Blazor MAUI Hybrid app, on an emulator and on a phone, with no app store](33-maui-previews.md) | Drafted; to grill. Local board only | 5 | 40 (+ a template-projects half, likely) | not estimated |
+| 48 | [Where the board keeps its data, and whether it survives](48-board-data.md) | Drafted; to grill | 5 | - | not estimated |
 | 35 | [Spec 34's follow-up: the cloud root at the cloud release](35-spec34-followups.md) | Not started; last | 5 | 34, the last spec | 1 session |
 
 Phase 6 (hosted) is out of scope. The `TenantId` seam (03, 13) and per-job containers (18) are
