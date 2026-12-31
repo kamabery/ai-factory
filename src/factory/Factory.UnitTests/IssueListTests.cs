@@ -236,6 +236,105 @@ public class IssueListTests
     }
 
     [Fact]
+    public void What_an_evaluation_found_is_held_until_its_third_job()
+    {
+        _list.Record(New(), "J-070", At);
+        _list.Record(new("again", "ISS-1"), "J-071", At);
+        _list.Record(new("a re-run evaluation", "ISS-1"), "J-071", At);
+        Assert.True(IssueList.Held(_list.Find("ISS-1")));
+
+        _list.Record(new("again", "ISS-1"), "J-072", At);
+        Assert.False(IssueList.Held(_list.Find("ISS-1")));
+    }
+
+    [Fact]
+    public void A_serious_one_is_not_held_and_a_known_one_can_become_serious()
+    {
+        _list.Record(New() with { Serious = "security: a code leaks" }, "J-070", At);
+        Assert.Equal((false, "security: a code leaks"), (IssueList.Held(_list.Find("ISS-1")), (string?)_list.Find("ISS-1")["serious"]));
+
+        _list.Record(New(title: "b"), "J-070", At);
+        _list.Record(new("again", "ISS-2", Serious: "data was lost"), "J-071", At);
+        Assert.False(IssueList.Held(_list.Find("ISS-2")));
+        _list.Record(new("again", "ISS-2"), "J-072", At);
+        Assert.Equal("data was lost", (string?)_list.Find("ISS-2")["serious"]);
+
+        _list.Record(New(title: "c"), "J-070", At);
+        Assert.Contains("say why", Refused(() => _list.Serious("ISS-3", " ")));
+        _list.Serious("ISS-3", "security");
+        Assert.False(IssueList.Held(_list.Find("ISS-3")));
+    }
+
+    [Fact]
+    public void Joining_a_serious_one_makes_the_other_serious()
+    {
+        _list.Record(New(), "J-070", At);
+        _list.Record(New(title: "b") with { Serious = "security" }, "J-070", At);
+        _list.Join("ISS-2", "ISS-1");
+        Assert.Equal("security", (string?)_list.Find("ISS-1")["serious"]);
+    }
+
+    /// <summary>The person has seen it, so going back to open does not take it off the board.</summary>
+    [Theory]
+    [InlineData("reject")]
+    [InlineData("fail")]
+    [InlineData("drop")]
+    public void One_the_person_took_up_stays_on_the_board_when_it_is_open_again(string how)
+    {
+        _list.Record(New(), "J-070", At);
+        _list.Propose("ISS-1", At);
+        _list.Start("ISS-1", At);
+        if (how == "fail")
+        {
+            _list.Fail("ISS-1", "stopped", null, At);
+            _list.Start("ISS-1", At);
+            _list.Fail("ISS-1", "stopped", null, At);
+        }
+        else _list.Take("ISS-1", Plan(), null, null, At);
+        if (how == "reject") _list.Reject("ISS-1");
+        if (how == "drop")
+        {
+            _list.Approve("ISS-1", "J-081");
+            _list.Drop("ISS-1", Later);
+        }
+
+        Assert.Equal(("open", false), (Status("ISS-1"), IssueList.Held(_list.Find("ISS-1"))));
+    }
+
+    [Fact]
+    public void Joining_one_that_is_on_the_board_puts_the_other_there()
+    {
+        _list.Record(New(kind: "factory"), "J-070", At);
+        _list.Record(New(kind: "factory", title: "b"), "J-071", At);
+        _list.Join("ISS-2", "ISS-1");
+        Assert.True(IssueList.Held(_list.Find("ISS-1")));
+
+        _list.Add("It stops", "factory", null, null, At);
+        _list.Join("ISS-3", "ISS-1");
+        Assert.False(IssueList.Held(_list.Find("ISS-1")));
+    }
+
+    /// <summary>Theirs, one found through theirs, one a fix did not hold for, one they opened again, and any that is not open.</summary>
+    [Fact]
+    public void What_the_person_has_a_hand_in_is_never_held()
+    {
+        var app = Writing("app");
+        _list.Take(app, Plan(templates: "The list loses its filter"), null, null, At);
+        Assert.Equal([false, false], _list.Items.Select(IssueList.Held));
+
+        _list.Record(New(), "J-070", At);
+        _list.Fix("ISS-3", "PR #35");
+        Assert.False(IssueList.Held(_list.Find("ISS-3")));
+        _list.Record(new("again", "ISS-3"), "J-071", At);
+        Assert.False(IssueList.Held(_list.Find("ISS-3")));
+
+        _list.Record(New(title: "b"), "J-070", At);
+        _list.Dismiss("ISS-4", "not ours");
+        _list.Reopen("ISS-4", Later);
+        Assert.False(IssueList.Held(_list.Find("ISS-4")));
+    }
+
+    [Fact]
     public void It_is_read_back_as_it_was_and_ids_are_not_used_twice()
     {
         _list.Record(New(), "J-070", At);

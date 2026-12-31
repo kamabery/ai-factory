@@ -31,6 +31,27 @@ public class IssueTextTests
     }
 
     [Fact]
+    public void A_new_or_a_known_issue_may_say_why_it_is_serious()
+    {
+        const string rest = "\n  - What: b\n  - Cause: c\n  - Belongs: d\n  - Here: e";
+        var (advice, skipped) = IssueAdviceText.Read($"## Issues\n- ISS-4: again\n  - Serious: security, a code\n    leaks\n- new template: A{rest}\n  - Serious: data is lost\n- new template: B{rest}\n  - Serious: No.\n- ISS-5: again\n");
+
+        Assert.Empty(skipped);
+        Assert.Equal(["security, a code leaks", "data is lost", null, null], advice.Select(a => a.Serious));
+    }
+
+    [Theory]
+    [InlineData("No, only a nuisance.", false)]
+    [InlineData("none", false)]
+    [InlineData("N/A", false)]
+    [InlineData("Not serious", false)]
+    [InlineData("no - it is a cost", false)]
+    [InlineData("No new app can deploy", true)]
+    [InlineData("Nothing checks the merge", true)]
+    public void A_serious_line_that_says_no_is_none(string text, bool serious) =>
+        Assert.Equal(serious ? text : null, Assert.Single(IssueAdviceText.Read($"## Issues\n- ISS-4: again\n  - Serious: {text}\n").Advice).Serious);
+
+    [Fact]
     public void A_bullet_that_says_too_little_is_left_out_with_why()
     {
         var (advice, skipped) = IssueAdviceText.Read("## Issues\n- new template: A\n  - What: b\n  - Cause: c\n- new app: B\n- Something else\n");

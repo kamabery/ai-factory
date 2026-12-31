@@ -88,6 +88,13 @@ public class ServerReadsTests : ServerTestBase
     }
 
     [Fact]
+    public void An_issue_that_is_held_is_not_sent_to_the_board()
+    {
+        Files.Put(Path.Combine(Home, "issues.json"), """{"issues":[{"id":"ISS-1","by":"J-1","jobs":[{"job":"J-1"},{"job":"J-2"}],"status":"open"},{"id":"ISS-2","by":"human","status":"open"}],"last":2}""");
+        Assert.Equal("""{"issues":[{"id":"ISS-2","by":"human","status":"open"}],"last":2}""", Reads.Issues().Body);
+    }
+
+    [Fact]
     public void The_issues_are_the_file_an_empty_list_without_one_and_an_error_when_it_cannot_be_read()
     {
         Assert.Equal("""{"issues":[],"last":0}""", Reads.Issues().Body);

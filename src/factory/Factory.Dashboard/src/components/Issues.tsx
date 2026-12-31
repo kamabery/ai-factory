@@ -222,6 +222,7 @@ function Body({ i, ...rest }: { i: Issue } & InList) {
     <div className="grid gap-3 px-3.5 pb-3.5 pl-9">
       <dl className="grid gap-x-4 gap-y-1.5 sm:grid-cols-[130px_1fr]">
         <Fact label="What happens">{i.what}</Fact>
+        {i.serious && <Fact label="Serious because">{i.serious}</Fact>}
         <Fact label="Cause">{i.cause || (i.kind === 'outside' ? 'Not known yet.' : 'Not known yet. Propose a fix finds it.')}</Fact>
         {i.belongs && <Fact label="Fix belongs in">{i.belongs}</Fact>}
         {i.from && <Fact label="Brought in by">{i.from}</Fact>}
@@ -289,7 +290,7 @@ function Row({ i, open, hidden, onToggle, ...rest }: { i: Issue; open: boolean; 
 /** Whether every word is somewhere in what the issue shows, or in an id that was joined into it. */
 function matches(i: Issue, words: string[]): boolean {
   const p = i.proposal
-  const text = [i.id, i.title, i.what, i.cause, i.belongs, i.app, i.from, i.also, i.job, i.fix, i.ask, i.try?.detail, p?.fix, p?.shows, p?.person, p?.cost,
+  const text = [i.id, i.title, i.what, i.cause, i.belongs, i.app, i.from, i.also, i.job, i.fix, i.ask, i.serious, i.try?.detail, p?.fix, p?.shows, p?.person, p?.cost,
     ...(p?.changes ?? []), ...(p?.unchecked ?? []), ...(i.was ?? []).map((w) => w.id), ...i.jobs.flatMap((j) => [j.job, j.note])]
     .join('\n').toLowerCase()
   return words.every((w) => text.includes(w))
@@ -372,7 +373,7 @@ export function Issues() {
         </section>
       )) : list.length > 0 && rows(list)}
       {data && list.every(hidden) && (
-        <p className="text-content-muted">{tab === 'open' && !kind && !words.length ? 'No open issues. An evaluation adds what a job met; Add issue adds what you saw.' : 'Nothing here.'}</p>
+        <p className="text-content-muted">{tab === 'open' && !kind && !words.length ? 'No open issues. What evaluations find shows here when it is serious or on its third job; Add issue adds what you saw.' : 'Nothing here.'}</p>
       )}
     </main>
   )

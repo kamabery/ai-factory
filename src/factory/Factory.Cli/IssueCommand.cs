@@ -37,7 +37,7 @@ public sealed class IssueCommand(IFactoryPaths paths, IFileStore files, IBoardMu
             case "":
                 return CommandResult.Ok(args.Has("Json") ? [PsJson.Write(list.View(), "\n")]
                     : [.. list.Items.Where(i => IssueList.Status(i) is not (IssueList.Fixed or IssueList.Dismissed))
-                        .Select(i => $"{IssueList.Id(i)}  {IssueList.Status(i)}  {IssueList.App(i) ?? IssueList.Kind(i)}  {PsJsonReader.Text(i["title"])}")]);
+                        .Select(i => $"{IssueList.Id(i)}  {IssueList.Status(i)}  {IssueList.App(i) ?? IssueList.Kind(i)}  {PsJsonReader.Text(i["title"])}{(IssueList.Held(i) ? $"  (held: {IssueList.Jobs(i).Count()} of {IssueList.ShownAtJobs} jobs)" : "")}")]);
             case "add":
                 var added = list.Add(text, args.Named("Kind"), args.Named("App"), args.Named("Job") is { Length: > 0 } job ? Job(job, session) : null, at);
                 return Saved($"added {added} by human", added);
@@ -77,6 +77,9 @@ public sealed class IssueCommand(IFactoryPaths paths, IFileStore files, IBoardMu
             case "reopen":
                 list.Reopen(id, at);
                 return Saved($"{id} opened again");
+            case "serious":
+                list.Serious(id, args.Named("Reason"));
+                return Saved($"{id} is serious: {args.Named("Reason")}");
             case "join":
                 list.Join(id, args.Arg(3));
                 return Saved($"{id} is the same as {args.Arg(3)}");

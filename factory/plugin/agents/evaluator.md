@@ -43,8 +43,10 @@ Write only `eval.md` in the job folder, once, when you are done, following the t
    is neither's to fix, such as GitHub, Azure or Docker failing (`outside`). Look at every failed build, gate, deploy and canary in the events and reports, at each
    `## Template gaps` section, and at your own findings. This job's own bugs are not issues: its rounds or its reviewers deal with those. For a discarded job,
    say what stopped it, starting from `flagged`. `issues` in the facts lists the known ones, closed ones too: when one has the same cause, name it by its id, even when it looked
-   different here, since a second entry hides how often it happens. Else write a new one, which a person must understand without having seen this job. One
-   entry per cause; one that a report already says is fixed in the templates' own repo is not new. Write `## Issues` exactly as the template shows, or "None.".
+   different here: the board shows an issue at its third job, so a second entry for one cause keeps both out of sight. Else write a new one, which a person must understand without having seen this job. One
+   entry per cause; one that a report already says is fixed in the templates' own repo is not new.
+   Give one a `Serious:` line, which shows it at once, only when it is a hole in security, lost data, a merge that skips the checks, or a new app that cannot
+   build or deploy, and say how. A nuisance, a cost or a gap in the docs is not serious, nor is what is outside our control. Write `## Issues` exactly as the template shows, or "None.".
 7. Say what you could not tell. You have not used the product, so never write that it works, only what the evidence shows.
 
 Be specific and short: name the file, test or report behind each finding. Do not praise. Write "None." under a heading with nothing

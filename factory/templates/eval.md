@@ -27,12 +27,13 @@ One paragraph: did the factory turn the human's intent into mergeable work, and 
 
 ## Issues
 <!-- What this job met that is wrong in the templates, in the factory, or outside both. The factory puts them on the Issues tab. "None." when there is nothing. -->
-- ISS-NNN: a known one, by its id in eval-facts.json: what happened in this job.
+- ISS-NNN: a known one, by its id in eval-facts.json: what happened in this job. A Serious line, as under a new one, may follow it.
 - new template: a title that says what goes wrong
   - What: what happens, for someone who has not seen this job.
   - Cause: why, or not known.
   - Belongs: where the fix goes, a file if you can name it.
   - Here: what happened in this job.
+  - Serious: only for a hole in security, lost data, a merge that skips the checks, or a new app that cannot build or deploy: which, and how. Else leave the line out.
 - new factory: as above, for its prompts, agents, contract or CLI. A human Claude Code session makes these fixes.
 - new outside: as above, for GitHub, Azure, Docker and the like.
 

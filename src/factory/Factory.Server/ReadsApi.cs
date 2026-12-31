@@ -15,10 +15,15 @@ namespace Factory.Server;
 public sealed partial class ReadsApi(IFactoryCalls factory, IFactoryPaths paths, IFileStore files, IServerSettings settings, IProcessProbe procs, BoardFile board,
     Prototypes prototypes)
 {
-    /// <summary>What was found wrong after a merge (contract, "Issues"): every issue, open or closed.</summary>
+    /// <summary>What was found wrong after a merge (contract, "Issues"), without those held back until more jobs meet them.</summary>
     public Reply Issues()
     {
-        try { return Reply.Data(IssueList.Parse(files.ReadText(Path.Combine(paths.Home, "issues.json"))).View()); }
+        try
+        {
+            var view = IssueList.Parse(files.ReadText(Path.Combine(paths.Home, "issues.json"))).View();
+            foreach (var held in view["issues"]!.AsArray().OfType<JsonObject>().Where(IssueList.Held).ToList()) view["issues"]!.AsArray().Remove(held);
+            return Reply.Data(view);
+        }
         catch (FactoryException e) { return Reply.Error(500, e.Message); }
     }
 
