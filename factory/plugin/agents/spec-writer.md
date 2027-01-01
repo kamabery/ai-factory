@@ -78,6 +78,12 @@ id (the script assigns it).
   `## Events`. With a type, the spec's Gate also has ``- events: `factory check events --event <type>` ``, one `--event`
   per type on one line, Scope: In covers `events/**`, and an AC proves each event is published or handled. The dashboard
   session refuses a spec on such a repo with no events decision, or a type the gate line does not name.
+- **Who may read (repo with sign-in only):** in a target with an `IaC/auth.entra-external.tf`, sign-in protects writes only, so
+  every spec that adds or changes a read of users' data says who may read it, from the brief. If the brief is silent, rows are
+  private to their owner, and Risks says that this was assumed. For private rows, one AC names an API test with two users: B's
+  list leaves out A's row, B gets 404 for it by id, and a signed-out read gets 401. For shared rows, an AC proves who may read
+  and who may not. The template's API tests sign in any user with `TestAuthHandler` (`Harness/AuthTests.cs`), which gives only a
+  name: when ownership uses another claim, Scope: In covers that file.
 - **Design (new UI only; spec 30):** a spec that builds new screens gets a `## Design` section with one line.
   `- Design: prototype I-NNN` when the idea has an approved prototype (the brief said `- Prototype: yes`, and the
   human approved it), or, for a feature of a repo or epic, when that list's prototype is approved and no feature has

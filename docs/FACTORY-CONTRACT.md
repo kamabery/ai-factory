@@ -486,6 +486,17 @@ So, when the session's clone (`session.json.checkout`) has an `events/asyncapi.y
   existing event is a new `.v<n+1>` message beside the old one, never an edit to it. The approver checks that the line
   matches the diff to `events/asyncapi.yaml`.
 
+**A feature on a repo with sign-in decides who may read (ISS-75).** The templates' sign-in (`auth: true`) protects writes only: a
+read stays open to everyone until a spec says otherwise. So, when the session's clone has an `IaC/auth.entra-external.tf`
+(only the auth add-on adds it):
+- The grill asks, for an idea that stores or shows users' data, "Who may read a user's rows: only that user, or everyone?",
+  and the brief records the answer, with any sharing named, under "Who uses it, and what they do first".
+- Every spec that adds or changes a read of users' data says who may read it. When the brief is silent, rows are private to
+  their owner, and the spec's Risks says that this was assumed.
+- For private rows, one acceptance criterion names an API test with two users: B's list leaves out A's row, B gets 404 for it
+  by id, and a signed-out read gets 401. For shared rows, one proves who may read and who may not.
+- The rule is the grill's and the spec-writer's instructions in both doors; nothing refuses a spec without it.
+
 **A UI idea decides its prototype (spec 30).** A new app, or a new screen whose UI is complex, is designed before its
 specs are written, with the `frontend-design` skill, and the human approves the design before anything is built.
 - The grill decides, and the brief records it under `## Prototype` with one line, `- Prototype: yes - <why>` or

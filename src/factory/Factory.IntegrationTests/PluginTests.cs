@@ -226,6 +226,22 @@ public sealed class PluginTests
         Assert.Contains("when AC1 lists `factory scaffold-events`, run it right after `aspire-addon add events`", Template("bootstrap.md"));
     }
 
+    // ISS-75 (J-067): the scaffold requires sign-in for writes only, so a brief that was silent on reads gave a spec that let
+    // one user read another's rows, and no test said otherwise.
+    [Fact]
+    public void The_grill_asks_who_may_read_a_users_rows_and_the_spec_proves_it_with_two_users()
+    {
+        var grill = File.ReadAllText(Plugin("skills", "grill", "SKILL.md")).ReplaceLineEndings(" ");
+        var writer = File.ReadAllText(Plugin("agents", "spec-writer.md"));
+        var start = writer.IndexOf("- **Who may read (repo with sign-in only):**", StringComparison.Ordinal);
+        Assert.True(start >= 0, "the spec-writer has no rule for who may read");
+        var rule = writer[start..writer.IndexOf("\n- **", start + 1, StringComparison.Ordinal)];
+
+        Assert.Contains("Who may read a user's rows: only that user, or everyone?", grill);
+        foreach (var text in new[] { "private to their owner", "Risks", "two users", "404", "401" }) Assert.Contains(text, rule);
+        Assert.Contains("who may read", File.ReadAllText(GitHubStub.RepoFile("factory", "templates", "brief.md")));
+    }
+
     // J-053: its spec's IaC gate line dropped -var-file, so two terraform test runs could never pass and the builder blocked.
     [Fact]
     public void The_spec_writer_copies_the_iac_test_gate_line_with_its_var_file()
