@@ -14,7 +14,7 @@
 
 ## Who uses it, and what they do first
 <As a <persona>, I open this to ... One line per persona.>
-<In a repo with sign-in, when the idea stores or shows users' data: who may read a user's rows, and any sharing.>
+<In a repo with sign-in, when the idea stores or shows users' data: who may read a user's rows, who may change them, and any sharing.>
 
 ## Screens
 <Every screen this idea adds or changes, by name, and what is on each one.>

@@ -235,10 +235,16 @@ public sealed class PluginTests
         var writer = File.ReadAllText(Plugin("agents", "spec-writer.md"));
         var start = writer.IndexOf("- **Who may read (repo with sign-in only):**", StringComparison.Ordinal);
         Assert.True(start >= 0, "the spec-writer has no rule for who may read");
-        var rule = writer[start..writer.IndexOf("\n- **", start + 1, StringComparison.Ordinal)];
+        var rule = Regex.Replace(writer[start..writer.IndexOf("\n- **", start + 1, StringComparison.Ordinal)], @"\s+", " ");
 
         Assert.Contains("Who may read a user's rows: only that user, or everyone?", grill);
-        foreach (var text in new[] { "private to their owner", "Risks", "two users", "404", "401" }) Assert.Contains(text, rule);
+        Assert.Contains("who may change them", grill);
+        foreach (var text in new[] { "private to their owner", "*Not sure*", "Risks", "two users", "404", "401", "PUT, PATCH and DELETE", "every endpoint that returns or counts",
+                     "`oid`, else `sub`", "`ClaimsAuthHandler`", "`WithAnAuthority_ReadsStayAnonymous`", "saved before", "asks the user to sign in", "MAUI" })
+            Assert.Contains(text, rule);
+        // A fix from the Issues tab writes its own spec.
+        var fixer = File.ReadAllText(Plugin("agents", "issue-fixer.md"));
+        foreach (var text in new[] { "`IaC/auth.entra-external.tf`", "two users", "under `## Changes`" }) Assert.Contains(text, fixer);
         Assert.Contains("who may read", File.ReadAllText(GitHubStub.RepoFile("factory", "templates", "brief.md")));
     }
 

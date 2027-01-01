@@ -78,12 +78,19 @@ id (the script assigns it).
   `## Events`. With a type, the spec's Gate also has ``- events: `factory check events --event <type>` ``, one `--event`
   per type on one line, Scope: In covers `events/**`, and an AC proves each event is published or handled. The dashboard
   session refuses a spec on such a repo with no events decision, or a type the gate line does not name.
-- **Who may read (repo with sign-in only):** in a target with an `IaC/auth.entra-external.tf`, sign-in protects writes only, so
-  every spec that adds or changes a read of users' data says who may read it, from the brief. If the brief is silent, rows are
-  private to their owner, and Risks says that this was assumed. For private rows, one AC names an API test with two users: B's
-  list leaves out A's row, B gets 404 for it by id, and a signed-out read gets 401. For shared rows, an AC proves who may read
-  and who may not. The template's API tests sign in any user with `TestAuthHandler` (`Harness/AuthTests.cs`), which gives only a
-  name: when ownership uses another claim, Scope: In covers that file.
+- **Who may read (repo with sign-in only):** in a target with an `IaC/auth.entra-external.tf`, sign-in only asks that a writer
+  is signed in: reads are open, and any signed-in user can change any row. So every spec that adds or changes an endpoint
+  over users' data says who may read and who may change it, from the brief. If the brief is silent, or has it under *Not sure*,
+  rows are private to their owner, and Risks says that this was assumed.
+  - Private rows: one AC names an API test with two users. B's list leaves out A's row; B gets 404 for it by id, and for PUT, PATCH
+    and DELETE, which leave it unchanged; signed out gets 401. It covers every endpoint that returns or counts those rows
+    (a dashboard, a search, an export), not the list alone. Shared rows: an AC proves who may read and change them, and who may not.
+  - The owner is the token's `oid`, else `sub`, never a name. The test signs users in with the template's `ClaimsAuthHandler`.
+  - When the resource that `WithAnAuthority_ReadsStayAnonymous` (`Harness/AuthTests.cs`) reads becomes private, Scope: In covers that
+    file, and an AC says the test now expects 401.
+  - Rows saved before they had an owner: an AC says who sees them after the migration, so that none vanish unnoticed.
+  - A screen that reads private rows has an AC that, signed out, it asks the user to sign in and shows no error. The MAUI host
+    cannot sign in yet, so on a `blazor-maui` target Risks says those screens do not work there.
 - **Design (new UI only; spec 30):** a spec that builds new screens gets a `## Design` section with one line.
   `- Design: prototype I-NNN` when the idea has an approved prototype (the brief said `- Prototype: yes`, and the
   human approved it), or, for a feature of a repo or epic, when that list's prototype is approved and no feature has
