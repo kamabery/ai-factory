@@ -67,7 +67,13 @@ These open the first round or two. Later rounds are whatever their answers open 
    you propose, named `<resource>.<past-tense>.v<n>` (`todo.completed.v1`), each published or consumed. A change that
    would break an existing event is a new `.v<n+1>`. The answer goes in the brief's `## Events`.
 
-10. **Every idea: "Prototype the UI before the specs?"** (spec 30) Propose yes or no with your reason, using the
+10. **Repo with an `IaC/auth.entra-external.tf` (it has sign-in), when the idea stores or shows users' data:
+    "Who may read a user's rows: only that user, or everyone?"** The scaffold's sign-in only asks that a writer is signed in,
+    so reads are open until someone decides. Offer: only that user, everyone signed in, or everyone. When rows are shared, ask
+    who may change them too, and name any sharing ("my team", "whoever I invite"). When rows saved earlier would become
+    private, ask who gets them. The answer goes in the brief under "Who uses it, and what they do first".
+
+11. **Every idea: "Prototype the UI before the specs?"** (spec 30) Propose yes or no with your reason, using the
     frontend-design skill (at the end of this prompt) to judge it: yes for a New repo with a UI, a new screen or
     archetype, or a flow that is not obvious; no for API-only work, a change to an existing screen, or a standard
     list with its detail modal (template-projects `docs/DESIGN.md` §4). With yes, the session designs clickable screens
