@@ -2,7 +2,7 @@ using Factory.Core;
 
 namespace Factory.UnitTests;
 
-/// <summary>Which files of a diff give the UI reviewer something to look at (contract, "Agents with nothing to look at").</summary>
+/// <summary>Which files of a diff give the UI reviewer something to look at (contract, "Nothing to look at").</summary>
 public class FrontEndTests
 {
     [Theory]
@@ -28,6 +28,16 @@ public class FrontEndTests
     [InlineData("src/latest.ts")]
     [InlineData("src/lib/authConfig.ts")]
     [InlineData("src/routes/contest/page.tsx")]
+    [InlineData("src/ui/react/src/routes/tests/index.tsx")]
+    [InlineData("src/ui/blazor/App.Pages/ViewModels/Latest.cs")]
+    [InlineData("src/ui/blazor/App.Pages/Tests/TakeQuiz.cs")]
+    // Colours and words a person sees, in files of other kinds.
+    [InlineData("src/ui/react/tailwind.config.ts")]
+    [InlineData("src/Web/Resources/Strings.resx")]
+    [InlineData("src/ui/react/src/locales/en.json")]
+    [InlineData("public/locales/en/common.json")]
+    [InlineData("src/pages/about.mdx")]
+    [InlineData("src/Maui/Platforms/Android/Resources/values/colors.xml")]
     public void A_front_end_file_is_one(string path) => Assert.True(FrontEnd.Has(path));
 
     [Theory]
@@ -42,6 +52,8 @@ public class FrontEndTests
     [InlineData("src/app/app.component.spec.ts")]
     [InlineData("tests/e2e/smoke.ts")]
     [InlineData("src/__tests__/flags.js")]
+    [InlineData("src/api/appsettings.json")]
+    [InlineData("Directory.Build.xml")]
     [InlineData("src/ui/react/vite.config.ts")]
     [InlineData("eslint.config.mjs")]
     [InlineData(".eslintrc.cjs")]

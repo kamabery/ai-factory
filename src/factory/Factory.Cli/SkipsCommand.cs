@@ -7,7 +7,7 @@ using Factory.Store.Abstractions;
 namespace Factory.Cli;
 
 /// <summary>
-/// <c>skips &lt;id&gt;</c> (contract, "Agents with nothing to look at"; ISS-5): after the builder, which of the devops author pass and
+/// <c>skips &lt;id&gt;</c> (contract, "Nothing to look at"; ISS-5): after the builder, which of the devops author pass and
 /// the UI reviewer have nothing to look at in this job, one <c>skip &lt;agent&gt;: &lt;why&gt;</c> line each. It moves nothing. For a skipped
 /// UI review it writes review-ui.md itself, so <c>read-reviews</c> still finds four verdicts.
 /// </summary>
@@ -24,12 +24,14 @@ public sealed class SkipsCommand(IFactoryPaths paths, IFileStore files, IGitClie
         var diff = git.Run(wt, "-c", "core.quotePath=false", "diff", "--name-only", "--no-renames", "refs/remotes/factory/base...HEAD");
         if (diff.Code != 0) return new CommandResult(0, [], []);
 
+        var changed = diff.Out.Split('\n').Select(l => l.TrimEnd('\r')).ToList();
         var skips = new List<string>();
-        if (Preview.NoPreview(files, wt, j.Target, dotEnv.Get("FACTORY_TEMPLATES_REPO")) is { } noPreview)
+        // The author pass also keeps the provider lock file in step, so a change to the infrastructure always gets it.
+        if (!changed.Any(p => $"/{p}".Contains("/IaC/", StringComparison.OrdinalIgnoreCase)) && Preview.NoPreview(files, wt, j.Target, dotEnv.Get("FACTORY_TEMPLATES_REPO")) is { } noPreview)
             skips.Add($"skip devops: {noPreview.Replace("deploy skipped: ", "", StringComparison.Ordinal)}");
         // A spec that cannot be read may have a - Design: line.
         if (files.ReadText(Path.Combine(paths.JobDir(j.Id), "spec.md")) is { } spec && SpecText.DesignLine(PsText.Lines(spec)) is null
-            && !diff.Out.Split('\n').Any(l => FrontEnd.Has(l.TrimEnd('\r'))))
+            && !changed.Any(FrontEnd.Has))
         {
             skips.Add("skip ui-reviewer: no UI changes");
             var review = Path.Combine(paths.JobDir(j.Id), $"round-{j.Round}", "review-ui.md");

@@ -4,7 +4,7 @@ using NSubstitute;
 
 namespace Factory.UnitTests;
 
-/// <summary><c>skips</c>: which agents have nothing to look at in this round (contract, "Agents with nothing to look at"; ISS-5).</summary>
+/// <summary><c>skips</c>: which agents have nothing to look at in this round (contract, "Nothing to look at"; ISS-5).</summary>
 public class SkipsCommandTests : CommandTestBase
 {
     private const string NoUi = "skip ui-reviewer: no UI changes";
@@ -91,6 +91,16 @@ public class SkipsCommandTests : CommandTestBase
         DotEnv.Get("FACTORY_TEMPLATES_REPO").Returns((string?)s.Job("J-001")["target"]);
 
         Assert.StartsWith("skip devops: the templates have no preview of their own", Assert.Single(Skips(s)));
+    }
+
+    // The author pass is what keeps the provider lock file in step, there too.
+    [Fact]
+    public void The_templates_repo_keeps_the_devops_agent_for_a_change_to_the_infrastructure()
+    {
+        var s = Job("base-project/IaC/main.tf");
+        DotEnv.Get("FACTORY_TEMPLATES_REPO").Returns((string?)s.Job("J-001")["target"]);
+
+        Assert.Equal([NoUi], Skips(s));
     }
 
     [Fact]
