@@ -88,6 +88,9 @@ in a session of their own, starting from your proposal:
 - The first acceptance criterion is a test that fails before the fix and passes after it. Each criterion names its test.
 - The gate builds and runs the tests that cover the change, one program and its arguments per line, with no shell. Take the commands from the repo's own
   `CLAUDE.md` or `README.md`, and check that the paths exist.
+  When the clone has `packaging/AspireStarter.Templates.csproj`, the last line is always
+  ``- pack: `dotnet pack packaging/AspireStarter.Templates.csproj -c Release -o artifacts/nupkg` ``:
+  it stages and builds the pack new apps come from, which no other line does (ISS-172).
 - Scope lists only the paths the fix touches. With `flags.json` or `events/asyncapi.yaml` in the repo, add the `## Flag` or `## Events` line the template asks for.
 - In a repo with an `IaC/auth.entra-external.tf` (it has sign-in), a fix that adds or changes an endpoint over users' data keeps to who may read and
   change it in the code today, or makes it private to its owner when nothing there decides it (a read the scaffold left open is no decision). Say which under `## Changes`, and prove it with a test of two users:

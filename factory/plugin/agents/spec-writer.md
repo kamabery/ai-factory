@@ -49,6 +49,9 @@ id (the script assigns it).
     the preview's values, so its line is ``- iac: `terraform -chdir=IaC test -var-file=envs/ephemeral.tfvars` ``
     (after ``- iac-init: `terraform -chdir=IaC init -backend=false` ``), as `IaC/README.md` says: without the
     var-file two runs can never pass (J-053 blocked on that).
+  - When the target has `packaging/AspireStarter.Templates.csproj` (the templates' repo), every spec's last gate line is
+    ``- pack: `dotnet pack packaging/AspireStarter.Templates.csproj -c Release -o artifacts/nupkg` ``:
+    it stages and builds the pack new apps come from, which no other line does (ISS-172).
   - A step that needs a condition or a pipe is a script the target commits, named in the gate with the
     interpreter it needs (`node scripts/check-bundle.mjs`), and in the spec's Scope.
 - Every acceptance criterion is observable and names the test or command that proves it
