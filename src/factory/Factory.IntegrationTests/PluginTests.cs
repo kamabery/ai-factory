@@ -33,6 +33,18 @@ public sealed class PluginTests
         Assert.All(agents, a => Assert.Matches(matcher, $"factory:{a}"));
     }
 
+    // ISS-5: both ran on console apps and on diffs with no UI, to say there was nothing to do.
+    [Fact]
+    public void The_orchestrator_asks_who_has_nothing_to_look_at_before_it_starts_the_devops_agent_or_a_reviewer()
+    {
+        var skill = File.ReadAllText(Plugin("skills", "factory", "SKILL.md"));
+        int At(string text) => skill.IndexOf(text, StringComparison.Ordinal);
+
+        Assert.InRange(At("`F skips <id>`"), At("1. **Build.**"), At("run the **devops** agent in mode `author`"));
+        Assert.Contains("unless it printed `skip devops:`", skill);
+        Assert.InRange(At("leave out the `ui-reviewer` if `F skips` printed `skip ui-reviewer:`"), At("3. **Review.**"), At("4. `F read-reviews <id>`"));
+    }
+
     // Spec 38: the second UI pass, on the live preview.
     [Fact]
     public void The_ui_reviewer_compares_the_preview_with_the_prototype_before_the_sre_agent_takes_the_database_down()
