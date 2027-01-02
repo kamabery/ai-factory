@@ -1090,6 +1090,23 @@ type with no publisher in this repo cannot be written from here: it is judged fr
 **App Service's warm-up probe.** An App Service app logs `GET /robots933456.txt` answering 404 on every start: the
 platform's own warm-up request, not the app's. The agent never counts it as an application error or a failed request.
 
+### Nothing to look at
+
+Right after the builder, `/factory run` calls `skips <id>` and does not start an agent it names (ISS-5: both ran on console apps and on
+diffs with no UI, to say so). It prints one line for each, or nothing, and moves nothing. When it cannot read the job's diff
+(`git diff --name-only --no-renames factory/base...HEAD`) it skips nobody.
+
+- **`skip devops: <why>`**: the devops agent's author pass, for a job with no preview ([Deploy](#deploy), "Nothing to preview") whose
+  diff changes nothing under an `IaC/` folder (the templates have one, with a provider lock file to keep in step). The round then has no `deploy.md`.
+- **`skip ui-reviewer: no UI changes`**: the first UI review, when the spec has no `- Design:` line and the diff has no front-end file.
+  The command writes `round-<n>/review-ui.md` itself, `Verdict: PASS`, unless the file is already there, so `read-reviews` and the board
+  work as for any review.
+
+A **front-end file** is markup, styles, Razor or XAML (code-behind included), an image, a font or a web manifest; text a person reads
+(`.resx`, `.mdx`, JSON in a locale folder) and Android resources; `docs/DESIGN.md`; TypeScript or JavaScript that is neither a test nor a
+configuration file (a Tailwind or theme configuration counts: it holds the colours); and C# under a `ui/` folder (the Blazor template's view
+models) that is neither a test nor generated. Security, code and UX reviews run on every job.
+
 ### Build checks
 
 `set-stage <id> review` runs three deterministic checks after the builder and the devops author pass,
@@ -2094,6 +2111,7 @@ it writes no specs.
 | `gate-check <id> [<name>]` (runs the spec's gate commands, or the one named, in the job's work directory exactly as `gate` does, and records nothing on the board; prints the output and exits with the first non-zero code; see [Gate and merge](#gate-and-merge)) · `provenance <id>` (prints this round's template-sourced paths) | the builder, the reviewers, the approver, `/factory run` |
 | `sync-prs` (moves each `ready` job whose PR was merged on GitHub to `done`; prints their ids) | the server (PR sync) |
 | `next` (prints the next runnable approved id, or nothing; nothing while `FACTORY_MAX_JOBS` jobs are in Building, nor at all while any job is flagged `usage-limit`, since the limit holds for every job until that one is resumed; `next -NeedsCanary` prints `canary` while `canary.json` says `retry`) · `checkout <id>` (creates the GitHub repo if needed, then clones or reuses `<work>\jobs\<id>` on `factory/<id>`, fetches, and points `factory/base` at the base branch; prints the work directory. It builds on a `factory/<id>` already on GitHub only when the job has a PR, that is, when this board published it; otherwise the branch is another board's job of the same id, and checkout fails with `<owner/name> already has factory/<id>, which this board never published (another board's job?); delete or rename that branch, then approve the job again`, before anything is built or pushed) · `publish <id>` (`ready` or `blocked`: pushes `factory/<id>` and opens the job's PR if it has none; prints the PR url) · `set-cost <id> <usd> <ms>` | the runner |
+| `skips <id>` (`build` and `review` only; see [Nothing to look at](#nothing-to-look-at)) | `/factory run` |
 | `deep-review <id>` (`review` only, once per job; see [The deep review](#the-deep-review-spec-44)) | `/factory run` |
 | `checklist ...` (see [The checklist](#the-checklist-spec-44)) | the server (the **Checklist** tab), the runner (`record`), a human |
 | `set-stage <id> <to> [-By] [-Reason] [-Detail] [-File] [-Session]` · `set-review <id> <role> <state>` · `read-reviews <id>` · `read-sre <id>` (spec 27; see [The SRE stage](#the-sre-stage)) · `read-decision <id>` · `gate <id> [-Loop]` (`-Loop`: a red gate starts the next [pass](#passes) while one is left) | `/factory run` |
@@ -2150,7 +2168,7 @@ Every agent works in the job's work directory and follows the target's `CLAUDE.m
 Its author pass runs `terraform init -backend=false -lockfile=readonly` (spec 38), so checking the infrastructure never edits
 `IaC/.terraform.lock.hcl`. When that stops with `Provider dependency changes detected`, the lock file is out of step with the
 configuration: the agent runs it once without the flag and commits the lock file, so the clone stays clean either way.
-The devops agent runs twice per round: after the builder (author: `aspire-addon infra adopt` /
+The devops agent runs twice per round, unless the job has no preview ([skips](#nothing-to-look-at)): after the builder (author: `aspire-addon infra adopt` /
 `infra check`, so the reviewers see the infrastructure the round needs), and in `deploy` (operate:
 `factory deploy`, and on a failure `deploy-log` and a diagnosis; see [Deploy](#deploy)). It edits
 the target's `IaC/` and workflows, never this repo's, and never the app's source: a fault in the app

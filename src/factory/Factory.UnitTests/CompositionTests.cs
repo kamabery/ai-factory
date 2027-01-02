@@ -25,7 +25,7 @@ public class CompositionTests
              "destroy", "discard", "edit-feature", "edit-spec", "eval", "eval-mark", "event", "feedback", "gate", "gate-check", "idea-abandon", "idea-done", "issue", "list-repos",
              "merge", "new-idea", "next", "platform", "probe", "product", "prototype-approve", "provenance", "prune", "publish", "purge", "qa-login", "query", "read-decision", "read-reviews",
              "read-sre", "redeploy", "resume", "rework",
-             "screens", "set-cost", "set-review", "set-stage", "state-import", "state-migrate", "state-pull", "status", "sweep", "sync-prs"],
+             "screens", "set-cost", "set-review", "set-stage", "skips", "state-import", "state-migrate", "state-pull", "status", "sweep", "sync-prs"],
             provider.GetServices<ICommand>().Select(c => c.Name).Order());
     }
 

@@ -69,7 +69,9 @@ count them, and never stop early because a finding came back.
    build.md's `## Spec against base`. If the builder replies `INCOMPLETE: <why>`,
    run `F set-stage <id> build -By orchestrator -Reason incomplete -Detail "<why>"`: `build` means go back to step 1 with the new round,
    `ready` or `blocked` means stop. If it replies `DECISION: <path>`, hand it over (see "A decision for the human"). If it replies `GIVE UP`, give up with its reason.
-   Then run the **devops** agent in mode `author` with `<job>/spec.md`, `<job>/round-<round>/build.md`,
+   Then run `F skips <id>`: it prints `skip <agent>: <why>` for each agent with nothing to look at in this job, or nothing. Never decide
+   that yourself, and if the command fails, skip nobody and go on.
+   Then, unless it printed `skip devops:`, run the **devops** agent in mode `author` with `<job>/spec.md`, `<job>/round-<round>/build.md`,
    the template `<templates>/deploy.md` and the output path `<job>/round-<round>/deploy.md`, so the
    reviewers see the infrastructure this round needs.
 2. `F set-stage <id> review`. If it exits 2 because build.md has no `## Spec against base` (the base
@@ -78,7 +80,8 @@ count them, and never stop early because a finding came back.
    means continue; `build` means a path outside the spec's Scope: In: go back to step 1 with the new round;
    `ready` or `blocked` means a build check moved the job to the human (no pass left, or a spec that no longer holds since a sibling merged). Stop.
 3. **Review.** Run the four reviewers **as four parallel Agent calls in ONE message**:
-   `security-reviewer`, `code-reviewer`, `ux-reviewer`, `ui-reviewer`. Give each `<job>/spec.md`,
+   `security-reviewer`, `code-reviewer`, `ux-reviewer`, `ui-reviewer`; but leave out the `ui-reviewer` if `F skips` printed `skip ui-reviewer:` this round
+   (it wrote that review itself). Give each `<job>/spec.md`,
    `<job>/round-<round>/build.md`, the template `<templates>/review.md`, and its output path
    `<job>/round-<round>/review-<role>.md`; give the `ui-reviewer` `<job>/prototype/` if it exists too. If round > 1,
    also give each its own last review, `<job>/round-<round-1>/review-<role>.md` if it exists, the `code-reviewer` `<job>/round-<deepReview.round>/review-deep.md` if `F status -Json` shows the job with a
