@@ -156,6 +156,17 @@ public sealed class PluginTests
         Assert.Contains("factory check file", File.ReadAllText(Plugin("agents", "spec-writer.md")));
     }
 
+    // ISS-172: fifteen template jobs changed what new apps get, and nothing in them built the pack. dotnet pack runs the staging script.
+    [Theory, InlineData("spec-writer"), InlineData("issue-fixer")]
+    public void A_spec_for_the_templates_repo_has_a_gate_line_that_builds_the_template_pack(string agent)
+    {
+        const string command = "dotnet pack packaging/AspireStarter.Templates.csproj -c Release -o artifacts/nupkg";
+
+        foreach (var file in new[] { Plugin("agents", $"{agent}.md"), GitHubStub.RepoFile("docs", "FACTORY-CONTRACT.md") })
+            Assert.Contains($"- pack: `{command}`", File.ReadAllText(file));
+        Assert.Null(Factory.Core.GateLine.Problem(command));
+    }
+
     // A scaled-to-zero preview answers its first request 500 after about 45 s (J-027, "Backend call failure").
     [Theory, InlineData("approver"), InlineData("devops")]
     public void An_agent_checking_a_preview_retries_so_a_cold_start_is_not_an_escalation(string agent) =>

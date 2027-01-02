@@ -190,6 +190,12 @@ spec-writer copies a suite's command from where the target documents it, flags i
 are `terraform -chdir=IaC test -var-file=envs/ephemeral.tfvars`, which `IaC/README.md` gives (J-053's spec dropped
 the var-file, and two runs could never pass).
 
+**The template pack (ISS-172).** A spec whose target has `packaging/AspireStarter.Templates.csproj` (the templates' repo) has the gate line
+``- pack: `dotnet pack packaging/AspireStarter.Templates.csproj -c Release -o artifacts/nupkg` ``, whatever it changes. It runs
+`templating/stage.ps1` and packs what that staged, so a change that breaks either fails its gate; it writes only to ignored folders
+and leaves the installed pack alone. The script needs PowerShell 7 (`pwsh`) on the machine that runs the job, which the cloud factory's image
+does not have. It does not scaffold an app: a wrong file that still stages and packs passes.
+
 **A gate command is a program and its arguments, run with no shell** in the job's work directory, so a gate reads
 and runs the same on every OS. The command is split at spaces; a `"..."` or `'...'` keeps its spaces in one argument
 and its quotes are dropped (`--filter "Category=Unit"` is two arguments), with no escapes, so a Windows path's `\`
